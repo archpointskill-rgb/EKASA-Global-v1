@@ -1,0 +1,147 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Marker document granting administrative governance privileges to a verified team member.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Practitioner or counsellor account record with server-enforced role and activation status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["admin", "lead_practitioner", "counsellor"] },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Client assessment dossier tracking intake metadata, workflow stage, and skill confirmation progress.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "gender": { "type": "string", "enum": ["female", "male", "other"] },
+        "birthDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "birthTime": { "type": "string", "minLength": 5, "maxLength": 8 },
+        "birthPlace": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "timezoneOffset": { "type": "number" },
+        "stage": { "type": "string", "enum": ["intake", "skill_verification", "core_locked", "finalized"] },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "assignedCounsellorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skillsConfirmedCount": { "type": "integer" },
+        "coreHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "clientCode",
+        "clientName",
+        "gender",
+        "birthDate",
+        "birthTime",
+        "birthPlace",
+        "latitude",
+        "longitude",
+        "timezoneOffset",
+        "stage",
+        "ownerUid",
+        "ownerName",
+        "assignedCounsellorUid",
+        "skillsConfirmedCount",
+        "coreHash",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SkillVerification": {
+      "title": "SkillVerification",
+      "description": "Structured modality inputs and explicit counsellor confirmation for one of the EKASA skills.",
+      "type": "object",
+      "properties": {
+        "skillId": { "type": "string", "enum": ["face", "palm", "handwriting", "astrology", "voice", "chakra"] },
+        "status": { "type": "string", "enum": ["pending", "draft", "confirmed"] },
+        "structuredData": { "type": "object" },
+        "verifiedNotes": { "type": "string", "maxLength": 2000 },
+        "confirmedByUid": { "type": "string", "maxLength": 128 },
+        "confirmedByName": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["skillId", "status", "structuredData", "verifiedNotes", "confirmedByUid", "confirmedByName", "updatedAt"]
+    },
+    "LockedReport": {
+      "title": "LockedReport",
+      "description": "Deterministic 10-section calculation output paired with Gemini-phrased advisory narrative.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "enum": ["current"] },
+        "status": { "type": "string", "enum": ["core_locked", "finalized"] },
+        "integrityHash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "coreData": { "type": "object" },
+        "phrasing": { "type": "object" },
+        "lockedByUid": { "type": "string", "maxLength": 128 },
+        "lockedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "status", "integrityHash", "coreData", "phrasing", "lockedByUid", "lockedByName", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable compliance log entry for assessment stage transitions and skill confirmations.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "detail", "actorUid", "actorName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role registry documents."
+    },
+    "/teamMembers/{uid}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "EKASA Global practitioner and counsellor profiles."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Client assessment dossiers."
+    },
+    "/assessments/{assessmentId}/skills/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillVerification" },
+      "description": "Verified skill inputs per assessment."
+    },
+    "/assessments/{assessmentId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/LockedReport" },
+      "description": "Locked deterministic core and phrased 10-section report."
+    },
+    "/assessments/{assessmentId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit log entries for each assessment."
+    }
+  }
+}
