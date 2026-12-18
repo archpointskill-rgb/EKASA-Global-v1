@@ -2,52 +2,103 @@
   "entities": {
     "AdminRecord": {
       "title": "AdminRecord",
-      "description": "Marker document granting administrative governance privileges to a verified team member.",
+      "description": "Marker document granting administrative or super_admin governance privileges to a verified team member.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "level": { "type": "string", "enum": ["admin", "super_admin"] },
         "grantedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "grantedAt"]
     },
     "TeamMember": {
       "title": "TeamMember",
-      "description": "Practitioner or counsellor account record with server-enforced role and activation status.",
+      "description": "Company staff or client account record with server-enforced role, activation status, and personal profile metadata.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "email": { "type": "string", "format": "email", "maxLength": 180 },
-        "role": { "type": "string", "enum": ["admin", "lead_practitioner", "counsellor"] },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "employee", "it_processor", "counsellor", "client"] },
         "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
         "specialty": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "qualifications": { "type": "string", "maxLength": 300 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "experienceYears": { "type": "integer" },
+        "cvFileName": { "type": "string", "maxLength": 160 },
+        "featurePermissions": { "type": "array", "maxItems": 15 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "role", "status", "createdAt", "updatedAt"]
     },
+    "TeamMemberCV": {
+      "title": "TeamMemberCV",
+      "description": "Structured CV details and optional resume content isolated to the owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "summaryText": { "type": "string", "maxLength": 12000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fileName", "summaryText", "updatedAt"]
+    },
+    "StaffDirectoryEntry": {
+      "title": "StaffDirectoryEntry",
+      "description": "PII-free staff directory entry used by employees and admins when assigning counsellors and IT processors.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "employee", "it_processor", "counsellor"] },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "status", "updatedAt"]
+    },
     "Assessment": {
       "title": "Assessment",
-      "description": "Client assessment dossier tracking intake metadata, workflow stage, and skill confirmation progress.",
+      "description": "Client assessment dossier tracking registration, payment verification, IT processing, generated report state, counselling session, and delivery status.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "clientCode": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
         "clientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "clientEmail": { "type": "string", "maxLength": 180 },
+        "clientPhone": { "type": "string", "maxLength": 30 },
         "gender": { "type": "string", "enum": ["female", "male", "other"] },
         "birthDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "anniversaryDate": { "type": "string", "maxLength": 10 },
         "birthTime": { "type": "string", "minLength": 5, "maxLength": 8 },
         "birthPlace": { "type": "string", "minLength": 1, "maxLength": 120 },
         "latitude": { "type": "number" },
         "longitude": { "type": "number" },
         "timezoneOffset": { "type": "number" },
-        "stage": { "type": "string", "enum": ["intake", "skill_verification", "core_locked", "finalized"] },
+        "stage": {
+          "type": "string",
+          "enum": ["client_submitted", "onboarding_verified", "intake", "skill_verification", "core_locked", "finalized"]
+        },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid", "verified"] },
+        "paymentRef": { "type": "string", "maxLength": 120 },
+        "onboardingVerified": { "type": "boolean" },
+        "deliveryStatus": { "type": "string", "enum": ["not_sent", "emailed", "counselled"] },
         "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "assignedCounsellorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "skillsConfirmedCount": { "type": "integer" },
         "coreHash": { "type": "string", "maxLength": 128 },
+        "reportNotes": { "type": "string", "maxLength": 4000 },
+        "counsellingNotes": { "type": "string", "maxLength": 4000 },
+        "counsellingSession": { "type": "object" },
+        "counsellingCompletedAt": { "type": "string", "maxLength": 64 },
+        "reportGeneratedAt": { "type": "string", "maxLength": 64 },
+        "inviteToken": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -74,7 +125,7 @@
     },
     "SkillVerification": {
       "title": "SkillVerification",
-      "description": "Structured modality inputs and explicit counsellor confirmation for one of the EKASA skills.",
+      "description": "Structured modality inputs and verification state for one of the EKASA skills.",
       "type": "object",
       "properties": {
         "skillId": { "type": "string", "enum": ["face", "palm", "handwriting", "astrology", "voice", "chakra"] },
@@ -106,7 +157,7 @@
     },
     "AuditLog": {
       "title": "AuditLog",
-      "description": "Immutable compliance log entry for assessment stage transitions and skill confirmations.",
+      "description": "Immutable compliance log entry for assessment stage transitions, payment verifications, Meet sessions, and confirmations.",
       "type": "object",
       "properties": {
         "action": { "type": "string", "minLength": 2, "maxLength": 80 },
@@ -116,16 +167,85 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["action", "detail", "actorUid", "actorName", "createdAt"]
+    },
+    "SkillDefinitionRecord": {
+      "title": "SkillDefinitionRecord",
+      "description": "Versioned SKILL.md rulebook and mandatory checks managed by IT/Admin via editor or ZIP upload.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["face", "palm", "handwriting", "astrology", "voice", "chakra"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "methodology": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "sourceFramework": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "mandatoryChecks": { "type": "array" },
+        "outputContract": { "type": "array" },
+        "markdownRulebook": { "type": "string", "minLength": 10, "maxLength": 25000 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "methodology", "version", "sourceFramework", "mandatoryChecks", "outputContract", "markdownRulebook", "updatedByUid", "updatedByName", "updatedAt"]
+    },
+    "ClientFormInvite": {
+      "title": "ClientFormInvite",
+      "description": "Time-limited 10-minute single-use client registration invite link generated by company staff.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "maxLength": 100 },
+        "clientEmail": { "type": "string", "maxLength": 180 },
+        "clientPhone": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["active", "submitted", "revoked"] },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "submittedAssessmentId": { "type": "string", "maxLength": 128 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "status", "createdByUid", "createdByName", "expiresAtMs", "createdAt", "expiresAt"]
+    },
+    "AssessmentMedia": {
+      "title": "AssessmentMedia",
+      "description": "Compressed diagnostic image or file thumbnail stored cleanly per slot for CRM and IT Workbench viewing.",
+      "type": "object",
+      "properties": {
+        "mediaId": { "type": "string", "enum": ["face", "palm_front", "palm_secondary", "handwriting", "genius_insights"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mimeType": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "dataUrl": { "type": "string", "minLength": 20, "maxLength": 450000 },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaId", "fileName", "mimeType", "dataUrl", "uploadedAt"]
     }
   },
   "firestore": {
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
-      "description": "Admin role registry documents."
+      "description": "Admin and Super Admin privilege registry documents."
     },
     "/teamMembers/{uid}": {
       "schema": { "$ref": "#/entities/TeamMember" },
-      "description": "EKASA Global practitioner and counsellor profiles."
+      "description": "Company staff and client profile documents with PII isolated to owner and admins."
+    },
+    "/teamMembers/{uid}/cv/{cvId}": {
+      "schema": { "$ref": "#/entities/TeamMemberCV" },
+      "description": "Private CV metadata and text summary for staff profiles."
+    },
+    "/staffDirectory/{uid}": {
+      "schema": { "$ref": "#/entities/StaffDirectoryEntry" },
+      "description": "PII-free staff directory for onboarding assignment dropdowns."
+    },
+    "/skillDefinitions/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillDefinitionRecord" },
+      "description": "Versioned EKASA SKILL.md rulebooks uploaded via ZIP or edited by IT/Admin."
+    },
+    "/clientFormInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ClientFormInvite" },
+      "description": "10-minute expiring client intake invite tokens."
     },
     "/assessments/{assessmentId}": {
       "schema": { "$ref": "#/entities/Assessment" },
@@ -134,6 +254,10 @@
     "/assessments/{assessmentId}/skills/{skillId}": {
       "schema": { "$ref": "#/entities/SkillVerification" },
       "description": "Verified skill inputs per assessment."
+    },
+    "/assessments/{assessmentId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/AssessmentMedia" },
+      "description": "Client-uploaded images (face, palms, handwriting, Genius Insights) visible to CRM and IT Workbench."
     },
     "/assessments/{assessmentId}/reports/{reportId}": {
       "schema": { "$ref": "#/entities/LockedReport" },

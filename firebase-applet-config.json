@@ -3,10 +3,10 @@
   "appId": "1:942170246036:web:5476d1f73d4ae9b7651d81",
   "apiKey": "AIzaSyA3UbNKV4nHKYCjoeug0noQC07sSm88jY8",
   "authDomain": "corded-design-791ww.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-eadb6446-83f3-40ab-ae50-27f4dccbee4c",
   "storageBucket": "corded-design-791ww.firebasestorage.app",
   "messagingSenderId": "942170246036",
   "measurementId": "",
   "oAuthClientId": "942170246036-l2l3i412qai4c3o0daaermm2fotlt6pb.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "recaptchaSiteKey": "",
+  "firestoreDatabaseId": "ai-studio-eadb6446-83f3-40ab-ae50-27f4dccbee4c"
 }

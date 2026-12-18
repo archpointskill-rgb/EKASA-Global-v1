@@ -1,6 +1,8 @@
 export type BirdType = 'Eagle' | 'Owl' | 'Dove' | 'Peacock';
 
 export type AssessmentStage =
+  | 'client_submitted'
+  | 'onboarding_verified'
   | 'intake'
   | 'skill_verification'
   | 'core_locked'
@@ -16,18 +18,172 @@ export type SkillId =
 
 export type SkillStatus = 'pending' | 'draft' | 'confirmed';
 
-export type TeamRole = 'admin' | 'lead_practitioner' | 'counsellor';
+export type TeamRole =
+  | 'super_admin'
+  | 'admin'
+  | 'employee'
+  | 'it_processor'
+  | 'counsellor'
+  | 'client';
+
+export type StaffRole = Exclude<TeamRole, 'client'>;
 export type MemberStatus = 'pending' | 'active' | 'suspended';
+export type PaymentStatus = 'pending' | 'paid' | 'verified';
+export type DeliveryStatus = 'not_sent' | 'emailed' | 'counselled';
+
+export type FeaturePermission =
+  | 'onboarding_desk'
+  | 'batch_upload'
+  | 'it_workbench'
+  | 'counselling_portal'
+  | 'report_export_delivery'
+  | 'notifications_birthdays'
+  | 'skills_zip_editor'
+  | 'team_admin_panel'
+  | 'client_portal_access';
+
+export interface FeaturePermissionDescriptor {
+  key: FeaturePermission;
+  label: string;
+  description: string;
+  moduleGroup: 'Onboarding' | 'Processing' | 'Counselling' | 'Governance';
+}
+
+export const FEATURE_PERMISSION_CATALOG: FeaturePermissionDescriptor[] = [
+  {
+    key: 'onboarding_desk',
+    label: 'Onboarding & Payment Verification Desk',
+    description: 'Review new client registrations, issue Client IDs, verify payments, and assign counsellors.',
+    moduleGroup: 'Onboarding',
+  },
+  {
+    key: 'batch_upload',
+    label: 'Upload All Inputs (Batch Intake)',
+    description: 'Upload all client birth, face, palm, handwriting, voice, and Genius Insights files in one step.',
+    moduleGroup: 'Onboarding',
+  },
+  {
+    key: 'it_workbench',
+    label: 'IT Workbench & Report Generation',
+    description: 'Access IT client dossiers, verify M2–M9 tests, run Gemini synthesis, and generate EKASA Global Reports.',
+    moduleGroup: 'Processing',
+  },
+  {
+    key: 'skills_zip_editor',
+    label: 'Skills Studio & ZIP Rulebook Upgrade',
+    description: 'Edit skill rulebook prompts, bump versions, and upload enhanced .ZIP skill bundles.',
+    moduleGroup: 'Processing',
+  },
+  {
+    key: 'counselling_portal',
+    label: 'Counselling Portal & Google Meet',
+    description: 'View finalized client reports, schedule Google Meet sessions, record counselling notes, and mark done.',
+    moduleGroup: 'Counselling',
+  },
+  {
+    key: 'report_export_delivery',
+    label: 'A4 Report Export, Canva Bundle & Email Share',
+    description: 'Export A4 PDF/HTML reports, copy Canva/Antigravity design bundles, and email reports to clients.',
+    moduleGroup: 'Counselling',
+  },
+  {
+    key: 'notifications_birthdays',
+    label: 'Alerts, Schedule & Birthday/Anniversary Center',
+    description: 'View client birthday & anniversary reminders with pre-written wishes and upcoming Meet schedules.',
+    moduleGroup: 'Counselling',
+  },
+  {
+    key: 'team_admin_panel',
+    label: 'Admin Team & Role Governance Portal',
+    description: 'Manage team member approvals, inspect staff CVs, and review dossier audit trails.',
+    moduleGroup: 'Governance',
+  },
+  {
+    key: 'client_portal_access',
+    label: 'Client Self-Registration Portal',
+    description: 'Access or preview the isolated Client Self-Onboarding & Intake portal.',
+    moduleGroup: 'Governance',
+  },
+];
+
+export const ALL_FEATURE_PERMISSIONS: FeaturePermission[] = FEATURE_PERMISSION_CATALOG.map(
+  (item) => item.key
+);
+
+export const DEFAULT_ROLE_PERMISSIONS: Record<TeamRole, FeaturePermission[]> = {
+  super_admin: ALL_FEATURE_PERMISSIONS,
+  admin: [
+    'onboarding_desk',
+    'batch_upload',
+    'it_workbench',
+    'counselling_portal',
+    'report_export_delivery',
+    'notifications_birthdays',
+    'skills_zip_editor',
+    'team_admin_panel',
+  ],
+  employee: ['onboarding_desk', 'batch_upload', 'notifications_birthdays'],
+  it_processor: [
+    'batch_upload',
+    'it_workbench',
+    'report_export_delivery',
+    'notifications_birthdays',
+    'skills_zip_editor',
+  ],
+  counsellor: ['counselling_portal', 'report_export_delivery', 'notifications_birthdays'],
+  client: ['client_portal_access'],
+};
+
+export function getEffectivePermissions(
+  member: TeamMember | null | undefined
+): Set<FeaturePermission> {
+  if (!member) return new Set<FeaturePermission>();
+  if (member.role === 'super_admin') {
+    return new Set<FeaturePermission>(ALL_FEATURE_PERMISSIONS);
+  }
+  if (Array.isArray(member.featurePermissions)) {
+    return new Set<FeaturePermission>(member.featurePermissions);
+  }
+  return new Set<FeaturePermission>(DEFAULT_ROLE_PERMISSIONS[member.role] || []);
+}
 
 export const VOLUMETRIC_LIMITS = {
   CLIENT_CODE_MAX: 32,
   CLIENT_NAME_MAX: 100,
+  CLIENT_EMAIL_MAX: 180,
+  CLIENT_PHONE_MAX: 30,
   BIRTH_PLACE_MAX: 120,
+  PAYMENT_REF_MAX: 120,
   VERIFIED_NOTES_MAX: 2000,
   DISPLAY_NAME_MAX: 100,
   SPECIALTY_MAX: 120,
+  DESIGNATION_MAX: 120,
+  QUALIFICATIONS_MAX: 300,
+  BIO_MAX: 1000,
+  CV_FILE_NAME_MAX: 160,
+  CV_SUMMARY_MAX: 12000,
   AUDIT_DETAIL_MAX: 500,
+  REPORT_NOTES_MAX: 4000,
 } as const;
+
+export interface ModuleSpec {
+  code: 'M1' | 'M2' | 'M3' | 'M4' | 'M5' | 'M6' | 'M7' | 'M8' | 'M9';
+  name: string;
+  scope: string;
+  skillMapping: SkillId | 'intake';
+}
+
+export const EKASA_MODULES_M1_TO_M9: ModuleSpec[] = [
+  { code: 'M1', name: 'Client Data Processing', scope: 'Registration, onboarding, payment verification & client ID', skillMapping: 'intake' },
+  { code: 'M2', name: 'DOB Analysis', scope: 'Birth & Life Path numerology, strengths, lucky attributes', skillMapping: 'astrology' },
+  { code: 'M3', name: 'POB Analysis', scope: 'Automatic geocoding, timezone offset & sidereal meridian', skillMapping: 'astrology' },
+  { code: 'M4', name: 'TOB Analysis', scope: 'Local Sidereal Time Ascendant & planetary degrees', skillMapping: 'astrology' },
+  { code: 'M5', name: 'Horoscope & Dasha Model', scope: '0–80 year Vimshottari Dasha timeline synthesis', skillMapping: 'astrology' },
+  { code: 'M6', name: 'Face Physiognomy', scope: 'Mianxiang Upper/Middle/Lower zone classification', skillMapping: 'face' },
+  { code: 'M7', name: 'Palm Chiromancy', scope: 'Hand element, 4 major lines, and planetary mounts', skillMapping: 'palm' },
+  { code: 'M8', name: 'Handwriting Graphology', scope: '7-feature extraction merged into cohesive narrative', skillMapping: 'handwriting' },
+  { code: 'M9', name: 'Voice & Genius Insights Chakra', scope: 'Voice acoustic extraction & Genius Insights Chakra matrix', skillMapping: 'voice' },
+];
 
 export interface TeamMember {
   uid: string;
@@ -35,30 +191,109 @@ export interface TeamMember {
   email: string;
   role: TeamRole;
   status: MemberStatus;
+  featurePermissions?: FeaturePermission[];
   specialty?: string;
+  phone?: string;
+  designation?: string;
+  qualifications?: string;
+  bio?: string;
+  experienceYears?: number;
+  cvFileName?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface TeamMemberCV {
+  uid: string;
+  fileName: string;
+  mimeType?: string;
+  summaryText: string;
+  updatedAt?: unknown;
+}
+
+export interface StaffDirectoryEntry {
+  uid: string;
+  displayName: string;
+  role: StaffRole;
+  status: MemberStatus;
+  specialty?: string;
+  updatedAt?: unknown;
+}
+
+export interface CounsellingSessionInfo {
+  title: string;
+  scheduledStartIso: string;
+  scheduledEndIso: string;
+  meetLink: string;
+  calendarEventId?: string;
+  scheduledByUid: string;
+  scheduledByName: string;
+  status: 'scheduled' | 'completed';
 }
 
 export interface ClientAssessment {
   id: string;
   clientCode: string;
   clientName: string;
+  clientEmail?: string;
+  clientPhone?: string;
   gender: 'female' | 'male' | 'other';
   birthDate: string; // YYYY-MM-DD
+  anniversaryDate?: string; // YYYY-MM-DD
   birthTime: string; // HH:MM
   birthPlace: string;
   latitude: number;
   longitude: number;
   timezoneOffset: number;
   stage: AssessmentStage;
+  paymentStatus?: PaymentStatus;
+  paymentRef?: string;
+  onboardingVerified?: boolean;
+  deliveryStatus?: DeliveryStatus;
   ownerUid: string;
   ownerName: string;
   assignedCounsellorUid: string;
   skillsConfirmedCount: number;
   coreHash: string;
+  reportNotes?: string;
+  counsellingNotes?: string;
+  counsellingSession?: CounsellingSessionInfo;
+  counsellingCompletedAt?: string;
+  reportGeneratedAt?: string;
+  inviteToken?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export type AssessmentMediaId =
+  | 'face'
+  | 'palm_front'
+  | 'palm_secondary'
+  | 'handwriting'
+  | 'genius_insights';
+
+export interface AssessmentMediaRecord {
+  mediaId: AssessmentMediaId;
+  fileName: string;
+  mimeType: string;
+  dataUrl: string;
+  uploadedAt?: unknown;
+}
+
+export interface ClientFormInvite {
+  token: string;
+  clientName?: string;
+  clientEmail?: string;
+  clientPhone?: string;
+  status: 'active' | 'submitted' | 'revoked';
+  createdByUid: string;
+  createdByName: string;
+  expiresAtMs: number;
+  createdAt?: unknown;
+  expiresAt?: unknown;
+  submittedAssessmentId?: string;
+  submittedByUid?: string;
+  submittedAt?: unknown;
 }
 
 export interface FaceReadingData {
@@ -68,6 +303,7 @@ export interface FaceReadingData {
   eyeExpression: 'calm_receptive' | 'piercing_analytical' | 'warm_radiant' | 'steady_observant';
   foreheadClarity: 'clear_open' | 'lined_contemplative' | 'high_imaginative';
   primaryTemperamentSignal: BirdType;
+  ambiguityFlag?: string;
 }
 
 export interface PalmReadingData {
@@ -78,6 +314,7 @@ export interface PalmReadingData {
   fateLine: 'clear_anchored' | 'branching_multi_path' | 'subtle_self_directed';
   dominantMount: 'Jupiter' | 'Saturn' | 'Apollo' | 'Mercury' | 'Venus' | 'Luna';
   primaryTemperamentSignal: BirdType;
+  ambiguityFlag?: string;
 }
 
 export interface HandwritingData {
@@ -90,6 +327,7 @@ export interface HandwritingData {
   slantAngle: 'left_reclined' | 'vertical' | 'right_inclined';
   graphologyTraits: string[];
   primaryTemperamentSignal: BirdType;
+  ambiguityFlag?: string;
 }
 
 export interface DashaPeriod {
@@ -142,11 +380,13 @@ export interface VoiceAcousticData {
   spectralCentroidHz: number;
   vocalProfileLabel: string;
   primaryTemperamentSignal: BirdType;
+  geniusInsightsFileName?: string;
 }
 
 export interface ChakraData {
   provided: boolean;
   notes: string;
+  sourceFileName?: string;
   centers?: Array<{
     name: string;
     balanceScore: number;
@@ -161,6 +401,20 @@ export interface SkillVerificationRecord<T = Record<string, unknown>> {
   verifiedNotes: string;
   confirmedByUid: string;
   confirmedByName: string;
+  updatedAt?: unknown;
+}
+
+export interface SkillVersionRecord {
+  id: SkillId;
+  title: string;
+  methodology: string;
+  version: string;
+  sourceFramework: string;
+  mandatoryChecks: string[];
+  outputContract: string[];
+  markdownRulebook: string;
+  updatedByUid: string;
+  updatedByName: string;
   updatedAt?: unknown;
 }
 

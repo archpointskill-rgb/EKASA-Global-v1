@@ -10,9 +10,14 @@ import {
   Calculator,
   FileText,
   AlertCircle,
+  Image as ImageIcon,
+  Eye,
+  X,
 } from 'lucide-react';
 import {
   VOLUMETRIC_LIMITS,
+  type AssessmentMediaId,
+  type AssessmentMediaRecord,
   type AstrologyData,
   type BirdType,
   type ChakraData,
@@ -28,6 +33,8 @@ import {
 } from '../types/ekasa';
 import { ApiClient } from '../services/ApiClient';
 import { AudioAnalyzer } from '../services/AudioAnalyzer';
+import { AssessmentRepository } from '../services/AssessmentRepository';
+import { compressImageFile } from '../utils/imageCompression';
 
 interface SkillWorkbenchProps {
   assessment: ClientAssessment;
@@ -114,27 +121,6 @@ const DEFAULT_CHAKRA: ChakraData = {
   ],
 };
 
-function readFileAsBase64(file: File): Promise<{ base64: string; mimeType: string; previewUrl: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const commaIdx = result.indexOf(',');
-      if (commaIdx < 0) {
-        reject(new Error('Invalid image file encoding.'));
-        return;
-      }
-      resolve({
-        base64: result.slice(commaIdx + 1),
-        mimeType: file.type || 'image/jpeg',
-        previewUrl: result,
-      });
-    };
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function SkillWorkbench({
   assessment,
   skills,
@@ -166,7 +152,10 @@ export function SkillWorkbench({
     chakra: '',
   });
 
-  // Ephemeral local image previews (never stored in Firestore)
+  // Stored CRM media + local previews (synced with /assessments/{id}/media)
+  const [crmMedia, setCrmMedia] = useState<Partial<Record<AssessmentMediaId, AssessmentMediaRecord>>>({});
+  const [loadingMedia, setLoadingMedia] = useState(false);
+  const [zoomedMedia, setZoomedMedia] = useState<AssessmentMediaRecord | null>(null);
   const [imageUploads, setImageUploads] = useState<
     Partial<Record<'face' | 'palm' | 'handwriting', { base64: string; mimeType: string; previewUrl: string }>>
   >({});
@@ -180,6 +169,52 @@ export function SkillWorkbench({
   const [editablePhrasing, setEditablePhrasing] = useState<LockedReportDocument['phrasing'] | null>(
     lockedReport?.phrasing ?? null
   );
+
+  // Load client media attachments from Firestore whenever assessment changes
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingMedia(true);
+    AssessmentRepository.getAssessmentMedia(assessment.id)
+      .then((records) => {
+        if (cancelled) return;
+        setCrmMedia(records);
+
+        const toUploadEntry = (rec?: AssessmentMediaRecord) => {
+          if (!rec || !rec.dataUrl.startsWith('data:image/')) return undefined;
+          const commaIdx = rec.dataUrl.indexOf(',');
+          if (commaIdx < 0) return undefined;
+          return {
+            base64: rec.dataUrl.slice(commaIdx + 1),
+            mimeType: rec.mimeType || 'image/jpeg',
+            previewUrl: rec.dataUrl,
+          };
+        };
+
+        const nextUploads: Partial<
+          Record<'face' | 'palm' | 'handwriting', { base64: string; mimeType: string; previewUrl: string }>
+        > = {};
+        const faceRec = toUploadEntry(records.face);
+        const palmRec = toUploadEntry(records.palm_front || records.palm_secondary);
+        const hwRec = toUploadEntry(records.handwriting);
+        if (faceRec) nextUploads.face = faceRec;
+        if (palmRec) nextUploads.palm = palmRec;
+        if (hwRec) nextUploads.handwriting = hwRec;
+        setImageUploads(nextUploads);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCrmMedia({});
+          setImageUploads({});
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMedia(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [assessment.id]);
 
   // Sync Firestore skills into local form state when assessment changes
   useEffect(() => {
@@ -221,7 +256,10 @@ export function SkillWorkbench({
     setEditablePhrasing(lockedReport?.phrasing ?? null);
   }, [lockedReport]);
 
-  const isLockedFinal = assessment.stage === 'finalized' && currentUser.role !== 'admin';
+  const isLockedFinal =
+    assessment.stage === 'finalized' &&
+    currentUser.role !== 'admin' &&
+    currentUser.role !== 'super_admin';
   const coreSkillIds: SkillId[] = ['face', 'palm', 'handwriting', 'astrology', 'voice'];
   const confirmedCoreCount = coreSkillIds.filter(
     (id) => skills[id]?.status === 'confirmed'
@@ -242,6 +280,39 @@ export function SkillWorkbench({
         return voiceForm as unknown as Record<string, unknown>;
       case 'chakra':
         return chakraForm as unknown as Record<string, unknown>;
+    }
+  };
+
+  const handleConfirmAllReviewed = async () => {
+    setErrorBanner(null);
+    setStatusMessage(null);
+    if (!astroForm) {
+      setErrorBanner('Run the deterministic Astrology engine (04. Astrology) before confirming all modules.');
+      return;
+    }
+
+    setBusyAction('confirm_all');
+    try {
+      const targets: SkillId[] = ['face', 'palm', 'handwriting', 'astrology', 'voice'];
+      for (let i = 0; i < targets.length; i++) {
+        const id = targets[i];
+        await onSaveSkill(
+          {
+            skillId: id,
+            status: 'confirmed',
+            structuredData: getStructuredDataForSkill(id),
+            verifiedNotes: notesBySkill[id] || '',
+            confirmedByUid: currentUser.uid,
+            confirmedByName: currentUser.displayName,
+          },
+          i + 1
+        );
+      }
+      setStatusMessage(`All 5 core modules confirmed by ${currentUser.displayName}. You can now compile & lock the core.`);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to confirm all modules.');
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -294,10 +365,34 @@ export function SkillWorkbench({
     if (!file) return;
     setErrorBanner(null);
     try {
-      const encoded = await readFileAsBase64(file);
-      setImageUploads((prev) => ({ ...prev, [skillId]: encoded }));
+      const compressed = await compressImageFile(file, 960, 0.8);
+      setImageUploads((prev) => ({
+        ...prev,
+        [skillId]: {
+          base64: compressed.base64,
+          mimeType: compressed.mimeType,
+          previewUrl: compressed.dataUrl,
+        },
+      }));
+      const mediaId: AssessmentMediaId = skillId === 'palm' ? 'palm_front' : skillId;
+      await AssessmentRepository.saveAssessmentMediaItem(assessment.id, {
+        mediaId,
+        fileName: compressed.fileName,
+        mimeType: compressed.mimeType,
+        dataUrl: compressed.dataUrl,
+      });
+      setCrmMedia((prev) => ({
+        ...prev,
+        [mediaId]: {
+          mediaId,
+          fileName: compressed.fileName,
+          mimeType: compressed.mimeType,
+          dataUrl: compressed.dataUrl,
+          uploadedAt: new Date().toISOString(),
+        },
+      }));
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Unable to read image.');
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to read or save image.');
     }
   };
 
@@ -509,13 +604,126 @@ export function SkillWorkbench({
     }
   };
 
+  const handleGenerateEkasaGlobalReport = async () => {
+    if (!allFiveConfirmed || !astroForm) {
+      setErrorBanner('Confirm all 5 core skills before generating the EKASA Global Report.');
+      return;
+    }
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setBusyAction('generate_ekasa_report');
+    try {
+      const { coreData, integrityHash } = await ApiClient.compileLockedCore({
+        face: faceForm,
+        palm: palmForm,
+        handwriting: hwForm,
+        astrology: astroForm,
+        voice: voiceForm,
+        chakra: chakraForm,
+      });
+
+      const phrasing = await ApiClient.phraseLockedReport({
+        clientName: assessment.clientName,
+        gender: assessment.gender,
+        coreData,
+      });
+
+      setEditablePhrasing(phrasing);
+      await onLockCoreAndSave(
+        {
+          reportId: 'current',
+          status: 'core_locked',
+          integrityHash,
+          coreData,
+          phrasing,
+          lockedByUid: currentUser.uid,
+          lockedByName: currentUser.displayName,
+        },
+        Boolean(lockedReport)
+      );
+
+      setStatusMessage(
+        `EKASA Global Report generated (${coreData.birdCombinationLabel}). Review the prose below and click "Finalize & Push to Counselling".`
+      );
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Report generation failed.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUploadGeniusInsights = async (file: File | undefined) => {
+    if (!file) return;
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setBusyAction('parse_genius');
+    try {
+      let chakraParsed: ChakraData;
+      if (file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name)) {
+        const compressed = await compressImageFile(file, 960, 0.8);
+        await AssessmentRepository.saveAssessmentMediaItem(assessment.id, {
+          mediaId: 'genius_insights',
+          fileName: compressed.fileName,
+          mimeType: compressed.mimeType,
+          dataUrl: compressed.dataUrl,
+        });
+        setCrmMedia((prev) => ({
+          ...prev,
+          genius_insights: {
+            mediaId: 'genius_insights',
+            fileName: compressed.fileName,
+            mimeType: compressed.mimeType,
+            dataUrl: compressed.dataUrl,
+            uploadedAt: new Date().toISOString(),
+          },
+        }));
+        chakraParsed = await ApiClient.parseGeniusInsightsReport({
+          fileName: compressed.fileName,
+          imageBase64: compressed.base64,
+          mimeType: compressed.mimeType,
+        });
+      } else {
+        const textContent = await file.text();
+        chakraParsed = await ApiClient.parseGeniusInsightsReport({
+          fileName: file.name,
+          textContent: textContent.slice(0, 45000),
+        });
+      }
+      setChakraForm(chakraParsed);
+      setNotesBySkill((prev) => ({
+        ...prev,
+        chakra: chakraParsed.notes,
+      }));
+      await onSaveSkill(
+        {
+          skillId: 'chakra',
+          status: 'confirmed',
+          structuredData: chakraParsed as unknown as Record<string, unknown>,
+          verifiedNotes: chakraParsed.notes,
+          confirmedByUid: currentUser.uid,
+          confirmedByName: currentUser.displayName,
+        },
+        confirmedCoreCount
+      );
+      setStatusMessage(
+        `Genius Insights "${file.name}" saved & Chakra energy matrix updated.`
+      );
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : 'Unable to parse Genius Insights file.'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleFinalize = async () => {
     if (!lockedReport || !editablePhrasing) return;
     setErrorBanner(null);
     setBusyAction('finalize');
     try {
       await onFinalizeReport(editablePhrasing);
-      setStatusMessage('Report approved and finalized.');
+      setStatusMessage('Report finalized and pushed to Client Information & Counselling Portal.');
       onOpenReportPreview();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Finalization failed.');
@@ -542,7 +750,18 @@ export function SkillWorkbench({
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {!allFiveConfirmed && !isLockedFinal && astroForm && (
+              <button
+                type="button"
+                disabled={busyAction === 'confirm_all'}
+                onClick={() => void handleConfirmAllReviewed()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>{busyAction === 'confirm_all' ? 'Confirming...' : 'Confirm All Reviewed (5/5)'}</span>
+              </button>
+            )}
             {lockedReport && (
               <button
                 type="button"
@@ -618,6 +837,74 @@ export function SkillWorkbench({
         </div>
       )}
 
+      {/* Client Uploaded Photos & Diagnostic Scans Reference */}
+      {(loadingMedia || Object.keys(crmMedia).length > 0) && (
+        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+              <ImageIcon className="w-4 h-4 text-[#1E3A5F]" />
+              <span>
+                Client Uploaded Photos &amp; Scans ({Object.keys(crmMedia).length})
+              </span>
+            </div>
+            {loadingMedia && (
+              <span className="text-[11px] text-slate-500">Loading client media...</span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {(
+              [
+                { id: 'face', label: 'Face Portrait' },
+                { id: 'palm_front', label: 'Right / Front Palm' },
+                { id: 'palm_secondary', label: 'Left / Secondary Palm' },
+                { id: 'handwriting', label: 'Handwriting Sample' },
+                { id: 'genius_insights', label: 'Genius Insights Scan' },
+              ] as Array<{ id: AssessmentMediaId; label: string }>
+            )
+              .map((slot) => ({ ...slot, rec: crmMedia[slot.id] }))
+              .filter((entry) => Boolean(entry.rec))
+              .map(({ id, label, rec }) => {
+                if (!rec) return null;
+                const isImg = rec.dataUrl.startsWith('data:image/');
+                return (
+                  <div
+                    key={id}
+                    className="border border-slate-200 rounded-md overflow-hidden bg-slate-50 flex flex-col"
+                  >
+                    {isImg ? (
+                      <button
+                        type="button"
+                        onClick={() => setZoomedMedia(rec)}
+                        className="group relative aspect-video w-full bg-slate-100 overflow-hidden"
+                      >
+                        <img
+                          src={rec.dataUrl}
+                          alt={label}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                        <div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/35 transition-colors flex items-center justify-center">
+                          <Eye className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                        </div>
+                      </button>
+                    ) : (
+                      <div className="aspect-video w-full bg-slate-100 flex items-center justify-center text-[11px] font-mono text-slate-600">
+                        Data File
+                      </div>
+                    )}
+                    <div className="px-2.5 py-1.5 bg-white border-t border-slate-100">
+                      <div className="text-[11px] font-semibold text-slate-800 truncate">
+                        {label}
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">{rec.fileName}</div>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
       {/* Skill Selector & Active Module Editor */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Skill Rail */}
@@ -663,6 +950,27 @@ export function SkillWorkbench({
             </div>
           )}
 
+          {(() => {
+            const activeAmbiguity =
+              activeSkill === 'face'
+                ? faceForm.ambiguityFlag
+                : activeSkill === 'palm'
+                  ? palmForm.ambiguityFlag
+                  : activeSkill === 'handwriting'
+                    ? hwForm.ambiguityFlag
+                    : undefined;
+            if (!activeAmbiguity) return null;
+            return (
+              <div className="p-3 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <div>
+                  <span className="font-semibold">Ambiguity Flag for Counsellor Review: </span>
+                  <span>{activeAmbiguity}</span>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* FACE READING */}
           {activeSkill === 'face' && (
             <div className="space-y-5">
@@ -700,13 +1008,28 @@ export function SkillWorkbench({
 
               {imageUploads.face && (
                 <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-md">
-                  <img
-                    src={imageUploads.face.previewUrl}
-                    alt="Uploaded client face reference"
-                    className="w-20 h-20 object-cover rounded border border-slate-200"
-                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoomedMedia({
+                        mediaId: 'face',
+                        fileName: crmMedia.face?.fileName || 'face-portrait.jpg',
+                        mimeType: imageUploads.face!.mimeType,
+                        dataUrl: imageUploads.face!.previewUrl,
+                        uploadedAt: crmMedia.face?.uploadedAt || '',
+                      })
+                    }
+                    className="shrink-0"
+                    title="Click to inspect full image"
+                  >
+                    <img
+                      src={imageUploads.face.previewUrl}
+                      alt="Uploaded client face reference"
+                      className="w-20 h-20 object-cover rounded border border-slate-200 hover:opacity-90"
+                    />
+                  </button>
                   <div className="text-xs text-slate-600">
-                    Local preview loaded (stored in browser memory only, never uploaded to public storage).
+                    Client face portrait synced in CRM dossier and ready for AI Draft Assist. Click thumbnail to zoom.
                   </div>
                 </div>
               )}
@@ -833,13 +1156,28 @@ export function SkillWorkbench({
 
               {imageUploads.palm && (
                 <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-md">
-                  <img
-                    src={imageUploads.palm.previewUrl}
-                    alt="Uploaded client palm reference"
-                    className="w-20 h-20 object-cover rounded border border-slate-200"
-                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoomedMedia({
+                        mediaId: 'palm_front',
+                        fileName: crmMedia.palm_front?.fileName || crmMedia.palm_secondary?.fileName || 'palm-scan.jpg',
+                        mimeType: imageUploads.palm!.mimeType,
+                        dataUrl: imageUploads.palm!.previewUrl,
+                        uploadedAt: crmMedia.palm_front?.uploadedAt || '',
+                      })
+                    }
+                    className="shrink-0"
+                    title="Click to inspect full image"
+                  >
+                    <img
+                      src={imageUploads.palm.previewUrl}
+                      alt="Uploaded client palm reference"
+                      className="w-20 h-20 object-cover rounded border border-slate-200 hover:opacity-90"
+                    />
+                  </button>
                   <div className="text-xs text-slate-600">
-                    Palm image loaded locally for practitioner inspection.
+                    Client palm image synced in CRM dossier for practitioner inspection &amp; AI Draft Assist. Click thumbnail to zoom.
                   </div>
                 </div>
               )}
@@ -982,13 +1320,28 @@ export function SkillWorkbench({
 
               {imageUploads.handwriting && (
                 <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-md">
-                  <img
-                    src={imageUploads.handwriting.previewUrl}
-                    alt="Uploaded client handwriting sample"
-                    className="w-28 h-20 object-cover rounded border border-slate-200"
-                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoomedMedia({
+                        mediaId: 'handwriting',
+                        fileName: crmMedia.handwriting?.fileName || 'handwriting-sample.jpg',
+                        mimeType: imageUploads.handwriting!.mimeType,
+                        dataUrl: imageUploads.handwriting!.previewUrl,
+                        uploadedAt: crmMedia.handwriting?.uploadedAt || '',
+                      })
+                    }
+                    className="shrink-0"
+                    title="Click to inspect full image"
+                  >
+                    <img
+                      src={imageUploads.handwriting.previewUrl}
+                      alt="Uploaded client handwriting sample"
+                      className="w-28 h-20 object-cover rounded border border-slate-200 hover:opacity-90"
+                    />
+                  </button>
                   <div className="text-xs text-slate-600">
-                    Handwriting sample loaded locally for practitioner inspection.
+                    Client handwriting sample synced in CRM dossier for graphology inspection &amp; AI Draft Assist. Click thumbnail to zoom.
                   </div>
                 </div>
               )}
@@ -1112,7 +1465,7 @@ export function SkillWorkbench({
                     Deterministic Astrology &amp; Numerology Engine
                   </h2>
                   <p className="text-xs text-slate-500 font-mono">
-                    {assessment.birthDate} · {assessment.birthTime} · {assessment.birthPlace} ({assessment.latitude}, {assessment.longitude}, UTC+{assessment.timezoneOffset})
+                    {assessment.birthDate} · {assessment.birthTime} · {assessment.birthPlace}
                   </p>
                 </div>
                 <button
@@ -1349,16 +1702,33 @@ export function SkillWorkbench({
             </div>
           )}
 
-          {/* CHAKRA (OPTIONAL) */}
+          {/* CHAKRA (OPTIONAL / GENIUS INSIGHTS) */}
           {activeSkill === 'chakra' && (
             <div className="space-y-4">
-              <div className="pb-3 border-b border-slate-200">
-                <h2 className="text-base font-semibold text-slate-900">
-                  Chakra Analysis (Optional Section 10)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Keep disabled to preserve Section 10 as an explicit clinical placeholder until bio-scan data arrives.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Chakra Analysis (Genius Insights Bio-Scan &amp; Section 10)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Upload a Genius Insights voice/bio-scan export to populate Chakra balance scores automatically, or edit scores manually.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] cursor-pointer whitespace-nowrap shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {busyAction === 'parse_genius'
+                      ? 'Analyzing Genius Insights...'
+                      : 'Upload Genius Insights File'}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".txt,.csv,.json,.md,image/jpeg,image/png,image/webp"
+                    disabled={isLockedFinal || busyAction === 'parse_genius'}
+                    className="hidden"
+                    onChange={(e) => void handleUploadGeniusInsights(e.target.files?.[0])}
+                  />
+                </label>
               </div>
 
               <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
@@ -1466,7 +1836,21 @@ export function SkillWorkbench({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={!allFiveConfirmed || isLockedFinal || busyAction === 'compile_core'}
+              disabled={!allFiveConfirmed || isLockedFinal || Boolean(busyAction)}
+              onClick={() => void handleGenerateEkasaGlobalReport()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>
+                {busyAction === 'generate_ekasa_report'
+                  ? 'Generating EKASA Global Report...'
+                  : 'Generate EKASA Global Report'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!allFiveConfirmed || isLockedFinal || Boolean(busyAction)}
               onClick={() => void handleCompileLockedCore()}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap"
             >
@@ -1475,7 +1859,7 @@ export function SkillWorkbench({
                 {busyAction === 'compile_core'
                   ? 'Locking Core...'
                   : lockedReport
-                    ? 'Re-Compile Locked Core'
+                    ? 'Re-Compile Core'
                     : 'Compile & Lock Core'}
               </span>
             </button>
@@ -1483,13 +1867,13 @@ export function SkillWorkbench({
             {lockedReport && (
               <button
                 type="button"
-                disabled={isLockedFinal || busyAction === 'phrase_gemini'}
+                disabled={isLockedFinal || Boolean(busyAction)}
                 onClick={() => void handleGenerateGeminiPhrasing()}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-900 bg-slate-100 border border-slate-300 rounded-md hover:bg-slate-200 disabled:opacity-50 whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
-                  {busyAction === 'phrase_gemini' ? 'Phrasing via Gemini...' : 'Phrase Locked Core with Gemini'}
+                  {busyAction === 'phrase_gemini' ? 'Phrasing via Gemini...' : 'Re-Phrase with Gemini'}
                 </span>
               </button>
             )}
@@ -1583,7 +1967,11 @@ export function SkillWorkbench({
                         className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{busyAction === 'finalize' ? 'Finalizing...' : 'Approve & Finalize Report'}</span>
+                        <span>
+                          {busyAction === 'finalize'
+                            ? 'Finalizing...'
+                            : 'Finalize & Push to Counselling'}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -1593,6 +1981,40 @@ export function SkillWorkbench({
           </div>
         )}
       </div>
+
+      {/* Lightbox Image Inspection Modal */}
+      {zoomedMedia && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4"
+          onClick={() => setZoomedMedia(null)}
+        >
+          <div
+            className="bg-white rounded-lg max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <div className="text-sm font-semibold text-slate-900 font-mono">
+                {zoomedMedia.fileName}
+              </div>
+              <button
+                type="button"
+                onClick={() => setZoomedMedia(null)}
+                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                aria-label="Close image preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-50 flex-1 overflow-auto flex items-center justify-center">
+              <img
+                src={zoomedMedia.dataUrl}
+                alt={zoomedMedia.fileName}
+                className="max-w-full max-h-[72vh] object-contain rounded border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

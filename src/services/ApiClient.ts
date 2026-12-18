@@ -21,12 +21,90 @@ export interface SkillDefinitionSummary {
   markdownRulebook: string;
 }
 
+export interface ResolvedGeoMatch {
+  placeLabel: string;
+  latitude: number;
+  longitude: number;
+  timezoneOffset: number;
+  timezoneName: string;
+  source: 'geocoding' | 'catalog';
+}
+
 export class ApiClient {
+  public static async getPublicAppOriginHint(): Promise<{ sharedAppUrl?: string; appUrl?: string }> {
+    const res = await fetch('/api/health');
+    if (!res.ok) return {};
+    const json = await res.json();
+    return {
+      sharedAppUrl: typeof json.sharedAppUrl === 'string' ? json.sharedAppUrl : undefined,
+      appUrl: typeof json.appUrl === 'string' ? json.appUrl : undefined,
+    };
+  }
+
   public static async getSkillDefinitions(): Promise<Record<SkillId, SkillDefinitionSummary>> {
     const res = await fetch('/api/skills/definitions');
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to load skill definitions.');
     return json.definitions;
+  }
+
+  public static async overrideSkillDefinition(params: {
+    skillId: SkillId;
+    version: string;
+    title: string;
+    methodology: string;
+    markdownRulebook: string;
+    mandatoryChecks: string[];
+  }): Promise<SkillDefinitionSummary> {
+    const res = await fetch('/api/skills/override', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to sync runtime skill version.');
+    return json.definition;
+  }
+
+  public static async resolveBirthPlace(
+    place: string,
+    birthDate?: string
+  ): Promise<{ matches: ResolvedGeoMatch[]; primary: ResolvedGeoMatch | null }> {
+    const qs = new URLSearchParams({ place });
+    if (birthDate) qs.set('date', birthDate);
+    const res = await fetch(`/api/geo/resolve?${qs.toString()}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Place lookup failed.');
+    return json;
+  }
+
+  public static async reverseBirthLocation(
+    lat: number,
+    lon: number,
+    birthDate?: string
+  ): Promise<ResolvedGeoMatch> {
+    const qs = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+    if (birthDate) qs.set('date', birthDate);
+    const res = await fetch(`/api/geo/reverse?${qs.toString()}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Location detection failed.');
+    return json.resolved;
+  }
+
+  public static async parseGeniusInsightsReport(params: {
+    fileName: string;
+    textContent?: string;
+    imageBase64?: string;
+    mimeType?: string;
+  }): Promise<ChakraData> {
+    const res = await fetch('/api/skills/parse-genius-insights', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to parse Genius Insights file.');
+    return json.chakra;
   }
 
   public static async calculateAstrology(input: {
@@ -91,6 +169,86 @@ export class ApiClient {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Image draft assist failed.');
+    return json;
+  }
+
+  public static async extractBatchSkillDrafts(
+    images: Partial<Record<'face' | 'palm' | 'handwriting', { imageBase64: string; mimeType: string }>>
+  ): Promise<
+    Record<
+      string,
+      { structuredDraft?: Record<string, unknown>; practitionerNote?: string; error?: string }
+    >
+  > {
+    const res = await fetch('/api/skills/assist-batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ images }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Batch image inspection failed.');
+    return json.results || {};
+  }
+
+  public static async sendClientThankYouEmail(params: {
+    toEmail: string;
+    clientName: string;
+  }): Promise<{ sent: boolean; smtpConfigured: boolean; message?: string }> {
+    const res = await fetch('/api/delivery/send-thank-you', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to send confirmation email.');
+    return json;
+  }
+
+  public static async sendFormInviteEmail(params: {
+    toEmail: string;
+    clientName?: string;
+    inviteUrl: string;
+  }): Promise<{ sent: boolean; smtpConfigured: boolean; message?: string }> {
+    const res = await fetch('/api/delivery/send-invite-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to send invite email.');
+    return json;
+  }
+
+  public static async sendReportEmail(params: {
+    toEmail: string;
+    clientName: string;
+    clientCode: string;
+    htmlContent: string;
+    markdownContent: string;
+    warmMessage?: string;
+  }): Promise<{ sent: boolean; smtpConfigured: boolean; message?: string; messageId?: string }> {
+    const res = await fetch('/api/delivery/send-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Email delivery failed.');
+    return json;
+  }
+
+  public static async proxyFetchExternalMedia(url: string): Promise<{
+    base64: string;
+    mimeType: string;
+    fileName: string;
+  }> {
+    const res = await fetch('/api/media/proxy-fetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to download external file URL.');
     return json;
   }
 }

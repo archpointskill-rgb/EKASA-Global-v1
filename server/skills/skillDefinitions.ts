@@ -11,6 +11,20 @@ export interface SkillRuleDefinition {
   markdownRulebook: string;
 }
 
+export function updateRuntimeSkillDefinition(
+  skillId: SkillId,
+  patch: Partial<SkillRuleDefinition>
+): SkillRuleDefinition {
+  const existing = EKASA_SKILL_DEFINITIONS[skillId];
+  const updated: SkillRuleDefinition = {
+    ...existing,
+    ...patch,
+    id: skillId,
+  };
+  EKASA_SKILL_DEFINITIONS[skillId] = updated;
+  return updated;
+}
+
 export const EKASA_SKILL_DEFINITIONS: Record<SkillId, SkillRuleDefinition> = {
   face: {
     id: 'face',

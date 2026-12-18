@@ -21,7 +21,7 @@ export class ReportExporter {
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>EKASA_${safeName.replace(/\s+/g, '_')}_Report</title>
+  <title>EKASA_Global_${safeName.replace(/\s+/g, '_')}_Report</title>
   <style>
     @page { size: A4 portrait; margin: 15mm; }
     * { box-sizing: border-box; }
@@ -43,6 +43,7 @@ export class ReportExporter {
       justify-content: space-between;
       align-items: flex-end;
     }
+    .org { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0f766e; margin-bottom: 2px; }
     .brand { font-size: 22px; font-weight: 700; color: #1e3a5f; letter-spacing: -0.02em; }
     .meta { font-size: 12px; color: #475569; text-align: right; }
     h2 {
@@ -85,12 +86,13 @@ export class ReportExporter {
 <body>
   <div class="header">
     <div>
-      <div class="brand">EKASA Global — Multi-Modal Advisory Report</div>
+      <div class="org">Arch Point Wellness Pvt. Ltd.</div>
+      <div class="brand">EKASA Global — Personality &amp; Advisory Report</div>
       <div style="font-size:13px;color:#334155;margin-top:4px;">Client: <strong>${safeName}</strong> · Birth: ${escapeHtml(assessment.birthDate)} ${escapeHtml(assessment.birthTime)} (${escapeHtml(assessment.birthPlace)})</div>
     </div>
     <div class="meta">
-      <div>Case: ${safeCode}</div>
-      <div>Verification Hash: ${escapeHtml(report.integrityHash.slice(0, 14))}</div>
+      <div>Client ID: ${safeCode}</div>
+      <div>Integrity: ${escapeHtml(report.integrityHash.slice(0, 14))}</div>
     </div>
   </div>
 
@@ -212,46 +214,100 @@ export class ReportExporter {
     URL.revokeObjectURL(url);
   }
 
-  public static buildCanvaMarkdownBundle(
+  public static buildMarkdownReport(
     assessment: ClientAssessment,
     report: LockedReportDocument
   ): string {
     const { coreData, phrasing } = report;
     return [
-      `EKASA GLOBAL ADVISORY REPORT — ${assessment.clientName.toUpperCase()} (${assessment.clientCode})`,
-      `DOB: ${assessment.birthDate} ${assessment.birthTime} · ${assessment.birthPlace}`,
-      '',
-      `1. PERSONALITY TYPE: ${coreData.birdCombinationLabel} (Inner: ${coreData.innerBird}, Outer: ${coreData.outerBird})`,
-      '',
-      `2. PERSONALITY TRAITS:`,
-      ...coreData.personalityTraits.map((t, i) => `${i + 1}. ${t}`),
-      '',
-      `3. LEADERSHIP STYLE: Relationship ${coreData.leadership.relationshipOriented}% | Concept ${coreData.leadership.conceptDriven}% | Task ${coreData.leadership.taskOriented}% | Object ${coreData.leadership.objectDriven}%`,
+      `# EKASA Global — Client Advisory Report`,
+      ``,
+      `- **Client**: ${assessment.clientName}`,
+      `- **Dossier Code**: ${assessment.clientCode}`,
+      `- **Birth Details**: ${assessment.birthDate} · ${assessment.birthTime} · ${assessment.birthPlace}`,
+      `- **Core Integrity Hash**: \`${report.integrityHash}\``,
+      ``,
+      `---`,
+      ``,
+      `## 01. Personality Type (Four-Bird Framework)`,
+      `- **Primary (Inner Personality)**: ${coreData.innerBird}`,
+      `- **Secondary (Outer Personality)**: ${coreData.outerBird}`,
+      ``,
+      `## 02. Core Personality Traits (${coreData.personalityTraits.length})`,
+      ...coreData.personalityTraits.map((t) => `- ${t}`),
+      ``,
+      `## 03. Leadership Style Distribution`,
+      `- Relationship-Oriented: **${coreData.leadership.relationshipOriented}%**`,
+      `- Concept-Driven: **${coreData.leadership.conceptDriven}%**`,
+      `- Task-Oriented: **${coreData.leadership.taskOriented}%**`,
+      `- Object-Driven: **${coreData.leadership.objectDriven}%**`,
+      ``,
       phrasing.leadershipSummary,
-      '',
-      `4. IACEQ SCORES:`,
-      `- IQ (${coreData.iaceq.iq}): ${phrasing.iaceqExplanations.iq}`,
-      `- AQ (${coreData.iaceq.aq}): ${phrasing.iaceqExplanations.aq}`,
-      `- CQ (${coreData.iaceq.cq}): ${phrasing.iaceqExplanations.cq}`,
-      `- EQ (${coreData.iaceq.eq}): ${phrasing.iaceqExplanations.eq}`,
-      '',
-      `5. DASHA AWARENESS (0-80 YRS):`,
-      ...coreData.dashaTimeline.map((d) => `- ${d.planet} (${d.startAge}-${d.endAge} yrs / ${d.startYear}-${d.endYear}): ${d.theme}`),
-      '',
-      `6. NUMEROLOGY: Birth #${coreData.numerology.birthNumber} | Life Path #${coreData.numerology.lifePathNumber}`,
+      ``,
+      `## 04. IACEQ Intelligence Quotients`,
+      `- **IQ (${coreData.iaceq.iq}/100)**: ${phrasing.iaceqExplanations.iq}`,
+      `- **AQ (${coreData.iaceq.aq}/100)**: ${phrasing.iaceqExplanations.aq}`,
+      `- **CQ (${coreData.iaceq.cq}/100)**: ${phrasing.iaceqExplanations.cq}`,
+      `- **EQ (${coreData.iaceq.eq}/100)**: ${phrasing.iaceqExplanations.eq}`,
+      ``,
+      `## 05. Dasha Awareness (0–80 Years Timeline)`,
+      `| Planet | Age Window | Calendar Years | Theme & Guidance |`,
+      `| --- | --- | --- | --- |`,
+      ...coreData.dashaTimeline.map(
+        (d) => `| ${d.planet} | ${d.startAge}–${d.endAge} yrs | ${d.startYear}–${d.endYear} | ${d.theme} — ${d.focusGuidance} |`
+      ),
+      ``,
+      `## 06. Numerology Profile`,
+      `- **Birth Number**: #${coreData.numerology.birthNumber} | **Life Path Number**: #${coreData.numerology.lifePathNumber}`,
+      `- **Strengths**: ${coreData.numerology.strengths.join('; ')}`,
+      `- **Challenges**: ${coreData.numerology.challenges.join('; ')}`,
+      `- **Lucky Numbers**: ${coreData.numerology.luckyNumbers.join(', ')}`,
+      `- **Lucky Alphabets**: ${coreData.numerology.luckyAlphabets.join(', ')}`,
+      `- **Lucky Colors**: ${coreData.numerology.luckyColors.join(', ')}`,
+      `- **Lucky Days**: ${coreData.numerology.luckyDays.join(', ')}`,
+      ``,
       phrasing.numerologyBehavior,
-      '',
-      `7. TOP 5 HOBBY SKILLS:`,
+      ``,
+      `## 07. Top 5 Hobby & Enrichment Skills`,
       ...coreData.hobbySkills.map((h, i) => `${i + 1}. ${h}`),
-      '',
-      `8. SUBJECTIVE SKILLS / CAREER DOMAINS (10):`,
-      ...coreData.careerDomains.map((c, i) => `${i + 1}. ${c.domain} (${c.alignmentScore}%) — ${phrasing.careerRationales[i]?.rationale || c.skillBasis}`),
-      '',
-      `9. HANDWRITING ANALYSIS:`,
+      ``,
+      `## 08. Subjective Skills & Career Domains (Top 10)`,
+      ...coreData.careerDomains.map(
+        (c, i) =>
+          `${i + 1}. **${c.domain}** (${c.alignmentScore}%) — ${phrasing.careerRationales[i]?.rationale || c.skillBasis}`
+      ),
+      ``,
+      `## 09. Handwriting Analysis`,
       phrasing.handwritingParagraph,
-      '',
-      `10. CHAKRA ANALYSIS:`,
+      ``,
+      `## 10. Chakra Analysis`,
       phrasing.chakraNarrative,
+      ``,
+      `---`,
+      `*Confirmed by ${report.lockedByName} · ${coreData.engineVersion}*`,
     ].join('\n');
+  }
+
+  public static downloadMarkdownReport(
+    assessment: ClientAssessment,
+    report: LockedReportDocument
+  ): void {
+    const md = this.buildMarkdownReport(assessment, report);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `EKASA_${assessment.clientName.replace(/[^a-zA-Z0-9]+/g, '_')}_Report.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  public static buildCanvaMarkdownBundle(
+    assessment: ClientAssessment,
+    report: LockedReportDocument
+  ): string {
+    return this.buildMarkdownReport(assessment, report);
   }
 }

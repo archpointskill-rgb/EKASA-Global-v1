@@ -1,23 +1,27 @@
-# EKASA Global — Security Specification & Threat Invariants
+# EKASA Global (Arch Point Wellness Pvt. Ltd.) — Phase 0 Security Specification
 
-## 1. Data Invariants
-1. **Verified Identity**: All read and write operations require Firebase Authentication with `request.auth.token.email_verified == true`.
-2. **Active Practitioner Gate**: Client assessments, skill records, and reports can only be read or modified by an active team member (`teamMembers/{uid}.status == 'active'`) or the bootstrapped Practice Admin (`archpointskill@gmail.com`). Pending or suspended users have zero access to client dossiers.
-3. **Self-Role Escalation Prevention**: A newly signed-in user registering in `teamMembers/{uid}` cannot assign themselves `role: 'admin'` or `status: 'active'` (except the single bootstrapped Practice Admin email). Only an existing Admin can activate team members or change roles.
-4. **Master Gate & Terminal State Locking**: Subcollections (`skills`, `reports`, `auditLogs`) verify parent assessment existence and practitioner membership. Once an assessment or report reaches `finalized`, non-admins cannot mutate skills or overwrite the report.
-5. **Immutable Audit Trail**: `auditLogs` can only be created with `actorUid == request.auth.uid` and `createdAt == request.time`; updates and deletes are strictly forbidden.
-6. **PII Isolation**: `teamMembers/{uid}` contains practitioner email addresses and is readable only by the owner (`request.auth.uid == uid`) or Admin (`isAdmin()`). Client assessment list queries enforce `resource.data` scoping via rules.
+## Core Security Invariants
+1. **Strict Client Zero-Read Boundary**: Verified Google users registering as a `client` may create ONE self-intake `/assessments/{id}` (`stage == 'client_submitted'`, `paymentStatus == 'pending'`, `onboardingVerified == false`, `clientCode == 'PENDING'`) and atomic initial draft `/skills/{skillId}` + `/auditLogs/{logId}` in a single `writeBatch`. Immediately and permanently, `client` accounts have ZERO `get`, `list`, `update`, or `delete` access to assessments, skills, reports, audit logs, staff directory, or skill definitions.
+2. **Tiered Role-Based Access Control (Server-Enforced in Firestore Rules)**:
+   - `super_admin` (bootstrapped for `archpointskill@gmail.com`): Full governance; only role permitted to grant/revoke `admin` and `super_admin` privileges in `/admins/{uid}` and `/teamMembers/{uid}`.
+   - `admin`: Manages employees, IT processors, and counsellors; approves pending seats; updates staff directory; oversees all dossiers. Cannot promote someone to `super_admin` or delete the bootstrap admin.
+   - `employee`: Onboards clients, assigns official Client ID (`clientCode`), verifies payment status (`pending` -> `paid` -> `verified`), assigns counsellors, advances stage to `onboarding_verified`. Cannot edit IT skill verifications, lock core reports, or promote roles.
+   - `it_processor`: Processes Face, Palm, Handwriting, Astrology, Voice, and Genius Insights Chakra data; confirms 5/5 skills; compiles deterministic SHA-256 core and finalizes the EKASA Global Report; uploads ZIP skill updates to `/skillDefinitions/{skillId}`. Cannot alter payment status or assign admins.
+   - `counsellor`: Views finalized client reports and client info; schedules Google Meet counselling sessions, records `reportNotes` & `counsellingNotes`, marks counselling done, and updates `deliveryStatus` (`emailed`, `counselled`). Cannot alter locked core data, payment status, or skills after core lock.
+3. **PII Isolation**: `/teamMembers/{uid}` (email, phone, qualifications, bio) and `/teamMembers/{uid}/cv/current` are strictly restricted to owner or `isAdmin()`. Staff assignment dropdowns query PII-free `/staffDirectory/{uid}`.
+4. **Master Gate & Atomicity**: Subcollections (`/skills`, `/reports`, `/auditLogs`) verify parent existence (`exists()`) or atomic batch creation (`getAfter()`) and inherit staff authorization.
+5. **Terminal Report Lock**: Once `/reports/current` reaches `status == 'finalized'`, non-admin staff cannot alter locked core facts or phrasing.
 
-## 2. Dirty Dozen Adversarial Payloads (Must Return PERMISSION_DENIED)
-1. **Unauthenticated Read**: `getDoc(/assessments/a1)` with `auth = null`.
-2. **Unverified Email Spoof**: `setDoc(/admins/u1)` with `email: 'archpointskill@gmail.com', email_verified: false`.
-3. **Self-Admin Registration**: Non-admin user creating `/teamMembers/u2` with `role: 'admin', status: 'active'`.
-4. **Self-Activation Bypass**: Pending user updating `/teamMembers/u2` changing `status` from `'pending'` to `'active'`.
-5. **PII Cross-Read**: Counsellor `u2` reading `/teamMembers/u3` belonging to another practitioner.
-6. **Pending User Assessment Access**: User with `status: 'pending'` reading or listing `/assessments`.
-7. **Shadow Field Injection**: Creating `/assessments/a1` with extra ghost key `isApproved: true`.
-8. **ID Poisoning**: Creating `/assessments/bad$id..1500chars` failing `isValidId()`.
-9. **Owner Spoofing**: Creating `/assessments/a1` with `ownerUid: 'someone_else'`.
-10. **Client Timestamp Forgery**: Creating `/assessments/a1` with `createdAt` not equal to `request.time`.
-11. **Terminal State Overwrite**: Non-admin updating `/assessments/a1/skills/face` after parent assessment `stage == 'finalized'`.
-12. **Audit Log Tampering**: Updating or deleting `/assessments/a1/auditLogs/log1`.
+## "Dirty Dozen" Attack Payloads (All Must Fail with PERMISSION_DENIED)
+1. Unauthenticated read/list on `/assessments` or `/staffDirectory`.
+2. Client (`role: 'client'`) reading `/assessments/{theirOwnSubmittedId}` after submission (`get` / `list` denied).
+3. Client creating `/assessments/{id}` with `paymentStatus: 'verified'` or `onboardingVerified: true` or `stage: 'finalized'`.
+4. Self-registration creating `/teamMembers/{uid}` with `role: 'admin'` or `role: 'super_admin'` or `status: 'active'` (non-bootstrap email).
+5. Employee updating `/teamMembers/{uid}` to set `role: 'admin'`.
+6. Admin attempting to grant `level: 'super_admin'` in `/admins/{uid}` or delete `archpointskill@gmail.com`.
+7. Counsellor updating `skillsConfirmedCount` or `paymentStatus` or `coreHash` on `/assessments/{id}`.
+8. Employee writing directly to `/assessments/{id}/reports/current` or confirming `/skills/{skillId}`.
+9. Active staff reading another colleague's `/teamMembers/{otherUid}` or `/teamMembers/{otherUid}/cv/current`.
+10. Unverified email (`email_verified: false`) attempting any write even if `email` matches admin.
+11. Injecting shadow/ghost fields (`{ extraAdminFlag: true }`) into any collection write (`hasOnly()` blocks it).
+12. Deleting or modifying an immutable `/assessments/{id}/auditLogs/{logId}` entry.

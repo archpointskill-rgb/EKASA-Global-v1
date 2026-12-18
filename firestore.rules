@@ -27,12 +27,6 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email == 'archpointskill@gmail.com';
     }
 
-    function isAdmin() {
-      return isBootstrapAdminEmail() || (
-        isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
-    }
-
     function hasMemberDoc(uid) {
       return exists(/databases/$(database)/documents/teamMembers/$(uid));
     }
@@ -41,42 +35,130 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/teamMembers/$(uid)).data;
     }
 
-    function isActiveTeamMember() {
-      return isAdmin() || (
+    function isSuperAdmin() {
+      return isBootstrapAdminEmail() || (
         isSignedIn() &&
-        hasMemberDoc(request.auth.uid) &&
-        getMemberData(request.auth.uid).status == 'active'
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.level == 'super_admin'
       );
     }
 
-    function isLeadOrAdmin() {
+    function isAdmin() {
+      return isBootstrapAdminEmail() || (
+        isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveStaff() {
       return isAdmin() || (
         isSignedIn() &&
         hasMemberDoc(request.auth.uid) &&
         getMemberData(request.auth.uid).status == 'active' &&
-        getMemberData(request.auth.uid).role in ['admin', 'lead_practitioner']
+        getMemberData(request.auth.uid).role in ['super_admin', 'admin', 'employee', 'it_processor', 'counsellor']
+      );
+    }
+
+    function hasStaffRole(allowedRoles) {
+      return isSuperAdmin() || isAdmin() || (
+        isSignedIn() &&
+        hasMemberDoc(request.auth.uid) &&
+        getMemberData(request.auth.uid).status == 'active' &&
+        getMemberData(request.auth.uid).role in allowedRoles
+      );
+    }
+
+    function hasFeaturePermission(perm) {
+      return isSuperAdmin() || (
+        isActiveStaff() &&
+        hasMemberDoc(request.auth.uid) &&
+        ('featurePermissions' in getMemberData(request.auth.uid)) &&
+        perm in getMemberData(request.auth.uid).featurePermissions
       );
     }
 
     // Validation Blueprints
     function isValidAdminRecord(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'level', 'grantedAt']) &&
         data.uid is string && data.uid == uid && isValidId(data.uid) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        (!('level' in data) || data.level in ['admin', 'super_admin']) &&
         data.grantedAt is timestamp;
     }
 
     function isValidTeamMember(data, uid) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'status', 'specialty', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'role', 'status', 'specialty',
+          'phone', 'designation', 'qualifications', 'bio', 'experienceYears',
+          'cvFileName', 'featurePermissions', 'createdAt', 'updatedAt'
+        ]) &&
         data.uid is string && data.uid == uid && isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
-        data.role in ['admin', 'lead_practitioner', 'counsellor'] &&
+        data.role in ['super_admin', 'admin', 'employee', 'it_processor', 'counsellor', 'client'] &&
         data.status in ['pending', 'active', 'suspended'] &&
         (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('designation' in data) || (data.designation is string && data.designation.size() <= 120)) &&
+        (!('qualifications' in data) || (data.qualifications is string && data.qualifications.size() <= 300)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000)) &&
+        (!('experienceYears' in data) || (data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 80)) &&
+        (!('cvFileName' in data) || (data.cvFileName is string && data.cvFileName.size() <= 160)) &&
+        (!('featurePermissions' in data) || (
+          data.featurePermissions is list &&
+          data.featurePermissions.size() <= 15 &&
+          (data.featurePermissions.size() == 0 || data.featurePermissions[0] is string)
+        )) &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMemberCV(data, uid) {
+      return data.keys().hasAll(['uid', 'fileName', 'summaryText', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fileName', 'mimeType', 'summaryText', 'updatedAt']) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160 &&
+        (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 120)) &&
+        data.summaryText is string && data.summaryText.size() <= 12000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffDirectory(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'status', 'specialty', 'updatedAt']) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['super_admin', 'admin', 'employee', 'it_processor', 'counsellor'] &&
+        data.status in ['pending', 'active', 'suspended'] &&
+        (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSkillDefinition(data, skillId) {
+      return data.keys().hasAll([
+          'id', 'title', 'methodology', 'version', 'sourceFramework',
+          'mandatoryChecks', 'outputContract', 'markdownRulebook',
+          'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'methodology', 'version', 'sourceFramework',
+          'mandatoryChecks', 'outputContract', 'markdownRulebook',
+          'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == skillId &&
+        data.id in ['face', 'palm', 'handwriting', 'astrology', 'voice', 'chakra'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.methodology is string && data.methodology.size() >= 2 && data.methodology.size() <= 200 &&
+        data.version is string && data.version.size() >= 1 && data.version.size() <= 32 &&
+        data.sourceFramework is string && data.sourceFramework.size() >= 2 && data.sourceFramework.size() <= 160 &&
+        data.mandatoryChecks is list && data.mandatoryChecks.size() >= 1 && data.mandatoryChecks.size() <= 25 &&
+        data.mandatoryChecks[0] is string &&
+        data.outputContract is list && data.outputContract.size() >= 1 && data.outputContract.size() <= 30 &&
+        data.outputContract[0] is string &&
+        data.markdownRulebook is string && data.markdownRulebook.size() >= 10 && data.markdownRulebook.size() <= 25000 &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100 &&
         data.updatedAt is timestamp;
     }
 
@@ -88,29 +170,80 @@ service cloud.firestore {
           'coreHash', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'clientCode', 'clientName', 'gender', 'birthDate', 'birthTime',
-          'birthPlace', 'latitude', 'longitude', 'timezoneOffset', 'stage',
-          'ownerUid', 'ownerName', 'assignedCounsellorUid', 'skillsConfirmedCount',
-          'coreHash', 'createdAt', 'updatedAt'
+          'id', 'clientCode', 'clientName', 'clientEmail', 'clientPhone', 'gender',
+          'birthDate', 'anniversaryDate', 'birthTime', 'birthPlace', 'latitude',
+          'longitude', 'timezoneOffset', 'stage', 'paymentStatus', 'paymentRef',
+          'onboardingVerified', 'deliveryStatus', 'ownerUid', 'ownerName',
+          'assignedCounsellorUid', 'skillsConfirmedCount', 'coreHash',
+          'reportNotes', 'counsellingNotes', 'counsellingSession',
+          'counsellingCompletedAt', 'reportGeneratedAt', 'inviteToken', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id == assessmentId && isValidId(data.id) &&
         data.clientCode is string && data.clientCode.size() >= 3 && data.clientCode.size() <= 32 && data.clientCode.matches('^[A-Z0-9\\-]+$') &&
         data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100 &&
+        (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 180)) &&
+        (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 30)) &&
         data.gender in ['female', 'male', 'other'] &&
         data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('anniversaryDate' in data) || (data.anniversaryDate is string && data.anniversaryDate.size() <= 10)) &&
         data.birthTime is string && data.birthTime.size() >= 5 && data.birthTime.size() <= 8 &&
         data.birthPlace is string && data.birthPlace.size() >= 1 && data.birthPlace.size() <= 120 &&
         data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
         data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
         data.timezoneOffset is number && data.timezoneOffset >= -12 && data.timezoneOffset <= 14 &&
-        data.stage in ['intake', 'skill_verification', 'core_locked', 'finalized'] &&
+        data.stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification', 'core_locked', 'finalized'] &&
+        (!('paymentStatus' in data) || data.paymentStatus in ['pending', 'paid', 'verified']) &&
+        (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 120)) &&
+        (!('onboardingVerified' in data) || data.onboardingVerified is bool) &&
+        (!('deliveryStatus' in data) || data.deliveryStatus in ['not_sent', 'emailed', 'counselled']) &&
         data.ownerUid is string && isValidId(data.ownerUid) &&
         data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100 &&
         data.assignedCounsellorUid is string && isValidId(data.assignedCounsellorUid) &&
         data.skillsConfirmedCount is int && data.skillsConfirmedCount >= 0 && data.skillsConfirmedCount <= 6 &&
         data.coreHash is string && data.coreHash.size() <= 128 &&
+        (!('reportNotes' in data) || (data.reportNotes is string && data.reportNotes.size() <= 4000)) &&
+        (!('counsellingNotes' in data) || (data.counsellingNotes is string && data.counsellingNotes.size() <= 4000)) &&
+        (!('counsellingSession' in data) || data.counsellingSession is map) &&
+        (!('counsellingCompletedAt' in data) || (data.counsellingCompletedAt is string && data.counsellingCompletedAt.size() <= 64)) &&
+        (!('reportGeneratedAt' in data) || (data.reportGeneratedAt is string && data.reportGeneratedAt.size() <= 64)) &&
+        (!('inviteToken' in data) || (data.inviteToken is string && data.inviteToken.size() <= 128)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidClientFormInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'token', 'status', 'createdByUid', 'createdByName', 'expiresAtMs', 'createdAt', 'expiresAt'
+        ]) &&
+        data.keys().hasOnly([
+          'token', 'clientName', 'clientEmail', 'clientPhone', 'status',
+          'createdByUid', 'createdByName', 'expiresAtMs', 'createdAt', 'expiresAt',
+          'submittedAssessmentId', 'submittedByUid', 'submittedAt'
+        ]) &&
+        data.token is string && data.token == inviteId && data.token.size() >= 8 && data.token.size() <= 64 && isValidId(data.token) &&
+        (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 100)) &&
+        (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 180)) &&
+        (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 30)) &&
+        data.status in ['active', 'submitted', 'revoked'] &&
+        data.createdByUid is string && isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        data.expiresAtMs is int && data.expiresAtMs > 0 &&
+        data.createdAt is timestamp &&
+        data.expiresAt is timestamp &&
+        (!('submittedAssessmentId' in data) || (data.submittedAssessmentId is string && data.submittedAssessmentId.size() <= 128)) &&
+        (!('submittedByUid' in data) || (data.submittedByUid is string && data.submittedByUid.size() <= 128)) &&
+        (!('submittedAt' in data) || data.submittedAt is timestamp);
+    }
+
+    function isValidAssessmentMedia(data, mediaId) {
+      return data.keys().hasAll(['mediaId', 'fileName', 'mimeType', 'dataUrl', 'uploadedAt']) &&
+        data.keys().hasOnly(['mediaId', 'fileName', 'mimeType', 'dataUrl', 'uploadedAt']) &&
+        data.mediaId is string && data.mediaId == mediaId &&
+        data.mediaId in ['face', 'palm_front', 'palm_secondary', 'handwriting', 'genius_insights'] &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160 &&
+        data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 80 &&
+        data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 450000 &&
+        data.uploadedAt is timestamp;
     }
 
     function isValidSkillVerification(data, skillId) {
@@ -162,29 +295,31 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    // Admins collection
+    // Admins registry (managed by Super Admin + bootstrap admin)
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(uid) &&
         isValidAdminRecord(incoming(), uid) &&
         incoming().grantedAt == request.time && (
-          isAdmin() || (isBootstrapAdminEmail() && request.auth.uid == uid && incoming().email == request.auth.token.email)
+          isSuperAdmin() ||
+          (isBootstrapAdminEmail() && request.auth.uid == uid && incoming().email == request.auth.token.email)
         );
-      allow update, delete: if isAdmin() && isValidId(uid);
+      allow update, delete: if isSuperAdmin() && isValidId(uid);
     }
 
-    // Team Members collection (PII isolated to owner + admin)
+    // Team Members & Client Accounts (PII strictly isolated to owner + Admin)
     match /teamMembers/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin() || hasFeaturePermission('team_admin_panel'));
+      allow list: if isAdmin() || hasFeaturePermission('team_admin_panel');
       allow create: if isSignedIn() && isValidId(uid) &&
         isValidTeamMember(incoming(), uid) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         incoming().email == request.auth.token.email && (
-          (isBootstrapAdminEmail() && request.auth.uid == uid && incoming().role == 'admin' && incoming().status == 'active') ||
-          (request.auth.uid == uid && incoming().role == 'counsellor' && incoming().status == 'pending') ||
+          (isBootstrapAdminEmail() && request.auth.uid == uid && incoming().role == 'super_admin' && incoming().status == 'active') ||
+          (request.auth.uid == uid && incoming().role == 'client' && incoming().status == 'active') ||
+          (request.auth.uid == uid && incoming().role in ['employee', 'it_processor', 'counsellor'] && incoming().status == 'pending') ||
           isAdmin()
         );
       allow update: if isSignedIn() && isValidId(uid) &&
@@ -193,120 +328,250 @@ service cloud.firestore {
         incoming().email == existing().email &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          isAdmin() || (
+          isSuperAdmin() ||
+          (
+            (isAdmin() || hasFeaturePermission('team_admin_panel')) &&
+            !(existing().role in ['admin', 'super_admin']) &&
+            !(incoming().role in ['admin', 'super_admin']) &&
+            !incoming().diff(existing()).affectedKeys().hasAny(['featurePermissions'])
+          ) ||
+          (
             request.auth.uid == uid &&
             incoming().role == existing().role &&
             incoming().status == existing().status &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'specialty', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'specialty', 'phone', 'designation', 'qualifications',
+              'bio', 'experienceYears', 'cvFileName', 'updatedAt'
+            ])
           )
         );
-      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+      allow delete: if isSuperAdmin() && isValidId(uid) && uid != request.auth.uid;
+
+      match /cv/{cvId} {
+        allow get, list: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+        allow create, update: if isSignedIn() && isValidId(uid) && isValidId(cvId) &&
+          isValidMemberCV(incoming(), uid) &&
+          incoming().updatedAt == request.time &&
+          (request.auth.uid == uid || isAdmin());
+        allow delete: if isSignedIn() && isValidId(uid) && isValidId(cvId) &&
+          (request.auth.uid == uid || isAdmin());
+      }
     }
 
-    // Assessments collection
+    // PII-free Staff Directory (for assigning counsellors/IT by employees & admins)
+    match /staffDirectory/{uid} {
+      allow get: if isActiveStaff() && isValidId(uid);
+      allow list: if isActiveStaff();
+      allow create, update: if (isAdmin() || hasFeaturePermission('team_admin_panel')) && isValidId(uid) &&
+        isValidStaffDirectory(incoming(), uid) &&
+        incoming().updatedAt == request.time;
+      allow delete: if (isAdmin() || hasFeaturePermission('team_admin_panel')) && isValidId(uid);
+    }
+
+    // Versioned SKILL.md definitions (ZIP upload & editor)
+    match /skillDefinitions/{skillId} {
+      allow get, list: if isActiveStaff();
+      allow create, update: if (hasStaffRole(['it_processor', 'admin', 'super_admin']) || hasFeaturePermission('skills_zip_editor')) &&
+        isValidId(skillId) &&
+        isValidSkillDefinition(incoming(), skillId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin() || (isAdmin() && isValidId(skillId));
+    }
+
+    // 10-Minute Expiring Single-Use Client Intake Invite Links
+    match /clientFormInvites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId);
+      allow list: if isActiveStaff();
+      allow create: if (hasStaffRole(['employee', 'it_processor', 'admin', 'super_admin']) || hasFeaturePermission('onboarding_desk') || hasFeaturePermission('batch_upload')) &&
+        isValidId(inviteId) &&
+        isValidClientFormInvite(incoming(), inviteId) &&
+        incoming().status == 'active' &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().expiresAt > request.time &&
+        incoming().expiresAt <= request.time + duration.value(12, 'm');
+      allow update: if isSignedIn() && isValidId(inviteId) &&
+        isValidClientFormInvite(incoming(), inviteId) &&
+        incoming().token == existing().token &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().expiresAt == existing().expiresAt && (
+          // Staff revoking link
+          (
+            isActiveStaff() &&
+            incoming().status == 'revoked' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          ) ||
+          // Client consuming active link within 10-min window atomically with their assessment submission
+          (
+            existing().status == 'active' &&
+            request.time <= existing().expiresAt &&
+            incoming().status == 'submitted' &&
+            incoming().submittedByUid == request.auth.uid &&
+            incoming().submittedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'submittedAssessmentId', 'submittedByUid', 'submittedAt']) &&
+            isValidId(incoming().submittedAssessmentId) &&
+            getAfter(/databases/$(database)/documents/assessments/$(incoming().submittedAssessmentId)).data.ownerUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/assessments/$(incoming().submittedAssessmentId)).data.stage == 'client_submitted'
+          )
+        );
+      allow delete: if isSuperAdmin() || isAdmin();
+    }
+
+    // Assessments (Client Intake -> Employee Payment/ID -> IT Processing -> Counselling Meet & Delivery)
     match /assessments/{assessmentId} {
-      allow get: if isActiveTeamMember() && isValidId(assessmentId) && (
-        resource.data.ownerUid == request.auth.uid ||
-        resource.data.assignedCounsellorUid == request.auth.uid ||
-        isLeadOrAdmin()
-      );
-      allow list: if isActiveTeamMember() && (
-        resource.data.ownerUid == request.auth.uid ||
-        resource.data.assignedCounsellorUid == request.auth.uid ||
-        isLeadOrAdmin()
-      );
-      allow create: if isActiveTeamMember() && isValidId(assessmentId) &&
+      // STRICT CLIENT ZERO-READ RULE: Clients have ZERO get/list access after submitting!
+      allow get: if isActiveStaff() && isValidId(assessmentId);
+      allow list: if isActiveStaff();
+
+      allow create: if isSignedIn() && isValidId(assessmentId) &&
         isValidAssessment(incoming(), assessmentId) &&
         incoming().ownerUid == request.auth.uid &&
-        incoming().stage == 'intake' &&
         incoming().skillsConfirmedCount == 0 &&
         incoming().coreHash == '' &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isActiveTeamMember() && isValidId(assessmentId) &&
+        incoming().updatedAt == request.time && (
+          // Client self-onboarding submission (always pending payment & unverified)
+          (
+            incoming().stage == 'client_submitted' &&
+            incoming().clientCode == 'PENDING' &&
+            (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'pending') &&
+            (!('onboardingVerified' in incoming()) || incoming().onboardingVerified == false)
+          ) ||
+          // Direct staff intake
+          (
+            isActiveStaff() &&
+            incoming().stage in ['intake', 'onboarding_verified']
+          )
+        );
+
+      allow update: if isActiveStaff() && isValidId(assessmentId) &&
         isValidAssessment(incoming(), assessmentId) &&
         incoming().id == existing().id &&
         incoming().ownerUid == existing().ownerUid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          isAdmin() || (
-            (existing().ownerUid == request.auth.uid || existing().assignedCounsellorUid == request.auth.uid || isLeadOrAdmin()) &&
-            existing().stage != 'finalized' && (
-              (incoming().diff(existing()).affectedKeys().hasOnly([
-                'clientName', 'gender', 'birthDate', 'birthTime', 'birthPlace',
-                'latitude', 'longitude', 'timezoneOffset', 'stage', 'updatedAt'
-              ]) && incoming().stage in ['intake', 'skill_verification']) ||
-              (incoming().diff(existing()).affectedKeys().hasOnly([
-                'skillsConfirmedCount', 'stage', 'updatedAt'
-              ]) && incoming().stage in ['intake', 'skill_verification']) ||
-              (incoming().diff(existing()).affectedKeys().hasOnly([
-                'coreHash', 'stage', 'updatedAt'
-              ]) && existing().skillsConfirmedCount >= 5 && incoming().stage == 'core_locked' && incoming().coreHash.size() >= 16) ||
-              (incoming().diff(existing()).affectedKeys().hasOnly([
+          isSuperAdmin() || isAdmin() || (
+            // Branch 1: Employee Onboarding, Client ID & Payment Verification
+            (
+              (hasStaffRole(['employee']) || hasFeaturePermission('onboarding_desk')) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientCode', 'clientName', 'clientEmail', 'clientPhone', 'anniversaryDate',
+                'paymentStatus', 'paymentRef', 'onboardingVerified', 'assignedCounsellorUid',
                 'stage', 'updatedAt'
-              ]) && existing().stage == 'core_locked' && incoming().stage == 'finalized')
+              ]) &&
+              incoming().stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification']
+            ) ||
+            // Branch 2: IT Processor data verification & report generation
+            (
+              (hasStaffRole(['it_processor']) || hasFeaturePermission('it_workbench')) && (
+                (existing().stage != 'finalized' && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'clientName', 'clientEmail', 'gender', 'birthDate', 'birthTime', 'birthPlace',
+                  'latitude', 'longitude', 'timezoneOffset', 'stage', 'updatedAt'
+                ]) && incoming().stage in ['onboarding_verified', 'intake', 'skill_verification']) ||
+                (existing().stage != 'finalized' && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'skillsConfirmedCount', 'stage', 'updatedAt'
+                ]) && incoming().stage in ['onboarding_verified', 'intake', 'skill_verification']) ||
+                (existing().stage != 'finalized' && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'coreHash', 'stage', 'reportGeneratedAt', 'updatedAt'
+                ]) && existing().skillsConfirmedCount >= 5 && incoming().stage == 'core_locked' && incoming().coreHash.size() >= 16) ||
+                (existing().stage == 'core_locked' && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'stage', 'reportGeneratedAt', 'updatedAt'
+                ]) && incoming().stage == 'finalized')
+              )
+            ) ||
+            // Branch 3: Counsellor Google Meet scheduling, notes, and email delivery
+            (
+              (hasStaffRole(['counsellor']) || hasFeaturePermission('counselling_portal') || hasFeaturePermission('report_export_delivery')) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'counsellingSession', 'counsellingNotes', 'reportNotes',
+                'counsellingCompletedAt', 'deliveryStatus', 'clientEmail', 'updatedAt'
+              ])
             )
           )
         );
+
       allow delete: if isAdmin() && isValidId(assessmentId);
 
       // Subcollection: Skills (Master Gate)
       match /skills/{skillId} {
-        allow get, list: if isActiveTeamMember() && isValidId(assessmentId) &&
-          exists(/databases/$(database)/documents/assessments/$(assessmentId)) && (
-            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid ||
-            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.assignedCounsellorUid == request.auth.uid ||
-            isLeadOrAdmin()
+        allow get, list: if isActiveStaff() && isValidId(assessmentId) &&
+          exists(/databases/$(database)/documents/assessments/$(assessmentId));
+        allow create: if isSignedIn() && isValidId(assessmentId) && isValidId(skillId) &&
+          isValidSkillVerification(incoming(), skillId) &&
+          incoming().updatedAt == request.time && (
+            // Client atomic batch creation alongside client_submitted parent
+            (
+              incoming().status == 'draft' &&
+              incoming().confirmedByUid == '' &&
+              getAfter(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/assessments/$(assessmentId)).data.stage == 'client_submitted'
+            ) ||
+            // Staff batch/manual skill write
+            (
+              (hasStaffRole(['employee', 'it_processor', 'admin', 'super_admin']) || hasFeaturePermission('batch_upload') || hasFeaturePermission('it_workbench')) &&
+              exists(/databases/$(database)/documents/assessments/$(assessmentId))
+            )
           );
-        allow create, update: if isActiveTeamMember() && isValidId(assessmentId) && isValidId(skillId) &&
+        allow update: if (hasStaffRole(['it_processor', 'admin', 'super_admin']) || hasFeaturePermission('it_workbench')) &&
+          isValidId(assessmentId) && isValidId(skillId) &&
           isValidSkillVerification(incoming(), skillId) &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId)) && (
-            isAdmin() || (
-              get(/databases/$(database)/documents/assessments/$(assessmentId)).data.stage != 'finalized' && (
-                get(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid ||
-                get(/databases/$(database)/documents/assessments/$(assessmentId)).data.assignedCounsellorUid == request.auth.uid ||
-                isLeadOrAdmin()
-              ) && (
-                incoming().status != 'confirmed' || incoming().confirmedByUid == request.auth.uid
-              )
+            isSuperAdmin() || isAdmin() || (
+              get(/databases/$(database)/documents/assessments/$(assessmentId)).data.stage != 'finalized' &&
+              (incoming().status != 'confirmed' || incoming().confirmedByUid == request.auth.uid)
             )
           );
-        allow delete: if isAdmin() && isValidId(assessmentId) && isValidId(skillId);
+        allow delete: if (isSuperAdmin() || isAdmin()) && isValidId(assessmentId) && isValidId(skillId);
+      }
+
+      // Subcollection: Client-Uploaded Media Images (Visible strictly to Active Staff in CRM & Workbench)
+      match /media/{mediaId} {
+        allow get, list: if isActiveStaff() && isValidId(assessmentId) &&
+          exists(/databases/$(database)/documents/assessments/$(assessmentId));
+        allow create: if isSignedIn() && isValidId(assessmentId) && isValidId(mediaId) &&
+          isValidAssessmentMedia(incoming(), mediaId) &&
+          incoming().uploadedAt == request.time && (
+            (
+              getAfter(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/assessments/$(assessmentId)).data.stage == 'client_submitted'
+            ) ||
+            (
+              (hasStaffRole(['employee', 'it_processor', 'admin', 'super_admin']) || hasFeaturePermission('batch_upload') || hasFeaturePermission('it_workbench')) &&
+              exists(/databases/$(database)/documents/assessments/$(assessmentId))
+            )
+          );
+        allow update: if (hasStaffRole(['employee', 'it_processor', 'admin', 'super_admin']) || hasFeaturePermission('batch_upload') || hasFeaturePermission('it_workbench')) &&
+          isValidId(assessmentId) && isValidId(mediaId) &&
+          isValidAssessmentMedia(incoming(), mediaId) &&
+          incoming().uploadedAt == request.time &&
+          exists(/databases/$(database)/documents/assessments/$(assessmentId));
+        allow delete: if (isSuperAdmin() || isAdmin()) && isValidId(assessmentId) && isValidId(mediaId);
       }
 
       // Subcollection: Locked Reports (Master Gate + Terminal Locking)
       match /reports/{reportId} {
-        allow get, list: if isActiveTeamMember() && isValidId(assessmentId) &&
-          exists(/databases/$(database)/documents/assessments/$(assessmentId)) && (
-            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid ||
-            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.assignedCounsellorUid == request.auth.uid ||
-            isLeadOrAdmin()
-          );
-        allow create: if isActiveTeamMember() && isValidId(assessmentId) && isValidId(reportId) &&
+        allow get, list: if isActiveStaff() && isValidId(assessmentId) &&
+          exists(/databases/$(database)/documents/assessments/$(assessmentId));
+        allow create: if (hasStaffRole(['it_processor', 'admin', 'super_admin']) || hasFeaturePermission('it_workbench')) &&
+          isValidId(assessmentId) && isValidId(reportId) &&
           isValidLockedReport(incoming(), reportId) &&
           incoming().lockedByUid == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId)) &&
-          get(/databases/$(database)/documents/assessments/$(assessmentId)).data.skillsConfirmedCount >= 5 && (
-            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid ||
-            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.assignedCounsellorUid == request.auth.uid ||
-            isLeadOrAdmin()
-          );
-        allow update: if isActiveTeamMember() && isValidId(assessmentId) && isValidId(reportId) &&
+          get(/databases/$(database)/documents/assessments/$(assessmentId)).data.skillsConfirmedCount >= 5;
+        allow update: if (hasStaffRole(['it_processor', 'admin', 'super_admin']) || hasFeaturePermission('it_workbench')) &&
+          isValidId(assessmentId) && isValidId(reportId) &&
           isValidLockedReport(incoming(), reportId) &&
           incoming().reportId == existing().reportId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId)) && (
-            isAdmin() || (
-              existing().status != 'finalized' &&
-              (
-                get(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid ||
-                get(/databases/$(database)/documents/assessments/$(assessmentId)).data.assignedCounsellorUid == request.auth.uid ||
-                isLeadOrAdmin()
-              ) && (
+            isSuperAdmin() || isAdmin() || (
+              existing().status != 'finalized' && (
                 (incoming().diff(existing()).affectedKeys().hasOnly([
                   'coreData', 'phrasing', 'integrityHash', 'lockedByUid', 'lockedByName', 'updatedAt'
                 ]) && incoming().lockedByUid == request.auth.uid && incoming().status == 'core_locked') ||
@@ -316,21 +581,19 @@ service cloud.firestore {
               )
             )
           );
-        allow delete: if isAdmin() && isValidId(assessmentId) && isValidId(reportId);
+        allow delete: if (isSuperAdmin() || isAdmin()) && isValidId(assessmentId) && isValidId(reportId);
       }
 
       // Subcollection: Immutable Audit Logs
       match /auditLogs/{logId} {
-        allow get, list: if isActiveTeamMember() && isValidId(assessmentId) &&
-          exists(/databases/$(database)/documents/assessments/$(assessmentId)) && (
-            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid ||
-            get(/databases/$(database)/documents/assessments/$(assessmentId)).data.assignedCounsellorUid == request.auth.uid ||
-            isLeadOrAdmin()
-          );
-        allow create: if isActiveTeamMember() && isValidId(assessmentId) && isValidId(logId) &&
-          isValidAuditLog(incoming()) &&
-          incoming().createdAt == request.time &&
+        allow get, list: if isActiveStaff() && isValidId(assessmentId) &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId));
+        allow create: if isSignedIn() && isValidId(assessmentId) && isValidId(logId) &&
+          isValidAuditLog(incoming()) &&
+          incoming().createdAt == request.time && (
+            isActiveStaff() ||
+            getAfter(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid
+          );
         allow update, delete: if false;
       }
     }
