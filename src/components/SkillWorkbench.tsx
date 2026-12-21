@@ -6,15 +6,28 @@ import {
   Mic,
   Square,
   Upload,
-  Sparkles,
+  ScanSearch,
+  FileCheck2,
   Calculator,
   FileText,
   AlertCircle,
   Image as ImageIcon,
   Eye,
   X,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  RotateCw,
+  SunMedium,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Plus,
 } from 'lucide-react';
 import {
+  BIRD_ARCHETYPE_PROFILES,
+  CORE_SKILL_IDS,
   VOLUMETRIC_LIMITS,
   type AssessmentMediaId,
   type AssessmentMediaRecord,
@@ -22,6 +35,7 @@ import {
   type BirdType,
   type ChakraData,
   type ClientAssessment,
+  type CustomSkillInputData,
   type FaceReadingData,
   type HandwritingData,
   type LockedReportDocument,
@@ -31,10 +45,11 @@ import {
   type TeamMember,
   type VoiceAcousticData,
 } from '../types/ekasa';
-import { ApiClient } from '../services/ApiClient';
+import { ApiClient, type SkillDefinitionSummary } from '../services/ApiClient';
 import { AudioAnalyzer } from '../services/AudioAnalyzer';
 import { AssessmentRepository } from '../services/AssessmentRepository';
 import { compressImageFile } from '../utils/imageCompression';
+import { auditImageQuality, type ImageQualityAudit, type QualityGateSlot } from '../utils/imageQualityGate';
 
 interface SkillWorkbenchProps {
   assessment: ClientAssessment;
@@ -51,6 +66,7 @@ interface SkillWorkbenchProps {
   ) => Promise<void>;
   onFinalizeReport: (phrasing: LockedReportDocument['phrasing']) => Promise<void>;
   onOpenReportPreview: () => void;
+  onOpenSkillModels?: () => void;
 }
 
 const CORE_SKILLS: Array<{ id: SkillId; label: string; subtitle: string }> = [
@@ -130,20 +146,25 @@ export function SkillWorkbench({
   onLockCoreAndSave,
   onFinalizeReport,
   onOpenReportPreview,
+  onOpenSkillModels,
 }: SkillWorkbenchProps) {
   const [activeSkill, setActiveSkill] = useState<SkillId>('face');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // Local editable form state per skill
+  // Dynamic skill definitions (core + add-on models)
+  const [skillDefinitions, setSkillDefinitions] = useState<Record<string, SkillDefinitionSummary>>({});
+  const [customForms, setCustomForms] = useState<Record<string, CustomSkillInputData>>({});
+
+  // Local editable form state per core skill
   const [faceForm, setFaceForm] = useState<FaceReadingData>(DEFAULT_FACE);
   const [palmForm, setPalmForm] = useState<PalmReadingData>(DEFAULT_PALM);
   const [hwForm, setHwForm] = useState<HandwritingData>(DEFAULT_HANDWRITING);
   const [astroForm, setAstroForm] = useState<AstrologyData | null>(null);
   const [voiceForm, setVoiceForm] = useState<VoiceAcousticData>(DEFAULT_VOICE);
   const [chakraForm, setChakraForm] = useState<ChakraData>(DEFAULT_CHAKRA);
-  const [notesBySkill, setNotesBySkill] = useState<Record<SkillId, string>>({
+  const [notesBySkill, setNotesBySkill] = useState<Record<string, string>>({
     face: '',
     palm: '',
     handwriting: '',
@@ -156,9 +177,313 @@ export function SkillWorkbench({
   const [crmMedia, setCrmMedia] = useState<Partial<Record<AssessmentMediaId, AssessmentMediaRecord>>>({});
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [zoomedMedia, setZoomedMedia] = useState<AssessmentMediaRecord | null>(null);
+  const [sideZoom, setSideZoom] = useState<number>(1);
+  const [sideRotation, setSideRotation] = useState<number>(0);
+  const [sideEnhance, setSideEnhance] = useState<boolean>(false);
+  const [sideRoiMask, setSideRoiMask] = useState<boolean>(true);
+  const [deletingMediaId, setDeletingMediaId] = useState<AssessmentMediaId | null>(null);
+  const [palmViewSlot, setPalmViewSlot] = useState<'palm_front' | 'palm_secondary'>('palm_front');
   const [imageUploads, setImageUploads] = useState<
     Partial<Record<'face' | 'palm' | 'handwriting', { base64: string; mimeType: string; previewUrl: string }>>
   >({});
+  const [mediaAudits, setMediaAudits] = useState<Partial<Record<QualityGateSlot, ImageQualityAudit>>>({});
+
+  // Run local pixel-level Subject & Quality Validation Gate whenever Face / Palm / Handwriting images change
+  useEffect(() => {
+    let cancelled = false;
+    const activeFaceUrl = imageUploads.face?.previewUrl || crmMedia.face?.dataUrl || '';
+    const activePalmUrl =
+      imageUploads.palm?.previewUrl ||
+      (palmViewSlot === 'palm_front'
+        ? crmMedia.palm_front?.dataUrl || crmMedia.palm_secondary?.dataUrl
+        : crmMedia.palm_secondary?.dataUrl || crmMedia.palm_front?.dataUrl) ||
+      '';
+    const activeHwUrl = imageUploads.handwriting?.previewUrl || crmMedia.handwriting?.dataUrl || '';
+
+    const runAudits = async () => {
+      const next: Partial<Record<QualityGateSlot, ImageQualityAudit>> = {};
+      if (activeFaceUrl) next.face = await auditImageQuality(activeFaceUrl, 'face');
+      if (activePalmUrl) next.palm = await auditImageQuality(activePalmUrl, 'palm');
+      if (activeHwUrl) next.handwriting = await auditImageQuality(activeHwUrl, 'handwriting');
+      if (!cancelled) setMediaAudits(next);
+    };
+    void runAudits();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    imageUploads.face?.previewUrl,
+    imageUploads.palm?.previewUrl,
+    imageUploads.handwriting?.previewUrl,
+    crmMedia.face?.dataUrl,
+    crmMedia.palm_front?.dataUrl,
+    crmMedia.palm_secondary?.dataUrl,
+    crmMedia.handwriting?.dataUrl,
+    palmViewSlot,
+  ]);
+
+  const handleDeleteJunkMedia = async (mediaId: AssessmentMediaId) => {
+    setDeletingMediaId(mediaId);
+    setErrorBanner(null);
+    try {
+      await AssessmentRepository.deleteAssessmentMediaItem(assessment.id, mediaId, currentUser);
+      setCrmMedia((prev) => {
+        const next = { ...prev };
+        delete next[mediaId];
+        return next;
+      });
+      if (mediaId === 'face' || mediaId === 'handwriting') {
+        setImageUploads((prev) => {
+          const next = { ...prev };
+          delete next[mediaId];
+          return next;
+        });
+      } else if (mediaId === 'palm_front' || mediaId === 'palm_secondary') {
+        setImageUploads((prev) => {
+          const next = { ...prev };
+          delete next.palm;
+          return next;
+        });
+      }
+      if (zoomedMedia?.mediaId === mediaId) {
+        setZoomedMedia(null);
+      }
+      setStatusMessage(`Deleted junk file (${mediaId.replace('_', ' ')}) from client dossier.`);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to delete photo.');
+    } finally {
+      setDeletingMediaId(null);
+    }
+  };
+
+  const renderSideMediaPane = (params: {
+    title: string;
+    mediaId: AssessmentMediaId;
+    url?: string;
+    fileName: string;
+    mimeType: string;
+    showPalmToggle?: boolean;
+  }) => {
+    const hasAltPalm =
+      Boolean(params.showPalmToggle && crmMedia.palm_front?.dataUrl && crmMedia.palm_secondary?.dataUrl);
+    return (
+      <div className="bg-slate-50 border border-slate-200 rounded-md overflow-hidden lg:sticky lg:top-4">
+        <div className="px-3 py-2 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-[11px] font-semibold text-slate-700 truncate">{params.title}</span>
+            {hasAltPalm && (
+              <div className="inline-flex rounded border border-slate-200 overflow-hidden text-[10px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => setPalmViewSlot('palm_front')}
+                  className={`px-2 py-0.5 ${
+                    palmViewSlot === 'palm_front' ? 'bg-[#1E3A5F] text-white' : 'bg-white text-slate-600'
+                  }`}
+                >
+                  Palm 1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPalmViewSlot('palm_secondary')}
+                  className={`px-2 py-0.5 ${
+                    palmViewSlot === 'palm_secondary' ? 'bg-[#1E3A5F] text-white' : 'bg-white text-slate-600'
+                  }`}
+                >
+                  Palm 2
+                </button>
+              </div>
+            )}
+          </div>
+          {params.url && (
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => setSideZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
+                className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100"
+                title="Zoom out"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[11px] font-mono text-slate-600 w-9 text-center tabular-nums">
+                {Math.round(sideZoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setSideZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
+                className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100"
+                title="Zoom in"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSideRotation((r) => (r + 90) % 360)}
+                className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100"
+                title="Rotate 90°"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSideEnhance((e) => !e)}
+                className={`p-1 rounded ${
+                  sideEnhance
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+                title="Enhance clarity (contrast & brightness)"
+              >
+                <SunMedium className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSideRoiMask((m) => !m)}
+                className={`p-1 rounded ${
+                  sideRoiMask
+                    ? 'bg-[#EEF3F8] text-[#1E3A5F]'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+                title="Toggle ROI Focus Mask (isolates face/palm/text from background & clothing)"
+              >
+                <Eye className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSideZoom(1);
+                  setSideRotation(0);
+                  setSideEnhance(false);
+                }}
+                className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100"
+                title="Reset zoom, rotation & clarity"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setZoomedMedia({
+                    mediaId: params.mediaId,
+                    fileName: params.fileName,
+                    mimeType: params.mimeType,
+                    dataUrl: params.url!,
+                    uploadedAt: crmMedia[params.mediaId]?.uploadedAt || '',
+                  })
+                }
+                className="p-1 text-[#1E3A5F] hover:bg-slate-100 rounded"
+                title="Open fullscreen"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+              {!isLockedFinal && (
+                <button
+                  type="button"
+                  disabled={deletingMediaId === params.mediaId}
+                  onClick={() => void handleDeleteJunkMedia(params.mediaId)}
+                  className="p-1 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
+                  title="Delete junk photo"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {params.url ? (
+          <>
+            <div className="relative h-72 lg:h-80 overflow-auto bg-slate-900/5 flex items-center justify-center p-2">
+              <img
+                src={params.url}
+                alt={params.fileName}
+                style={{
+                  width: `${Math.round(sideZoom * 100)}%`,
+                  maxWidth: sideZoom === 1 ? '100%' : 'none',
+                  transform: `rotate(${sideRotation}deg)`,
+                  filter: sideEnhance ? 'contrast(1.24) brightness(1.08)' : 'none',
+                  transition: 'width 150ms ease, transform 180ms ease, filter 150ms ease',
+                }}
+                className="rounded border border-slate-200 bg-white select-none object-contain"
+              />
+              {sideRoiMask && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                >
+                  {params.mediaId === 'face' ? (
+                    <div
+                      className="w-[54%] h-[68%] -mt-6 rounded-full border-2 border-dashed border-teal-400/90"
+                      style={{ boxShadow: '0 0 0 999px rgba(15, 23, 42, 0.36)' }}
+                    />
+                  ) : params.mediaId === 'handwriting' ? (
+                    <div
+                      className="w-[84%] h-[76%] rounded-md border-2 border-dashed border-teal-400/90"
+                      style={{ boxShadow: '0 0 0 999px rgba(15, 23, 42, 0.28)' }}
+                    />
+                  ) : (
+                    <div
+                      className="w-[64%] h-[76%] rounded-2xl border-2 border-dashed border-teal-400/90"
+                      style={{ boxShadow: '0 0 0 999px rgba(15, 23, 42, 0.36)' }}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+            {(() => {
+              const slotKey: QualityGateSlot =
+                params.mediaId === 'face'
+                  ? 'face'
+                  : params.mediaId === 'handwriting'
+                    ? 'handwriting'
+                    : 'palm';
+              const audit = mediaAudits[slotKey];
+              if (!audit) return null;
+              return (
+                <div
+                  className={`px-3 py-2.5 border-t text-[11px] space-y-1.5 ${
+                    audit.status === 'fail'
+                      ? 'bg-red-50 border-red-200 text-red-900'
+                      : audit.status === 'warn'
+                        ? 'bg-amber-50 border-amber-200 text-amber-900'
+                        : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <span>
+                      Quality Gate:{' '}
+                      {audit.status === 'pass'
+                        ? 'Clear Subject'
+                        : audit.status === 'warn'
+                          ? 'Review Occlusion / Background'
+                          : 'Flagged — Possible Invalid Photo'}
+                    </span>
+                    <span className="font-mono tabular-nums">{audit.score}/100</span>
+                  </div>
+                  <div className="text-[10.5px] opacity-85 font-mono">
+                    {audit.width}×{audit.height}px · Sharpness {audit.sharpnessScore}% · Bg Clutter{' '}
+                    {audit.backgroundClutterPct}%
+                    {slotKey === 'face' ? ` · Eye Glare ${audit.glarePct}%` : ''}
+                  </div>
+                  {audit.issues.length > 0 && (
+                    <ul className="list-disc pl-4 space-y-0.5 leading-snug">
+                      {audit.issues.map((issue, idx) => (
+                        <li key={idx}>{issue}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="text-[10.5px] opacity-90">{audit.guidance[0]}</div>
+                </div>
+              );
+            })()}
+          </>
+        ) : (
+          <div className="h-44 flex flex-col items-center justify-center text-center px-4 text-xs text-slate-400">
+            <ImageIcon className="w-6 h-6 mb-1.5 opacity-60" />
+            <span>No {params.title.toLowerCase()} uploaded yet. Upload above to inspect side-by-side.</span>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Audio recording state
   const [isRecording, setIsRecording] = useState(false);
@@ -216,7 +541,26 @@ export function SkillWorkbench({
     };
   }, [assessment.id]);
 
-  // Sync Firestore skills into local form state when assessment changes
+  // Load active skill models (core + dynamic add-on skills)
+  useEffect(() => {
+    let cancelled = false;
+    ApiClient.getSkillDefinitions()
+      .then((defs) => {
+        if (!cancelled) setSkillDefinitions(defs);
+      })
+      .catch(() => {
+        // Non-blocking fallback to core skills
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const customSkillDefs = Object.values(skillDefinitions)
+    .filter((d) => d.isCustom || !(CORE_SKILL_IDS as readonly string[]).includes(d.id))
+    .sort((a, b) => a.title.localeCompare(b.title));
+
+  // Sync Firestore skills into local form state when assessment or definitions change
   useEffect(() => {
     const faceRec = skills.face?.structuredData as unknown as FaceReadingData | undefined;
     if (faceRec?.upperZone) setFaceForm(faceRec);
@@ -242,15 +586,40 @@ export function SkillWorkbench({
     if (typeof chakraRec?.provided === 'boolean') setChakraForm(chakraRec);
     else setChakraForm(DEFAULT_CHAKRA);
 
-    setNotesBySkill({
+    const nextNotes: Record<string, string> = {
       face: skills.face?.verifiedNotes || '',
       palm: skills.palm?.verifiedNotes || '',
       handwriting: skills.handwriting?.verifiedNotes || '',
       astrology: skills.astrology?.verifiedNotes || '',
       voice: skills.voice?.verifiedNotes || '',
       chakra: skills.chakra?.verifiedNotes || '',
-    });
-  }, [assessment.id, skills]);
+    };
+
+    const nextCustom: Record<string, CustomSkillInputData> = {};
+    for (const def of Object.values(skillDefinitions)) {
+      if (!def.isCustom && (CORE_SKILL_IDS as readonly string[]).includes(def.id)) continue;
+      const saved = skills[def.id]?.structuredData as unknown as CustomSkillInputData | undefined;
+      const defaultFieldValues: Record<string, string | number> = {};
+      for (const field of def.customFields || []) {
+        if (field.type === 'scale') defaultFieldValues[field.key] = 75;
+        else if (field.type === 'select') defaultFieldValues[field.key] = field.options?.[0] || 'Balanced';
+        else defaultFieldValues[field.key] = '';
+      }
+      nextCustom[def.id] = {
+        primaryTemperamentSignal: saved?.primaryTemperamentSignal || 'Dove',
+        score: typeof saved?.score === 'number' ? saved.score : 78,
+        leftBrainBias: typeof saved?.leftBrainBias === 'number' ? saved.leftBrainBias : 50,
+        vakBias: saved?.vakBias || 'Balanced',
+        learningBias: saved?.learningBias || 'Integrative',
+        findings: saved?.findings || '',
+        fieldValues: { ...defaultFieldValues, ...(saved?.fieldValues || {}) },
+      };
+      nextNotes[def.id] = skills[def.id]?.verifiedNotes || '';
+    }
+
+    setCustomForms(nextCustom);
+    setNotesBySkill(nextNotes);
+  }, [assessment.id, skills, skillDefinitions]);
 
   useEffect(() => {
     setEditablePhrasing(lockedReport?.phrasing ?? null);
@@ -263,6 +632,9 @@ export function SkillWorkbench({
   const coreSkillIds: SkillId[] = ['face', 'palm', 'handwriting', 'astrology', 'voice'];
   const confirmedCoreCount = coreSkillIds.filter(
     (id) => skills[id]?.status === 'confirmed'
+  ).length;
+  const confirmedCustomCount = customSkillDefs.filter(
+    (def) => skills[def.id]?.status === 'confirmed'
   ).length;
   const allFiveConfirmed = confirmedCoreCount === 5;
 
@@ -280,14 +652,50 @@ export function SkillWorkbench({
         return voiceForm as unknown as Record<string, unknown>;
       case 'chakra':
         return chakraForm as unknown as Record<string, unknown>;
+      default: {
+        const currentCustom = customForms[id];
+        return {
+          primaryTemperamentSignal: currentCustom?.primaryTemperamentSignal || 'Dove',
+          score: currentCustom?.score ?? 78,
+          leftBrainBias: currentCustom?.leftBrainBias ?? 50,
+          vakBias: currentCustom?.vakBias || 'Balanced',
+          learningBias: currentCustom?.learningBias || 'Integrative',
+          findings: currentCustom?.findings || notesBySkill[id] || '',
+          fieldValues: currentCustom?.fieldValues || {},
+        };
+      }
     }
+  };
+
+  const buildConfirmedCustomSkillsPayload = () => {
+    return customSkillDefs
+      .filter((def) => skills[def.id]?.status === 'confirmed')
+      .map((def) => {
+        const form = customForms[def.id];
+        return {
+          skillId: def.id,
+          title: def.title,
+          version: def.version || '1.0.0',
+          weight: def.weight ?? 12,
+          reportSectionTitle: def.reportSectionTitle || def.title,
+          data: {
+            primaryTemperamentSignal: form?.primaryTemperamentSignal || 'Dove',
+            score: form?.score ?? 78,
+            leftBrainBias: form?.leftBrainBias ?? 50,
+            vakBias: form?.vakBias || 'Balanced',
+            learningBias: form?.learningBias || 'Integrative',
+            findings: form?.findings || notesBySkill[def.id] || '',
+            fieldValues: form?.fieldValues || {},
+          } as CustomSkillInputData,
+        };
+      });
   };
 
   const handleConfirmAllReviewed = async () => {
     setErrorBanner(null);
     setStatusMessage(null);
     if (!astroForm) {
-      setErrorBanner('Run the deterministic Astrology engine (04. Astrology) before confirming all modules.');
+      setErrorBanner('Run the Astrology & Numerology model (04. Astrology) before confirming all models.');
       return;
     }
 
@@ -308,9 +716,9 @@ export function SkillWorkbench({
           i + 1
         );
       }
-      setStatusMessage(`All 5 core modules confirmed by ${currentUser.displayName}. You can now compile & lock the core.`);
+      setStatusMessage(`All 5 core skill models confirmed by ${currentUser.displayName}. You can now build the Final Report.`);
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Unable to confirm all modules.');
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to confirm all skill models.');
     } finally {
       setBusyAction(null);
     }
@@ -324,7 +732,7 @@ export function SkillWorkbench({
     setStatusMessage(null);
 
     if (skillId === 'astrology' && targetStatus === 'confirmed' && !astroForm) {
-      setErrorBanner('Run the deterministic Ephemeris engine first before confirming Astrology.');
+      setErrorBanner('Run the Astrology & Numerology model first before confirming.');
       return;
     }
 
@@ -346,13 +754,14 @@ export function SkillWorkbench({
         nextConfirmedCount
       );
 
+      const label = skillDefinitions[skillId]?.title || skillId.toUpperCase();
       setStatusMessage(
         targetStatus === 'confirmed'
-          ? `${skillId.toUpperCase()} module confirmed and locked by ${currentUser.displayName}.`
-          : `${skillId.toUpperCase()} draft saved.`
+          ? `${label} confirmed and locked by ${currentUser.displayName}.`
+          : `${label} draft saved.`
       );
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to save skill verification.');
+      setErrorBanner(err instanceof Error ? err.message : 'Failed to save skill model verification.');
     } finally {
       setBusyAction(null);
     }
@@ -396,10 +805,10 @@ export function SkillWorkbench({
     }
   };
 
-  const handleAiAssistImage = async (skillId: 'face' | 'palm' | 'handwriting') => {
+  const handleBaselineAssistImage = async (skillId: 'face' | 'palm' | 'handwriting') => {
     const upload = imageUploads[skillId];
     if (!upload) {
-      setErrorBanner('Upload a client photo first before requesting an AI draft observation.');
+      setErrorBanner('Upload a client photo first before requesting a draft observation.');
       return;
     }
     setErrorBanner(null);
@@ -423,14 +832,14 @@ export function SkillWorkbench({
       if (result.practitionerNote) {
         setNotesBySkill((prev) => ({
           ...prev,
-          [skillId]: `[AI Draft — Counsellor Verification Required] ${result.practitionerNote}`,
+          [skillId]: `[Draft Observation — Counsellor Verification Required] ${result.practitionerNote}`,
         }));
       }
       setStatusMessage(
         `Draft observation populated from ${skillId} photo. Review every field carefully, then click "Confirm & Lock Skill".`
       );
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'AI draft assist failed.');
+      setErrorBanner(err instanceof Error ? err.message : 'Draft observation assist failed.');
     } finally {
       setBusyAction(null);
     }
@@ -516,6 +925,7 @@ export function SkillWorkbench({
     setStatusMessage(null);
     setBusyAction('compile_core');
     try {
+      const customSkills = buildConfirmedCustomSkillsPayload();
       const { coreData, integrityHash } = await ApiClient.compileLockedCore({
         face: faceForm,
         palm: palmForm,
@@ -523,6 +933,7 @@ export function SkillWorkbench({
         astrology: astroForm,
         voice: voiceForm,
         chakra: chakraForm,
+        customSkills,
       });
 
       const placeholderPhrasing: LockedReportDocument['phrasing'] = lockedReport?.phrasing ?? {
@@ -543,7 +954,7 @@ export function SkillWorkbench({
           ? 'Chakra energetic measurements verified and attached to Section 10.'
           : 'Section 10 Placeholder: Chakra energetic scan measurements have not been submitted for this client dossier yet.',
         phrasedAtIso: new Date().toISOString(),
-        modelUsed: 'deterministic-template-pending-gemini',
+        modelUsed: 'deterministic-template-pending-phrasing',
       };
 
       await onLockCoreAndSave(
@@ -560,7 +971,7 @@ export function SkillWorkbench({
       );
 
       setStatusMessage(
-        `Deterministic Core locked (${coreData.birdCombinationLabel} · Hash ${integrityHash.slice(0, 12)}). You may now invoke Gemini Phrasing.`
+        `Deterministic Core locked (${coreData.birdCombinationLabel} · Hash ${integrityHash.slice(0, 12)}). You may now run Narrative Phrasing.`
       );
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Core compilation failed.');
@@ -569,11 +980,11 @@ export function SkillWorkbench({
     }
   };
 
-  const handleGenerateGeminiPhrasing = async () => {
+  const handleGenerateNarrativePhrasing = async () => {
     if (!lockedReport) return;
     setErrorBanner(null);
     setStatusMessage(null);
-    setBusyAction('phrase_gemini');
+    setBusyAction('phrase_narrative');
     try {
       const phrasing = await ApiClient.phraseLockedReport({
         clientName: assessment.clientName,
@@ -595,10 +1006,10 @@ export function SkillWorkbench({
         true
       );
       setStatusMessage(
-        'Gemini phrasing generated strictly from locked core facts. Review the prose below and click "Approve & Finalize Report".'
+        'Narrative phrasing generated strictly from locked core facts. Review the prose below and click "Approve & Finalize Report".'
       );
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Gemini phrasing failed.');
+      setErrorBanner(err instanceof Error ? err.message : 'Narrative phrasing failed.');
     } finally {
       setBusyAction(null);
     }
@@ -613,6 +1024,7 @@ export function SkillWorkbench({
     setStatusMessage(null);
     setBusyAction('generate_ekasa_report');
     try {
+      const customSkills = buildConfirmedCustomSkillsPayload();
       const { coreData, integrityHash } = await ApiClient.compileLockedCore({
         face: faceForm,
         palm: palmForm,
@@ -620,6 +1032,7 @@ export function SkillWorkbench({
         astrology: astroForm,
         voice: voiceForm,
         chakra: chakraForm,
+        customSkills,
       });
 
       const phrasing = await ApiClient.phraseLockedReport({
@@ -816,7 +1229,7 @@ export function SkillWorkbench({
             {assessment.stage === 'finalized' ? (
               <CheckCircle2 className="w-4 h-4 shrink-0" />
             ) : (
-              <Sparkles className="w-4 h-4 shrink-0" />
+              <FileCheck2 className="w-4 h-4 shrink-0" />
             )}
             <span>4. Phrasing &amp; Final Sign-Off</span>
           </div>
@@ -905,45 +1318,124 @@ export function SkillWorkbench({
         </div>
       )}
 
-      {/* Skill Selector & Active Module Editor */}
+      {/* Skill Selector & Active Module Editor (Independent Side-by-Side Scroll Panes) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Skill Rail */}
-        <div className="lg:col-span-3 bg-white border border-slate-200 rounded-lg divide-y divide-slate-200">
-          {CORE_SKILLS.map((item) => {
-            const rec = skills[item.id];
-            const isConfirmed = rec?.status === 'confirmed';
-            const isActive = activeSkill === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveSkill(item.id)}
-                className={`w-full text-left px-4 py-3 transition-colors flex items-center justify-between gap-2 ${
-                  isActive ? 'bg-slate-100 text-slate-900' : 'hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium truncate">{item.label}</div>
-                  <div className="text-xs text-slate-500 truncate">{item.subtitle}</div>
-                </div>
-                <span
-                  className={`text-xs font-medium shrink-0 ${
-                    isConfirmed
-                      ? 'text-emerald-700'
-                      : rec?.status === 'draft'
-                        ? 'text-amber-700'
-                        : 'text-slate-400'
-                  }`}
+        <div className="lg:col-span-3 space-y-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto ek-scroll lg:pr-1">
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wide">
+              Core Skill Models ({confirmedCoreCount}/5)
+            </div>
+            <div className="divide-y divide-slate-200">
+              {CORE_SKILLS.map((item) => {
+                const rec = skills[item.id];
+                const isConfirmed = rec?.status === 'confirmed';
+                const isActive = activeSkill === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveSkill(item.id)}
+                    className={`w-full text-left px-4 py-3 transition-colors flex items-center justify-between gap-2 ${
+                      isActive ? 'bg-slate-100 text-slate-900' : 'hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium truncate">{item.label}</div>
+                      <div className="text-xs text-slate-500 truncate">{item.subtitle}</div>
+                    </div>
+                    <span
+                      className={`text-xs font-medium shrink-0 ${
+                        isConfirmed
+                          ? 'text-emerald-700'
+                          : rec?.status === 'draft'
+                            ? 'text-amber-700'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {isConfirmed ? 'Confirmed' : rec?.status === 'draft' ? 'Draft' : 'Pending'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Dynamic Add-On Skill Models */}
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide">
+                Add-On Models ({confirmedCustomCount}/{customSkillDefs.length})
+              </span>
+              {onOpenSkillModels && (
+                <button
+                  type="button"
+                  onClick={onOpenSkillModels}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E3A5F] hover:underline whitespace-nowrap"
                 >
-                  {isConfirmed ? 'Confirmed' : rec?.status === 'draft' ? 'Draft' : 'Pending'}
-                </span>
-              </button>
-            );
-          })}
+                  <Plus className="w-3 h-3" />
+                  <span>Add</span>
+                </button>
+              )}
+            </div>
+            {customSkillDefs.length === 0 ? (
+              <div className="px-4 py-3 text-xs text-slate-500 space-y-2">
+                <p>No add-on skill models added yet.</p>
+                {onOpenSkillModels && (
+                  <button
+                    type="button"
+                    onClick={onOpenSkillModels}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Create Add-On Skill Model</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200">
+                {customSkillDefs.map((def, idx) => {
+                  const rec = skills[def.id];
+                  const isConfirmed = rec?.status === 'confirmed';
+                  const isActive = activeSkill === def.id;
+                  return (
+                    <button
+                      key={def.id}
+                      type="button"
+                      onClick={() => setActiveSkill(def.id)}
+                      className={`w-full text-left px-4 py-3 transition-colors flex items-center justify-between gap-2 ${
+                        isActive ? 'bg-slate-100 text-slate-900' : 'hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium truncate">
+                          0{idx + 7}. {def.title}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate">
+                          Weight {def.weight ?? 12}% · {def.methodology}
+                        </div>
+                      </div>
+                      <span
+                        className={`text-xs font-medium shrink-0 ${
+                          isConfirmed
+                            ? 'text-emerald-700'
+                            : rec?.status === 'draft'
+                              ? 'text-amber-700'
+                              : 'text-slate-400'
+                        }`}
+                      >
+                        {isConfirmed ? 'Confirmed' : rec?.status === 'draft' ? 'Draft' : 'Pending'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Active Skill Form */}
-        <div className="lg:col-span-9 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+        {/* Active Skill Form (Independently Scrollable) */}
+        <div className="lg:col-span-9 bg-white border border-slate-200 rounded-lg p-6 space-y-5 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto ek-scroll">
           {isLockedFinal && (
             <div className="p-3 rounded-md bg-slate-100 border border-slate-200 text-xs text-slate-700">
               This dossier is finalized. Only a Practice Administrator can modify locked skill inputs.
@@ -997,44 +1489,26 @@ export function SkillWorkbench({
                   <button
                     type="button"
                     disabled={busyAction === 'assist_face' || !imageUploads.face || isLockedFinal}
-                    onClick={() => void handleAiAssistImage('face')}
+                    onClick={() => void handleBaselineAssistImage('face')}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200 disabled:opacity-50 whitespace-nowrap"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{busyAction === 'assist_face' ? 'Inspecting...' : 'AI Draft Assist'}</span>
+                    <ScanSearch className="w-3.5 h-3.5" />
+                    <span>{busyAction === 'assist_face' ? 'Scoring...' : 'Fill Baseline'}</span>
                   </button>
                 </div>
               </div>
 
-              {imageUploads.face && (
-                <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-md">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setZoomedMedia({
-                        mediaId: 'face',
-                        fileName: crmMedia.face?.fileName || 'face-portrait.jpg',
-                        mimeType: imageUploads.face!.mimeType,
-                        dataUrl: imageUploads.face!.previewUrl,
-                        uploadedAt: crmMedia.face?.uploadedAt || '',
-                      })
-                    }
-                    className="shrink-0"
-                    title="Click to inspect full image"
-                  >
-                    <img
-                      src={imageUploads.face.previewUrl}
-                      alt="Uploaded client face reference"
-                      className="w-20 h-20 object-cover rounded border border-slate-200 hover:opacity-90"
-                    />
-                  </button>
-                  <div className="text-xs text-slate-600">
-                    Client face portrait synced in CRM dossier and ready for AI Draft Assist. Click thumbnail to zoom.
-                  </div>
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                <div className="xl:col-span-5">
+                  {renderSideMediaPane({
+                    title: 'Face Portrait',
+                    mediaId: 'face',
+                    url: imageUploads.face?.previewUrl,
+                    fileName: crmMedia.face?.fileName || 'face-portrait.jpg',
+                    mimeType: imageUploads.face?.mimeType || 'image/jpeg',
+                  })}
                 </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Upper Zone (Forehead)</label>
                   <select
@@ -1115,6 +1589,7 @@ export function SkillWorkbench({
                     <option value="Peacock">Peacock</option>
                   </select>
                 </div>
+                </div>
               </div>
             </div>
           )}
@@ -1145,44 +1620,37 @@ export function SkillWorkbench({
                   <button
                     type="button"
                     disabled={busyAction === 'assist_palm' || !imageUploads.palm || isLockedFinal}
-                    onClick={() => void handleAiAssistImage('palm')}
+                    onClick={() => void handleBaselineAssistImage('palm')}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200 disabled:opacity-50 whitespace-nowrap"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{busyAction === 'assist_palm' ? 'Inspecting...' : 'AI Draft Assist'}</span>
+                    <ScanSearch className="w-3.5 h-3.5" />
+                    <span>{busyAction === 'assist_palm' ? 'Scoring...' : 'Fill Baseline'}</span>
                   </button>
                 </div>
               </div>
 
-              {imageUploads.palm && (
-                <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-md">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setZoomedMedia({
-                        mediaId: 'palm_front',
-                        fileName: crmMedia.palm_front?.fileName || crmMedia.palm_secondary?.fileName || 'palm-scan.jpg',
-                        mimeType: imageUploads.palm!.mimeType,
-                        dataUrl: imageUploads.palm!.previewUrl,
-                        uploadedAt: crmMedia.palm_front?.uploadedAt || '',
-                      })
-                    }
-                    className="shrink-0"
-                    title="Click to inspect full image"
-                  >
-                    <img
-                      src={imageUploads.palm.previewUrl}
-                      alt="Uploaded client palm reference"
-                      className="w-20 h-20 object-cover rounded border border-slate-200 hover:opacity-90"
-                    />
-                  </button>
-                  <div className="text-xs text-slate-600">
-                    Client palm image synced in CRM dossier for practitioner inspection &amp; AI Draft Assist. Click thumbnail to zoom.
-                  </div>
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                <div className="xl:col-span-5">
+                  {(() => {
+                    const activePalmRec =
+                      palmViewSlot === 'palm_secondary'
+                        ? crmMedia.palm_secondary || crmMedia.palm_front
+                        : crmMedia.palm_front || crmMedia.palm_secondary;
+                    const activePalmUrl =
+                      activePalmRec?.dataUrl?.startsWith('data:image/')
+                        ? activePalmRec.dataUrl
+                        : imageUploads.palm?.previewUrl;
+                    return renderSideMediaPane({
+                      title: 'Palm Scan',
+                      mediaId: activePalmRec?.mediaId || 'palm_front',
+                      url: activePalmUrl,
+                      fileName: activePalmRec?.fileName || 'palm-scan.jpg',
+                      mimeType: activePalmRec?.mimeType || imageUploads.palm?.mimeType || 'image/jpeg',
+                      showPalmToggle: true,
+                    });
+                  })()}
                 </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Hand Element</label>
                   <select
@@ -1279,6 +1747,7 @@ export function SkillWorkbench({
                     <option value="Peacock">Peacock</option>
                   </select>
                 </div>
+                </div>
               </div>
             </div>
           )}
@@ -1309,44 +1778,26 @@ export function SkillWorkbench({
                   <button
                     type="button"
                     disabled={busyAction === 'assist_handwriting' || !imageUploads.handwriting || isLockedFinal}
-                    onClick={() => void handleAiAssistImage('handwriting')}
+                    onClick={() => void handleBaselineAssistImage('handwriting')}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200 disabled:opacity-50 whitespace-nowrap"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{busyAction === 'assist_handwriting' ? 'Inspecting...' : 'AI Draft Assist'}</span>
+                    <ScanSearch className="w-3.5 h-3.5" />
+                    <span>{busyAction === 'assist_handwriting' ? 'Scoring...' : 'Fill Baseline'}</span>
                   </button>
                 </div>
               </div>
 
-              {imageUploads.handwriting && (
-                <div className="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-md">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setZoomedMedia({
-                        mediaId: 'handwriting',
-                        fileName: crmMedia.handwriting?.fileName || 'handwriting-sample.jpg',
-                        mimeType: imageUploads.handwriting!.mimeType,
-                        dataUrl: imageUploads.handwriting!.previewUrl,
-                        uploadedAt: crmMedia.handwriting?.uploadedAt || '',
-                      })
-                    }
-                    className="shrink-0"
-                    title="Click to inspect full image"
-                  >
-                    <img
-                      src={imageUploads.handwriting.previewUrl}
-                      alt="Uploaded client handwriting sample"
-                      className="w-28 h-20 object-cover rounded border border-slate-200 hover:opacity-90"
-                    />
-                  </button>
-                  <div className="text-xs text-slate-600">
-                    Client handwriting sample synced in CRM dossier for graphology inspection &amp; AI Draft Assist. Click thumbnail to zoom.
-                  </div>
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                <div className="xl:col-span-5">
+                  {renderSideMediaPane({
+                    title: 'Handwriting Sample',
+                    mediaId: 'handwriting',
+                    url: imageUploads.handwriting?.previewUrl,
+                    fileName: crmMedia.handwriting?.fileName || 'handwriting-sample.jpg',
+                    mimeType: imageUploads.handwriting?.mimeType || 'image/jpeg',
+                  })}
                 </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">1. Top Margin</label>
                   <select
@@ -1451,6 +1902,7 @@ export function SkillWorkbench({
                     <option value="Owl">Owl</option>
                     <option value="Peacock">Peacock</option>
                   </select>
+                </div>
                 </div>
               </div>
             </div>
@@ -1743,34 +2195,333 @@ export function SkillWorkbench({
               </label>
 
               {chakraForm.provided && chakraForm.centers && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  {chakraForm.centers.map((center, idx) => (
-                    <div key={center.name} className="p-3 border border-slate-200 rounded-md flex items-center justify-between gap-3">
-                      <span className="text-xs font-medium text-slate-700">{center.name}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        disabled={isLockedFinal}
-                        value={center.balanceScore}
-                        onChange={(e) => {
-                          const score = Math.max(0, Math.min(100, Number(e.target.value)));
-                          const next = [...(chakraForm.centers || [])];
-                          next[idx] = {
-                            ...center,
-                            balanceScore: score,
-                            state: score >= 65 ? 'Balanced' : score >= 45 ? 'Underactive' : 'Overactive',
-                          };
-                          setChakraForm({ ...chakraForm, centers: next });
-                        }}
-                        className="w-20 px-2 py-1 text-xs font-mono border border-slate-300 rounded text-right"
-                      />
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start pt-2">
+                  {crmMedia.genius_insights?.dataUrl?.startsWith('data:image/') && (
+                    <div className="xl:col-span-5">
+                      {renderSideMediaPane({
+                        title: 'Genius Insights Scan',
+                        mediaId: 'genius_insights',
+                        url: crmMedia.genius_insights.dataUrl,
+                        fileName: crmMedia.genius_insights.fileName || 'genius-insights.png',
+                        mimeType: crmMedia.genius_insights.mimeType || 'image/png',
+                      })}
                     </div>
-                  ))}
+                  )}
+                  <div
+                    className={`${
+                      crmMedia.genius_insights?.dataUrl?.startsWith('data:image/')
+                        ? 'xl:col-span-7'
+                        : 'xl:col-span-12'
+                    } grid grid-cols-1 sm:grid-cols-2 gap-3`}
+                  >
+                    {chakraForm.centers.map((center, idx) => (
+                      <div key={center.name} className="p-3 border border-slate-200 rounded-md flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-slate-700">{center.name}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          disabled={isLockedFinal}
+                          value={center.balanceScore}
+                          onChange={(e) => {
+                            const score = Math.max(0, Math.min(100, Number(e.target.value)));
+                            const next = [...(chakraForm.centers || [])];
+                            next[idx] = {
+                              ...center,
+                              balanceScore: score,
+                              state: score >= 65 ? 'Balanced' : score >= 45 ? 'Underactive' : 'Overactive',
+                            };
+                            setChakraForm({ ...chakraForm, centers: next });
+                          }}
+                          className="w-20 px-2 py-1 text-xs font-mono border border-slate-300 rounded text-right"
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
           )}
+
+          {/* DYNAMIC ADD-ON SKILL MODEL FORM */}
+          {!(CORE_SKILL_IDS as readonly string[]).includes(activeSkill) &&
+            skillDefinitions[activeSkill] && (() => {
+              const def = skillDefinitions[activeSkill];
+              const form: CustomSkillInputData = customForms[activeSkill] || {
+                primaryTemperamentSignal: 'Dove',
+                score: 78,
+                leftBrainBias: 50,
+                vakBias: 'Balanced',
+                learningBias: 'Integrative',
+                findings: '',
+                fieldValues: {},
+              };
+              const updateCustomForm = (patch: Partial<CustomSkillInputData>) => {
+                setCustomForms((prev) => ({
+                  ...prev,
+                  [activeSkill]: { ...form, ...patch },
+                }));
+              };
+              const rightBrainBias = 100 - form.leftBrainBias;
+
+              return (
+                <div className="space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-200">
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-900">
+                        {def.title}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Add-On Skill Model v{def.version} · {def.methodology} · Report Weight {def.weight ?? 12}%
+                      </p>
+                    </div>
+                    <div className="text-xs font-mono text-[#1E3A5F] tabular-nums">
+                      Report Section: {def.reportSectionTitle || def.title}
+                    </div>
+                  </div>
+
+                  {/* Live Model Output Strip */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-md p-3 text-xs">
+                    <div>
+                      <div className="text-slate-500">Bird Signal</div>
+                      <div className="font-semibold text-slate-900 mt-0.5">
+                        {BIRD_ARCHETYPE_PROFILES[form.primaryTemperamentSignal].displayName}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">Model Score</div>
+                      <div className="font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
+                        {form.score} / 100
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">Brain Split</div>
+                      <div className="font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
+                        L {form.leftBrainBias}% · R {rightBrainBias}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">VAK / Learning</div>
+                      <div className="font-semibold text-slate-900 mt-0.5">
+                        {form.vakBias} · {form.learningBias}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Primary Four-Bird Signal
+                      </label>
+                      <select
+                        disabled={isLockedFinal}
+                        value={form.primaryTemperamentSignal}
+                        onChange={(e) =>
+                          updateCustomForm({
+                            primaryTemperamentSignal: e.target.value as BirdType,
+                          })
+                        }
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                      >
+                        <option value="Eagle">Eagle — D (Dominance)</option>
+                        <option value="Peacock">Peacock / Parrot — I (Influence)</option>
+                        <option value="Dove">Dove — S (Steadiness)</option>
+                        <option value="Owl">Owl — C (Conscientiousness)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Overall Skill Model Score (0–100)
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          disabled={isLockedFinal}
+                          value={form.score}
+                          onChange={(e) => updateCustomForm({ score: Number(e.target.value) })}
+                          className="flex-1"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          disabled={isLockedFinal}
+                          value={form.score}
+                          onChange={(e) =>
+                            updateCustomForm({
+                              score: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                            })
+                          }
+                          className="w-20 px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-md text-right tabular-nums"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Brain Dominance Split (Left {form.leftBrainBias}% / Right {rightBrainBias}%)
+                      </label>
+                      <input
+                        type="range"
+                        min={15}
+                        max={85}
+                        disabled={isLockedFinal}
+                        value={form.leftBrainBias}
+                        onChange={(e) =>
+                          updateCustomForm({ leftBrainBias: Number(e.target.value) })
+                        }
+                        className="w-full"
+                      />
+                      <div className="flex justify-between text-[11px] text-slate-500 mt-0.5">
+                        <span>More Right-Brain</span>
+                        <span>Balanced 50/50</span>
+                        <span>More Left-Brain</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          VAK Channel Bias
+                        </label>
+                        <select
+                          disabled={isLockedFinal}
+                          value={form.vakBias}
+                          onChange={(e) =>
+                            updateCustomForm({
+                              vakBias: e.target.value as CustomSkillInputData['vakBias'],
+                            })
+                          }
+                          className="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                        >
+                          <option value="Balanced">Balanced</option>
+                          <option value="Visual">Visual</option>
+                          <option value="Auditory">Auditory</option>
+                          <option value="Kinesthetic">Kinesthetic</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          Learning Bias
+                        </label>
+                        <select
+                          disabled={isLockedFinal}
+                          value={form.learningBias}
+                          onChange={(e) =>
+                            updateCustomForm({
+                              learningBias: e.target.value as CustomSkillInputData['learningBias'],
+                            })
+                          }
+                          className="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                        >
+                          <option value="Cognitive">Cognitive</option>
+                          <option value="Affective">Affective</option>
+                          <option value="Reflective">Reflective</option>
+                          <option value="Integrative">Integrative</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Custom Scoring Parameters */}
+                  {def.customFields && def.customFields.length > 0 && (
+                    <div className="border-t border-slate-200 pt-4 space-y-3">
+                      <div className="text-xs font-semibold text-slate-800">
+                        Model Parameters (Printed in Final Report)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {def.customFields.map((field) => {
+                          const val = form.fieldValues?.[field.key] ?? (field.type === 'scale' ? 75 : '');
+                          return (
+                            <div key={field.key}>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">
+                                {field.label}
+                              </label>
+                              {field.type === 'scale' ? (
+                                <div className="flex items-center gap-2.5">
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={100}
+                                    disabled={isLockedFinal}
+                                    value={Number(val) || 0}
+                                    onChange={(e) =>
+                                      updateCustomForm({
+                                        fieldValues: {
+                                          ...(form.fieldValues || {}),
+                                          [field.key]: Number(e.target.value),
+                                        },
+                                      })
+                                    }
+                                    className="flex-1"
+                                  />
+                                  <span className="w-12 text-right font-mono text-xs text-slate-800 tabular-nums">
+                                    {Number(val) || 0}%
+                                  </span>
+                                </div>
+                              ) : field.type === 'select' ? (
+                                <select
+                                  disabled={isLockedFinal}
+                                  value={String(val)}
+                                  onChange={(e) =>
+                                    updateCustomForm({
+                                      fieldValues: {
+                                        ...(form.fieldValues || {}),
+                                        [field.key]: e.target.value,
+                                      },
+                                    })
+                                  }
+                                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                                >
+                                  {(field.options || ['Low', 'Moderate', 'High']).map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  disabled={isLockedFinal}
+                                  value={String(val)}
+                                  onChange={(e) =>
+                                    updateCustomForm({
+                                      fieldValues: {
+                                        ...(form.fieldValues || {}),
+                                        [field.key]: e.target.value,
+                                      },
+                                    })
+                                  }
+                                  placeholder="Enter observation..."
+                                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Model Output Findings (Included Directly in Final Report)
+                    </label>
+                    <textarea
+                      rows={3}
+                      disabled={isLockedFinal}
+                      value={form.findings}
+                      onChange={(e) => updateCustomForm({ findings: e.target.value })}
+                      placeholder="Summarize what this skill model observed for the client..."
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                    />
+                  </div>
+                </div>
+              );
+            })()}
 
           {/* Practitioner Verified Notes & Save / Confirm Controls */}
           <div className="pt-4 border-t border-slate-200 space-y-3">
@@ -1798,7 +2549,41 @@ export function SkillWorkbench({
                   : 'Counsellor confirmation is required before locking the core report.'}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {(() => {
+                  const orderedSkillIds: SkillId[] = [
+                    ...CORE_SKILLS.map((c) => c.id),
+                    ...customSkillDefs.map((d) => d.id),
+                  ];
+                  const idx = orderedSkillIds.indexOf(activeSkill);
+                  const prevId = idx > 0 ? orderedSkillIds[idx - 1] : null;
+                  const nextId =
+                    idx >= 0 && idx < orderedSkillIds.length - 1
+                      ? orderedSkillIds[idx + 1]
+                      : null;
+                  return (
+                    <div className="inline-flex items-center border border-slate-200 rounded-md overflow-hidden mr-1">
+                      <button
+                        type="button"
+                        disabled={!prevId}
+                        onClick={() => prevId && setActiveSkill(prevId)}
+                        className="px-2 py-2 text-xs text-slate-600 bg-white hover:bg-slate-50 disabled:opacity-40"
+                        title="Previous skill model"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!nextId}
+                        onClick={() => nextId && setActiveSkill(nextId)}
+                        className="px-2 py-2 text-xs text-slate-600 bg-white hover:bg-slate-50 border-l border-slate-200 disabled:opacity-40"
+                        title="Next skill model"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })()}
                 <button
                   type="button"
                   disabled={isLockedFinal || busyAction === `save_${activeSkill}`}
@@ -1822,15 +2607,15 @@ export function SkillWorkbench({
         </div>
       </div>
 
-      {/* Stage 3 & 4: Deterministic Core Lock + Gemini Phrasing Panel */}
+      {/* Stage 3 & 4: Final Report Synthesis & Lock Panel */}
       <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Deterministic Core Lock &amp; Gemini Narrative Phrasing
+              Final Report Synthesis ({confirmedCoreCount}/5 Core · {confirmedCustomCount} Add-On Models)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Once all 5 core skills are confirmed, the deterministic engine locks all scores and hashes them before Gemini phrases the advisory text.
+              Runs every confirmed skill model mathematically to compute Four-Bird percentages, Brain Dominance, Learning Type, VAK, Leadership Style, Hobby &amp; Subjective Skills, Astrology, and all Add-On Skill sections.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1840,11 +2625,11 @@ export function SkillWorkbench({
               onClick={() => void handleGenerateEkasaGlobalReport()}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <FileCheck2 className="w-3.5 h-3.5" />
               <span>
                 {busyAction === 'generate_ekasa_report'
-                  ? 'Generating EKASA Global Report...'
-                  : 'Generate EKASA Global Report'}
+                  ? 'Building Final Report...'
+                  : 'Build Final Report'}
               </span>
             </button>
 
@@ -1857,10 +2642,10 @@ export function SkillWorkbench({
               <Lock className="w-3.5 h-3.5" />
               <span>
                 {busyAction === 'compile_core'
-                  ? 'Locking Core...'
+                  ? 'Locking Scores...'
                   : lockedReport
-                    ? 'Re-Compile Core'
-                    : 'Compile & Lock Core'}
+                    ? 'Recalculate Scores'
+                    : 'Lock Model Scores'}
               </span>
             </button>
 
@@ -1868,12 +2653,12 @@ export function SkillWorkbench({
               <button
                 type="button"
                 disabled={isLockedFinal || Boolean(busyAction)}
-                onClick={() => void handleGenerateGeminiPhrasing()}
+                onClick={() => void handleGenerateNarrativePhrasing()}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-900 bg-slate-100 border border-slate-300 rounded-md hover:bg-slate-200 disabled:opacity-50 whitespace-nowrap"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <FileCheck2 className="w-3.5 h-3.5" />
                 <span>
-                  {busyAction === 'phrase_gemini' ? 'Phrasing via Gemini...' : 'Re-Phrase with Gemini'}
+                  {busyAction === 'phrase_narrative' ? 'Updating Text...' : 'Rebuild Report Text'}
                 </span>
               </button>
             )}
@@ -1882,35 +2667,47 @@ export function SkillWorkbench({
 
         {lockedReport && (
           <div className="space-y-5">
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="text-xs text-slate-500">Four-Bird Synthesis</div>
-                <div className="text-base font-semibold text-slate-900 mt-0.5">
+                <div className="text-xs text-slate-500">Four-Bird Type</div>
+                <div className="text-sm font-semibold text-slate-900 mt-0.5">
                   {lockedReport.coreData.birdCombinationLabel}
                 </div>
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="text-xs text-slate-500">IQ / AQ</div>
-                <div className="text-base font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
-                  {lockedReport.coreData.iaceq.iq} / {lockedReport.coreData.iaceq.aq}
+                <div className="text-xs text-slate-500">Brain Dominance</div>
+                <div className="text-sm font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
+                  {lockedReport.coreData.brainDominance
+                    ? `L ${lockedReport.coreData.brainDominance.leftBrainPct}% · R ${lockedReport.coreData.brainDominance.rightBrainPct}%`
+                    : 'Balanced'}
                 </div>
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="text-xs text-slate-500">CQ / EQ</div>
-                <div className="text-base font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
-                  {lockedReport.coreData.iaceq.cq} / {lockedReport.coreData.iaceq.eq}
+                <div className="text-xs text-slate-500">VAK Channel</div>
+                <div className="text-xs font-mono font-semibold text-slate-900 mt-1 tabular-nums">
+                  {lockedReport.coreData.knowledgeAcquiring
+                    ? `V:${lockedReport.coreData.knowledgeAcquiring.visualPct}% A:${lockedReport.coreData.knowledgeAcquiring.auditoryPct}% K:${lockedReport.coreData.knowledgeAcquiring.kinestheticPct}%`
+                    : 'Pending'}
                 </div>
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="text-xs text-slate-500">Leadership Lead</div>
+                <div className="text-xs text-slate-500">Leadership (100%)</div>
                 <div className="text-xs font-mono text-slate-800 mt-1 tabular-nums">
-                  R:{lockedReport.coreData.leadership.relationshipOriented}% · C:{lockedReport.coreData.leadership.conceptDriven}% · T:{lockedReport.coreData.leadership.taskOriented}% · O:{lockedReport.coreData.leadership.objectDriven}%
+                  {lockedReport.coreData.leadershipPairs
+                    ? `Rel:${lockedReport.coreData.leadershipPairs.relationshipPct}% / Task:${lockedReport.coreData.leadershipPairs.taskPct}%`
+                    : `R:${lockedReport.coreData.leadership.relationshipOriented}% · T:${lockedReport.coreData.leadership.taskOriented}%`}
                 </div>
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="text-xs text-slate-500">Core Integrity Hash</div>
-                <div className="text-xs font-mono text-slate-700 mt-1 truncate">
-                  {lockedReport.integrityHash.slice(0, 18)}...
+                <div className="text-xs text-slate-500">IQ / AQ / CQ / EQ</div>
+                <div className="text-xs font-mono font-semibold text-slate-900 mt-1 tabular-nums">
+                  {lockedReport.coreData.iaceq.iq} / {lockedReport.coreData.iaceq.aq} / {lockedReport.coreData.iaceq.cq} / {lockedReport.coreData.iaceq.eq}
+                </div>
+              </div>
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
+                <div className="text-xs text-slate-500">Models Included</div>
+                <div className="text-sm font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
+                  {lockedReport.coreData.skillModelOutputs?.length ?? 6} Models
                 </div>
               </div>
             </div>
@@ -1919,7 +2716,7 @@ export function SkillWorkbench({
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Section 03 — Leadership Style Summary
+                    Leadership Style Summary
                   </label>
                   <textarea
                     rows={2}
@@ -1934,7 +2731,7 @@ export function SkillWorkbench({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Section 09 — Handwriting Analysis (Single Cohesive Paragraph)
+                    Handwriting Analysis Summary
                   </label>
                   <textarea
                     rows={3}
@@ -1949,7 +2746,7 @@ export function SkillWorkbench({
 
                 <div className="flex items-center justify-between pt-2">
                   <div className="text-xs text-slate-500 font-mono">
-                    Phrasing engine: {editablePhrasing.modelUsed}
+                    Model Engine: {lockedReport.coreData.engineVersion} · Hash {lockedReport.integrityHash.slice(0, 12)}
                   </div>
                   <div className="flex items-center gap-3">
                     <button
@@ -1957,7 +2754,7 @@ export function SkillWorkbench({
                       onClick={onOpenReportPreview}
                       className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
                     >
-                      Preview 10-Section A4
+                      Preview Final Report
                     </button>
                     {assessment.stage !== 'finalized' && (
                       <button
@@ -1970,7 +2767,7 @@ export function SkillWorkbench({
                         <span>
                           {busyAction === 'finalize'
                             ? 'Finalizing...'
-                            : 'Finalize & Push to Counselling'}
+                            : 'Finalize & Send to Sessions'}
                         </span>
                       </button>
                     )}
@@ -1989,27 +2786,65 @@ export function SkillWorkbench({
           onClick={() => setZoomedMedia(null)}
         >
           <div
-            className="bg-white rounded-lg max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200"
+            className="bg-white rounded-lg max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <div className="text-sm font-semibold text-slate-900 font-mono">
+            <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-slate-900 font-mono truncate">
                 {zoomedMedia.fileName}
               </div>
-              <button
-                type="button"
-                onClick={() => setZoomedMedia(null)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
-                aria-label="Close image preview"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSideRotation((r) => (r + 90) % 360)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded hover:bg-slate-100"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>Rotate 90°</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSideEnhance((e) => !e)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border ${
+                    sideEnhance
+                      ? 'bg-amber-50 text-amber-800 border-amber-300'
+                      : 'text-slate-700 bg-slate-50 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <SunMedium className="w-3.5 h-3.5" />
+                  <span>{sideEnhance ? 'Clarity ON' : 'Enhance'}</span>
+                </button>
+                {!isLockedFinal && (
+                  <button
+                    type="button"
+                    disabled={deletingMediaId === zoomedMedia.mediaId}
+                    onClick={() => void handleDeleteJunkMedia(zoomedMedia.mediaId)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded hover:bg-red-100 disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Junk Photo</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setZoomedMedia(null)}
+                  className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                  aria-label="Close image preview"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="p-4 bg-slate-50 flex-1 overflow-auto flex items-center justify-center">
               <img
                 src={zoomedMedia.dataUrl}
                 alt={zoomedMedia.fileName}
-                className="max-w-full max-h-[72vh] object-contain rounded border border-slate-200 bg-white"
+                style={{
+                  transform: `rotate(${sideRotation}deg)`,
+                  filter: sideEnhance ? 'contrast(1.24) brightness(1.08)' : 'none',
+                  transition: 'transform 180ms ease, filter 150ms ease',
+                }}
+                className="max-w-full max-h-[74vh] object-contain rounded border border-slate-200 bg-white"
               />
             </div>
           </div>

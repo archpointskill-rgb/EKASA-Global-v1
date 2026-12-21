@@ -187,4 +187,162 @@ export class GoogleWorkspaceService {
     const json = (await res.json()) as { id?: string };
     return { messageId: json.id || `gmail_${Date.now()}` };
   }
+
+  public static extractDriveFolderId(urlOrId: string): string | null {
+    const trimmed = urlOrId.trim();
+    if (!trimmed) return null;
+    const folderMatch = trimmed.match(/\/folders\/([a-zA-Z0-9_-]{10,})/);
+    if (folderMatch) return folderMatch[1];
+    const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+    if (idParamMatch) return idParamMatch[1];
+    if (/^[a-zA-Z0-9_-]{10,}$/.test(trimmed)) return trimmed;
+    return null;
+  }
+
+  public static async listAndReadSkillFilesFromDriveFolder(
+    folderUrlOrId: string,
+    onProgress?: (message: string) => void
+  ): Promise<
+    Array<{
+      id: string;
+      name: string;
+      pathLabel: string;
+      mimeType: string;
+      modifiedTime?: string;
+      textContent?: string;
+      zipBuffer?: ArrayBuffer;
+    }>
+  > {
+    const folderId = this.extractDriveFolderId(folderUrlOrId);
+    if (!folderId) {
+      throw new Error('Enter a valid Google Drive folder URL or folder ID.');
+    }
+
+    const token = await ensureWorkspaceToken();
+    const headers = { Authorization: `Bearer ${token}` };
+
+    type DriveFile = {
+      id: string;
+      name: string;
+      mimeType: string;
+      modifiedTime?: string;
+    };
+
+    const listFolder = async (parentId: string): Promise<DriveFile[]> => {
+      const q = encodeURIComponent(`'${parentId}' in parents and trashed = false`);
+      const fields = encodeURIComponent('files(id,name,mimeType,modifiedTime)');
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true`,
+        { headers }
+      );
+      if (res.status === 401) {
+        throw new Error('Google Drive authorization expired. Reconnect with Google and try again.');
+      }
+      if (res.status === 403) {
+        throw new Error('Access denied to this Google Drive folder. Ensure this Google account has viewer access.');
+      }
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Unable to list Drive folder (${res.status}): ${errText}`);
+      }
+      const data = (await res.json()) as { files?: DriveFile[] };
+      return data.files || [];
+    };
+
+    onProgress?.('Listing files in Google Drive skill folder...');
+    const topItems = await listFolder(folderId);
+    const collected: Array<{ file: DriveFile; pathLabel: string }> = [];
+
+    for (const item of topItems) {
+      if (item.mimeType === 'application/vnd.google-apps.folder') {
+        onProgress?.(`Scanning subfolder "${item.name}"...`);
+        const children = await listFolder(item.id);
+        for (const child of children) {
+          if (child.mimeType !== 'application/vnd.google-apps.folder') {
+            collected.push({ file: child, pathLabel: `${item.name}/${child.name}` });
+          }
+        }
+      } else {
+        collected.push({ file: item, pathLabel: item.name });
+      }
+    }
+
+    const results: Array<{
+      id: string;
+      name: string;
+      pathLabel: string;
+      mimeType: string;
+      modifiedTime?: string;
+      textContent?: string;
+      zipBuffer?: ArrayBuffer;
+    }> = [];
+
+    for (const { file, pathLabel } of collected) {
+      const lower = file.name.toLowerCase();
+      const isGoogleDoc = file.mimeType === 'application/vnd.google-apps.document';
+      const isTextDoc =
+        /\.(md|markdown|txt|json)$/i.test(lower) ||
+        file.mimeType.startsWith('text/') ||
+        file.mimeType === 'application/json';
+      const isZip =
+        /\.zip$/i.test(lower) ||
+        file.mimeType === 'application/zip' ||
+        file.mimeType === 'application/x-zip-compressed';
+
+      if (isGoogleDoc) {
+        onProgress?.(`Reading Google Doc "${pathLabel}"...`);
+        const res = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}/export?mimeType=text%2Fplain`,
+          { headers }
+        );
+        if (res.ok) {
+          const textContent = await res.text();
+          results.push({
+            id: file.id,
+            name: file.name,
+            pathLabel,
+            mimeType: file.mimeType,
+            modifiedTime: file.modifiedTime,
+            textContent,
+          });
+        }
+      } else if (isZip) {
+        onProgress?.(`Downloading archive "${pathLabel}"...`);
+        const res = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media&supportsAllDrives=true`,
+          { headers }
+        );
+        if (res.ok) {
+          const zipBuffer = await res.arrayBuffer();
+          results.push({
+            id: file.id,
+            name: file.name,
+            pathLabel,
+            mimeType: file.mimeType,
+            modifiedTime: file.modifiedTime,
+            zipBuffer,
+          });
+        }
+      } else if (isTextDoc) {
+        onProgress?.(`Reading "${pathLabel}"...`);
+        const res = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media&supportsAllDrives=true`,
+          { headers }
+        );
+        if (res.ok) {
+          const textContent = await res.text();
+          results.push({
+            id: file.id,
+            name: file.name,
+            pathLabel,
+            mimeType: file.mimeType,
+            modifiedTime: file.modifiedTime,
+            textContent,
+          });
+        }
+      }
+    }
+
+    return results;
+  }
 }

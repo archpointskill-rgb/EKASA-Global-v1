@@ -1,20 +1,31 @@
 import crypto from 'node:crypto';
-import type {
-  AstrologyData,
-  BirdType,
-  ChakraData,
-  FaceReadingData,
-  HandwritingData,
-  LockedCoreData,
-  PalmReadingData,
-  VoiceAcousticData,
+import {
+  BIRD_ARCHETYPE_PROFILES,
+  type AstrologyData,
+  type BirdType,
+  type BrainDominanceProfile,
+  type ChakraData,
+  type CustomSkillInputData,
+  type FaceReadingData,
+  type HandwritingData,
+  type HobbySkillEntry,
+  type KnowledgeAcquiringProfile,
+  type LeadershipPairedBreakdown,
+  type LearningTypeProfile,
+  type LockedCoreData,
+  type PalmReadingData,
+  type SkillModelOutputSummary,
+  type SubjectiveSkillEntry,
+  type VoiceAcousticData,
 } from '../../src/types/ekasa.ts';
+import { EKASA_SKILL_DEFINITIONS } from '../skills/skillDefinitions.ts';
 import { HandwritingEngine } from './HandwritingEngine.ts';
 import { VoiceAcousticEngine } from './VoiceAcousticEngine.ts';
 
 interface BirdProfileCatalogEntry {
   traits: string[];
-  hobbies: string[];
+  hobbies: Array<{ skill: string; category: string }>;
+  subjectiveSkills: Array<{ skill: string; category: string; basis: string }>;
   careers: Array<{ domain: string; skillBasis: string }>;
 }
 
@@ -22,30 +33,38 @@ const BIRD_PROFILE_CATALOG: Record<BirdType, BirdProfileCatalogEntry> = {
   Dove: {
     traits: [
       'Deeply empathetic and emotionally observant',
-      'Calm under interpersonal friction; seeks authentic peace',
-      'Loyal, patient listener who builds high-trust spaces',
-      'Gentle yet persistent in values-driven commitments',
-      'Intuitively attuned to unspoken emotional dynamics',
-      'Naturally cooperative and supportive of team harmony',
-      'Reflective processor who prefers thoughtful clarity over haste',
+      'Calm under interpersonal friction; builds authentic trust',
+      'Loyal, patient listener who stabilizes team relationships',
+      'Gentle yet steady in values-driven commitments',
+      'Attuned to unspoken interpersonal dynamics and morale',
+      'Naturally cooperative and protective of group harmony',
+      'Reflective thinker who prefers clarity over rushed decisions',
       'Warm, approachable presence that puts people at ease',
-      'Sensitive to harsh criticism; thrives in encouraging cultures',
-      'Conscientious steward of promises and relationships',
+      'Dependable steward of promises and long-term relationships',
       'Prefers meaningful depth over superficial social breadth',
-      'Creative when anchored in emotional safety and purpose',
-      'Steady, grounding anchor during personal or team transitions',
+      'Steady, grounding anchor during organizational transitions',
+      'Supportive mentor who draws out quiet team contributors',
+      'Consistent, reliable follow-through on care-centered work',
     ],
     hobbies: [
-      'Mindful Journaling & Reflective Creative Writing',
-      'Acoustic Music, Vocal Harmony, or Classical Arts',
-      'Botanical Care, Nature Photography & Restorative Walks',
-      'Culinary Craft & Hosting Intimate Gatherings',
-      'Community Volunteering & Guided Mentoring',
+      { skill: 'Reflective Journaling & Narrative Writing', category: 'Reflective Arts' },
+      { skill: 'Acoustic Music, Vocal Harmony & Classical Arts', category: 'Auditory & Expressive' },
+      { skill: 'Botanical Care, Gardening & Nature Photography', category: 'Restorative Focus' },
+      { skill: 'Culinary Craft & Hosting Intimate Gatherings', category: 'Relational Craft' },
+      { skill: 'Community Volunteering & Peer Mentoring', category: 'Social Impact' },
+    ],
+    subjectiveSkills: [
+      { skill: 'Empathetic Listening & Emotional Attunement', category: 'Interpersonal', basis: 'Dove steadiness and heart-line warmth' },
+      { skill: 'Conflict Mediation & Trust Stewardship', category: 'Leadership', basis: 'Balanced interpersonal diplomacy' },
+      { skill: 'Client Onboarding & Relationship Retention', category: 'Operations', basis: 'Consistent care and high-trust follow-through' },
+      { skill: 'Patient Coaching & Instructional Support', category: 'Mentoring', basis: 'Affective-reflective communication pacing' },
+      { skill: 'Team Cohesion & Morale Stabilization', category: 'Culture', basis: 'Calm composure under group stress' },
+      { skill: 'Human-Centered Needs Discovery', category: 'Advisory', basis: 'Observing subtle emotional and social cues' },
     ],
     careers: [
       { domain: 'Counseling Psychology & Holistic Wellness Coaching', skillBasis: 'High emotional attunement and non-judgmental listening' },
       { domain: 'Human Resources, People Culture & Talent Retention', skillBasis: 'Conflict mediation and relational trust stewardship' },
-      { domain: 'Early Childhood or Integrative Education & Learning Design', skillBasis: 'Patient encouragement and adaptive instructional empathy' },
+      { domain: 'Integrative Education & Learning Experience Design', skillBasis: 'Patient encouragement and adaptive instructional empathy' },
       { domain: 'Healthcare Patient Advocacy & Care Coordination', skillBasis: 'Composed bedside reassurance and detail care' },
       { domain: 'Client Relationship Management & Boutique Advisory', skillBasis: 'Long-term rapport continuity and high-touch service' },
       { domain: 'UX Research & Human-Centered Service Design', skillBasis: 'Observing unspoken user needs and behavioral nuance' },
@@ -57,26 +76,34 @@ const BIRD_PROFILE_CATALOG: Record<BirdType, BirdProfileCatalogEntry> = {
   },
   Eagle: {
     traits: [
-      'Decisive, results-focused, and comfortable taking ownership',
-      'Direct communicator who values clarity and momentum',
-      'Energized by ambitious targets and measurable breakthroughs',
-      'Natural crisis leader who stabilizes uncertain situations',
-      'Independent thinker willing to challenge stalled conventions',
-      'Action-biased planner who turns vision into execution milestones',
-      'High competitive stamina and resilience under pressure',
-      'Respects competence, candor, and accountability',
-      'Quickly prioritizes high-leverage levers over minor distractions',
+      'Decisive, direct, and results-driven under pressure',
+      'Pushes momentum and clears stalled operational bottlenecks',
+      'Energized by ambitious targets and measurable outcomes',
+      'Natural crisis leader who stabilizes high-stakes decisions',
+      'Independent thinker comfortable challenging slow conventions',
+      'Action-biased planner converting goals into clear milestones',
+      'High competitive stamina and resilience during volatility',
+      'Values competence, candor, and crisp accountability',
+      'Quickly prioritizes high-leverage levers over minor noise',
       'Confident decision-maker in time-sensitive scenarios',
-      'Protective of team mission and operational standards',
-      'Learns fastest through real-world execution and ownership',
-      'Commands natural authority in executive rooms',
+      'Protective of team mission and performance standards',
+      'Learns rapidly through ownership and real-world execution',
+      'Commands clear authority in executive discussions',
     ],
     hobbies: [
-      'Strategic Endurance Sports & Martial Disciplines',
-      'Competitive Strategy Games & Executive Case Challenges',
-      'Angel / Venture Market Analysis & Portfolio Modeling',
-      'Mountain Trekking & Outdoor Expedition Planning',
-      'Public Debate & Keynote Leadership Forums',
+      { skill: 'Endurance Athletics & Martial Arts Training', category: 'Kinesthetic Grit' },
+      { skill: 'Competitive Strategy Games & Case Challenges', category: 'Strategic Play' },
+      { skill: 'Venture Market Analysis & Portfolio Investing', category: 'Analytical Action' },
+      { skill: 'Mountain Trekking & Outdoor Expeditions', category: 'Goal-Driven Outdoors' },
+      { skill: 'Executive Debate & Leadership Forums', category: 'Persuasive Presence' },
+    ],
+    subjectiveSkills: [
+      { skill: 'Rapid Decision-Making & Priority Setting', category: 'Executive', basis: 'Eagle dominance and decisive cadence' },
+      { skill: 'Bottleneck Diagnosis & Project Unblocking', category: 'Execution', basis: 'Direct task-oriented momentum' },
+      { skill: 'High-Stakes Negotiation & Commercial Closing', category: 'Commercial', basis: 'Assertive authority and clear conviction' },
+      { skill: 'Crisis Command & Accountability Framing', category: 'Leadership', basis: 'High adversity resilience under pressure' },
+      { skill: 'KPI Governance & Target Delivery', category: 'Operations', basis: 'Measurable outcome orientation' },
+      { skill: 'Strategic Initiative & Venture Ownership', category: 'Entrepreneurial', basis: 'Self-directed drive and action bias' },
     ],
     careers: [
       { domain: 'Executive Leadership & Venture Operations', skillBasis: 'High-conviction decision velocity and accountability' },
@@ -95,24 +122,32 @@ const BIRD_PROFILE_CATALOG: Record<BirdType, BirdProfileCatalogEntry> = {
     traits: [
       'Methodical, analytical, and deeply committed to accuracy',
       'Evaluates decisions through verifiable evidence and logic',
-      'Calm, composed observer who notices subtle systemic flaws',
+      'Calm, composed observer who spots subtle systemic risks',
       'Structured planner who anticipates edge cases early',
       'Values intellectual integrity, depth, and technical rigor',
-      'Measured communicator who speaks with precision',
+      'Measured communicator who speaks with factual precision',
       'Self-disciplined and dependable on complex solo projects',
       'Prefers clear rules, documented standards, and transparent metrics',
-      'Patient researcher who verifies facts before committing',
-      'Unflappable under analytical complexity',
+      'Patient researcher who validates facts before committing',
+      'Steady and focused under analytical complexity',
       'Protective of quality, compliance, and long-term durability',
-      'Continuous learner driven by mastery of craft',
-      'Balances cautious risk assessment with steady execution',
+      'Continuous learner driven by deep domain mastery',
+      'Balances careful risk awareness with reliable execution',
     ],
     hobbies: [
-      'Quantitative Puzzles, Chess & Logic Architecture',
-      'Archival Research, Astronomy & Technical Reading',
-      'Precision Horology, Woodworking or Scale Modeling',
-      'Algorithmic Data Exploration & Personal Knowledge Systems',
-      'Classical Instrumental Practice & Acoustic Engineering',
+      { skill: 'Quantitative Puzzles, Chess & Logic Systems', category: 'Analytical Play' },
+      { skill: 'Technical Reading, Astronomy & Archival Research', category: 'Deep Study' },
+      { skill: 'Precision Craft, Horology & Scale Modeling', category: 'Structured Craft' },
+      { skill: 'Data Modeling & Personal Knowledge Systems', category: 'Systems Building' },
+      { skill: 'Classical Instrumental Study & Acoustic Precision', category: 'Structured Arts' },
+    ],
+    subjectiveSkills: [
+      { skill: 'Systems Architecture & Structural Analysis', category: 'Analytical', basis: 'Owl conscientiousness and left-brain logic' },
+      { skill: 'Quality Assurance & Risk Auditing', category: 'Verification', basis: 'Accuracy-first error detection' },
+      { skill: 'Quantitative Modeling & Evidence Review', category: 'Data', basis: 'Methodical pattern verification' },
+      { skill: 'Process Documentation & Standards Design', category: 'Governance', basis: 'Clear rule-based organization' },
+      { skill: 'Deep Research & Root-Cause Investigation', category: 'Research', basis: 'Sustained focus and reflective discipline' },
+      { skill: 'Financial & Compliance Precision', category: 'Control', basis: 'Risk-aware structured evaluation' },
     ],
     careers: [
       { domain: 'Systems Architecture & Software Engineering', skillBasis: 'Rigorous structural logic and edge-case foresight' },
@@ -129,26 +164,34 @@ const BIRD_PROFILE_CATALOG: Record<BirdType, BirdProfileCatalogEntry> = {
   },
   Peacock: {
     traits: [
-      'Charismatic, expressive, and naturally persuasive communicator',
-      'Energized by creative ideation, storytelling, and collaboration',
-      'Quickly builds rapport across diverse personality types',
-      'Optimistic catalyst who inspires momentum in groups',
-      'Imaginative synthesizer connecting unexpected concepts',
-      'Socially agile and observant of audience energy',
+      'Enthusiastic, expressive, and naturally persuasive communicator',
+      'Energizes rooms with creative ideation and optimistic vision',
+      'Builds rapid rapport across diverse stakeholder groups',
+      'Sparks momentum in workshops, pitches, and brainstorming',
+      'Imaginative synthesizer connecting fresh visual and verbal concepts',
+      'Socially agile and observant of audience engagement',
       'Thrives in dynamic, expressive, people-facing environments',
-      'Generous with encouragement and public recognition',
-      'Adapts messaging effortlessly to inspire buy-in',
+      'Generous with encouragement, visibility, and recognition',
+      'Adapts messaging fluidly to win stakeholder buy-in',
       'Brings warmth, color, and vitality into structured teams',
-      'Prefers variety, visibility, and creative autonomy',
-      'Turns abstract ideas into engaging narratives',
-      'Balances playful curiosity with heartfelt social connection',
+      'Prefers creative variety, storytelling, and visible impact',
+      'Turns abstract concepts into memorable narratives',
+      'Balances playful curiosity with genuine human connection',
     ],
     hobbies: [
-      'Public Speaking, Theater & Expressive Storytelling',
-      'Visual Brand Design, Photography & Film Curation',
-      'Social Hosting, Cultural Festivals & Travel Journaling',
-      'Podcasting, Music Production & Vocal Performance',
-      'Creative Ideation Workshops & Trend Curation',
+      { skill: 'Public Speaking, Theater & Expressive Storytelling', category: 'Stage & Voice' },
+      { skill: 'Visual Design, Photography & Film Direction', category: 'Visual Arts' },
+      { skill: 'Cultural Hosting, Travel & Event Curation', category: 'Social Experience' },
+      { skill: 'Podcasting, Music Production & Vocal Arts', category: 'Auditory Creative' },
+      { skill: 'Design Thinking & Ideation Workshops', category: 'Creative Concept' },
+    ],
+    subjectiveSkills: [
+      { skill: 'Persuasive Pitching & Stakeholder Buy-In', category: 'Influence', basis: 'Peacock expressive charisma and vocal energy' },
+      { skill: 'Creative Brainstorming & Concept Ideation', category: 'Innovation', basis: 'Right-brain conceptual fluency' },
+      { skill: 'Workshop Facilitation & Audience Engagement', category: 'Communication', basis: 'High interpersonal energy and rapport' },
+      { skill: 'Brand Storytelling & Narrative Framing', category: 'Creative', basis: 'Translating ideas into resonant visuals and stories' },
+      { skill: 'Network Building & Partnership Catalysis', category: 'Relationships', basis: 'Natural social agility and optimism' },
+      { skill: 'Visual & Experiential Presentation Design', category: 'Design', basis: 'Strong aesthetic and expressive instinct' },
     ],
     careers: [
       { domain: 'Brand Strategy, Creative Direction & Marketing Leadership', skillBasis: 'Compelling narrative framing and aesthetic instinct' },
@@ -165,6 +208,15 @@ const BIRD_PROFILE_CATALOG: Record<BirdType, BirdProfileCatalogEntry> = {
   },
 };
 
+export interface CustomSkillSubmission {
+  skillId: string;
+  title: string;
+  version: string;
+  weight: number;
+  reportSectionTitle?: string;
+  data: CustomSkillInputData;
+}
+
 export interface SynthesisInputs {
   face: FaceReadingData;
   palm: PalmReadingData;
@@ -172,6 +224,32 @@ export interface SynthesisInputs {
   astrology: AstrologyData;
   voice: VoiceAcousticData;
   chakra: ChakraData;
+  customSkills?: CustomSkillSubmission[];
+}
+
+function normalizePercentages<K extends string>(raw: Record<K, number>, keys: K[]): Record<K, number> {
+  const safeVals = keys.map((k) => Math.max(1, raw[k] || 0));
+  const total = safeVals.reduce((acc, v) => acc + v, 0);
+  const rounded = safeVals.map((v) => Math.round((v / total) * 100));
+  const diff = 100 - rounded.reduce((a, b) => a + b, 0);
+  // Adjust largest bucket so total is strictly 100%
+  let maxIdx = 0;
+  for (let i = 1; i < rounded.length; i++) {
+    if (rounded[i] > rounded[maxIdx]) maxIdx = i;
+  }
+  rounded[maxIdx] = Math.max(1, rounded[maxIdx] + diff);
+  const result = {} as Record<K, number>;
+  keys.forEach((k, i) => {
+    result[k] = rounded[i];
+  });
+  return result;
+}
+
+function normalizePair(a: number, b: number): [number, number] {
+  const safeA = Math.max(1, a);
+  const safeB = Math.max(1, b);
+  const pctA = Math.max(15, Math.min(85, Math.round((safeA / (safeA + safeB)) * 100)));
+  return [pctA, 100 - pctA];
 }
 
 export class FourBirdSynthesisEngine {
@@ -182,22 +260,321 @@ export class FourBirdSynthesisEngine {
     const hwEval = HandwritingEngine.evaluate(inputs.handwriting);
     const voiceEval = VoiceAcousticEngine.evaluate(inputs.voice);
 
-    // Weighted Bird Votes across the 5 verified modalities:
-    // Inner Personality weighted heavily by Astrology (Moon/Ascendant), Palm (innate lines), and Handwriting
-    // Outer Personality weighted heavily by Face (expression), Voice (delivery), and active Palm/Handwriting
+    // =========================================================================
+    // 1. INDIVIDUAL SKILL MODELS (Each skill runs as a standalone numeric model)
+    // =========================================================================
+    const skillModelOutputs: SkillModelOutputSummary[] = [];
+
+    // --- Model 1: Face Reading (Husen 1935) ---
+    let faceRel = 0; let faceCon = 0; let faceTsk = 0; let faceObj = 0;
+    let faceIq = 0; let faceAq = 0; let faceCq = 0; let faceEq = 0;
+    let faceLeft = 50; let faceRight = 50;
+    let faceVis = 38; let faceAud = 28; let faceKin = 34;
+
+    if (inputs.face.upperZone === 'broad_expansive') {
+      faceCon += 4; faceObj += 2; faceIq += 3; faceCq += 2;
+      faceLeft += 6; faceRight += 4; faceVis += 8;
+    } else if (inputs.face.upperZone === 'balanced_smooth') {
+      faceRel += 3; faceEq += 2; faceRight += 4; faceVis += 4; faceAud += 4;
+    } else {
+      faceTsk += 4; faceAq += 2; faceLeft += 8; faceKin += 8;
+    }
+
+    if (inputs.face.middleZone === 'prominent_cheekbones') {
+      faceTsk += 4; faceAq += 3; faceLeft += 4; faceKin += 8;
+    } else if (inputs.face.middleZone === 'harmonious_bridge') {
+      faceRel += 4; faceEq += 3; faceRight += 6; faceAud += 6;
+    } else {
+      faceObj += 3; faceIq += 2; faceLeft += 6; faceVis += 6;
+    }
+
+    if (inputs.face.lowerZone === 'strong_jawline') {
+      faceTsk += 4; faceAq += 3; faceLeft += 6; faceKin += 10;
+    } else if (inputs.face.lowerZone === 'rounded_empathetic') {
+      faceRel += 4; faceEq += 3; faceRight += 8; faceAud += 6;
+    } else {
+      faceCon += 3; faceCq += 2; faceRight += 6; faceVis += 6;
+    }
+
+    if (inputs.face.eyeExpression === 'calm_receptive') {
+      faceRel += 6; faceEq += 4; faceRight += 6; faceAud += 6;
+    } else if (inputs.face.eyeExpression === 'piercing_analytical') {
+      faceTsk += 4; faceObj += 3; faceAq += 3; faceIq += 2; faceLeft += 10; faceVis += 10;
+    } else if (inputs.face.eyeExpression === 'warm_radiant') {
+      faceCon += 4; faceRel += 4; faceCq += 3; faceEq += 2; faceRight += 10; faceVis += 6; faceAud += 4;
+    } else {
+      faceObj += 6; faceIq += 4; faceLeft += 8; faceVis += 8;
+    }
+
+    if (inputs.face.upperZone === 'broad_expansive' && inputs.face.lowerZone === 'strong_jawline') {
+      faceIq += 2; faceAq += 2;
+    }
+
+    const [faceLeftPct, faceRightPct] = normalizePair(faceLeft, faceRight);
+    skillModelOutputs.push({
+      skillId: 'face',
+      skillTitle: EKASA_SKILL_DEFINITIONS.face?.title || 'Face Reading Model',
+      version: EKASA_SKILL_DEFINITIONS.face?.version || '3.0.0',
+      isCustom: false,
+      signalBird: inputs.face.primaryTemperamentSignal,
+      weightPct: 25,
+      confidenceScore: Math.min(95, 76 + faceIq + faceEq),
+      leftBrainPct: faceLeftPct,
+      rightBrainPct: faceRightPct,
+      keyMetrics: [
+        { label: 'Constitutional Upper Zone', value: (inputs.face.upperZone || 'balanced_smooth').replace(/_/g, ' ') },
+        { label: 'Eye Expression Priority', value: (inputs.face.eyeExpression || 'steady_focused').replace(/_/g, ' ') },
+        { label: 'Bird Signal', value: BIRD_ARCHETYPE_PROFILES[inputs.face.primaryTemperamentSignal].displayName },
+        { label: 'Brain Split', value: `${faceLeftPct}% L / ${faceRightPct}% R` },
+      ],
+      outputSummary: `Face model classifies primary outer expression as ${inputs.face.primaryTemperamentSignal} (${BIRD_ARCHETYPE_PROFILES[inputs.face.primaryTemperamentSignal].discRole}) with ${faceLeftPct}% analytical / ${faceRightPct}% intuitive hemisphere weighting.`,
+    });
+
+    // --- Model 2: Palm Reading (Cheiro 9th Ed.) ---
+    let palmRel = 0; let palmCon = 0; let palmTsk = 0; let palmObj = 0;
+    let palmIq = 0; let palmAq = 0; let palmCq = 0; let palmEq = 0;
+    let palmLeft = 50; let palmRight = 50;
+    let palmVis = 33; let palmAud = 33; let palmKin = 34;
+
+    if (inputs.palm.handElement === 'Water') { palmRel += 8; palmEq += 3; palmCq += 1; palmRight += 14; palmAud += 8; }
+    if (inputs.palm.handElement === 'Fire') { palmTsk += 5; palmCon += 5; palmAq += 3; palmCq += 2; palmRight += 6; palmKin += 14; }
+    if (inputs.palm.handElement === 'Earth') { palmTsk += 6; palmObj += 5; palmAq += 2; palmLeft += 12; palmKin += 14; }
+    if (inputs.palm.handElement === 'Air') { palmCon += 6; palmObj += 5; palmIq += 3; palmLeft += 10; palmVis += 12; }
+
+    if (inputs.palm.heartLine === 'deep_curved_warm') { palmRel += 4; palmEq += 3; palmRight += 8; }
+    else if (inputs.palm.heartLine === 'straight_measured') { palmObj += 3; palmIq += 2; palmLeft += 8; }
+    else { palmRel += 2; palmCq += 2; palmRight += 6; }
+
+    if (inputs.palm.headLine === 'long_sloping_creative') { palmCon += 4; palmCq += 3; palmRight += 12; palmVis += 8; }
+    else if (inputs.palm.headLine === 'straight_practical') { palmTsk += 4; palmObj += 2; palmIq += 3; palmLeft += 12; palmKin += 6; }
+    else { palmCon += 3; palmIq += 2; palmCq += 2; palmLeft += 5; palmRight += 5; palmVis += 6; }
+
+    if (inputs.palm.lifeLine === 'wide_sweeping_vital') { palmTsk += 3; palmAq += 2; palmKin += 8; }
+    if (inputs.palm.fateLine === 'clear_anchored') { palmTsk += 3; palmObj += 2; palmAq += 2; palmLeft += 6; }
+    else if (inputs.palm.fateLine === 'branching_multi_path') { palmCon += 3; palmCq += 2; palmRight += 6; }
+
+    switch (inputs.palm.dominantMount) {
+      case 'Jupiter': palmTsk += 4; palmAq += 2; palmLeft += 4; break;
+      case 'Saturn': palmObj += 4; palmIq += 2; palmLeft += 10; break;
+      case 'Apollo': palmCon += 4; palmCq += 3; palmRight += 10; palmVis += 8; break;
+      case 'Mercury': palmCon += 3; palmObj += 2; palmIq += 2; palmLeft += 6; palmAud += 8; break;
+      case 'Venus': palmRel += 4; palmEq += 3; palmRight += 8; palmKin += 6; break;
+      case 'Luna': palmCon += 3; palmRel += 2; palmCq += 2; palmRight += 12; palmVis += 6; break;
+    }
+
+    const [palmLeftPct, palmRightPct] = normalizePair(palmLeft, palmRight);
+    skillModelOutputs.push({
+      skillId: 'palm',
+      skillTitle: EKASA_SKILL_DEFINITIONS.palm?.title || 'Palm Reading Model',
+      version: EKASA_SKILL_DEFINITIONS.palm?.version || '3.0.0',
+      isCustom: false,
+      signalBird: inputs.palm.primaryTemperamentSignal,
+      weightPct: 30,
+      confidenceScore: Math.min(96, 78 + palmIq + palmEq),
+      leftBrainPct: palmLeftPct,
+      rightBrainPct: palmRightPct,
+      keyMetrics: [
+        { label: 'Hand Element', value: inputs.palm.handElement },
+        { label: 'Dominant Mount', value: inputs.palm.dominantMount },
+        { label: 'Head / Heart Line', value: `${(inputs.palm.headLine || 'balanced_clear').split('_')[0]} / ${(inputs.palm.heartLine || 'balanced_curved').split('_')[0]}` },
+        { label: 'Brain Split', value: `${palmLeftPct}% L / ${palmRightPct}% R` },
+      ],
+      outputSummary: `Palm model identifies ${inputs.palm.handElement} element hand with Mount of ${inputs.palm.dominantMount}, mapping innate temperament to ${inputs.palm.primaryTemperamentSignal} (${palmLeftPct}% Left / ${palmRightPct}% Right brain).`,
+    });
+
+    // --- Model 3: Handwriting (Amend & Ruiz 1980) ---
+    let hwLeft = 50; let hwRight = 50;
+    let hwVis = 34; let hwAud = 30; let hwKin = 36;
+
+    if (inputs.handwriting.slantAngle === 'vertical') { hwLeft += 12; hwVis += 6; }
+    else if (inputs.handwriting.slantAngle === 'right_inclined') { hwRight += 12; hwAud += 6; }
+    else { hwLeft += 6; hwRight += 4; }
+
+    if (inputs.handwriting.letterSize === 'small') { hwLeft += 10; hwVis += 10; }
+    else if (inputs.handwriting.letterSize === 'large') { hwRight += 10; hwKin += 8; }
+
+    if (inputs.handwriting.penPressure === 'heavy') { hwKin += 14; hwLeft += 4; }
+    else if (inputs.handwriting.penPressure === 'light') { hwRight += 8; hwVis += 8; }
+
+    if (inputs.handwriting.lineSpacing === 'wide') { hwVis += 8; hwRight += 4; }
+    if (inputs.handwriting.baselineAngle === 'level') { hwLeft += 6; }
+
+    const [hwLeftPct, hwRightPct] = normalizePair(hwLeft, hwRight);
+    skillModelOutputs.push({
+      skillId: 'handwriting',
+      skillTitle: EKASA_SKILL_DEFINITIONS.handwriting?.title || 'Handwriting Model',
+      version: EKASA_SKILL_DEFINITIONS.handwriting?.version || '3.0.0',
+      isCustom: false,
+      signalBird: hwEval.signalBird,
+      weightPct: 30,
+      confidenceScore: Math.min(95, 76 + Math.round((hwEval.scores.iqDelta + hwEval.scores.eqDelta) / 2)),
+      leftBrainPct: hwLeftPct,
+      rightBrainPct: hwRightPct,
+      keyMetrics: [
+        { label: 'Primary Signal', value: BIRD_ARCHETYPE_PROFILES[hwEval.signalBird].displayName },
+        { label: 'Stroke Weight', value: inputs.handwriting.penPressure },
+        { label: 'Slant / Size', value: `${(inputs.handwriting.slantAngle || 'vertical_objective').replace(/_/g, ' ')} · ${inputs.handwriting.letterSize || 'medium'}` },
+        { label: 'Brain Split', value: `${hwLeftPct}% L / ${hwRightPct}% R` },
+      ],
+      outputSummary: `Handwriting model extracts ${hwEval.traits.slice(0, 3).join(', ')} with ${hwLeftPct}% Left / ${hwRightPct}% Right hemisphere inclination.`,
+    });
+
+    // --- Model 4: Voice Acoustics ---
+    let voiceLeft = 50; let voiceRight = 50;
+    let voiceVis = 26; let voiceAud = 46; let voiceKin = 28;
+    if (inputs.voice.pitchHzStd > 30) { voiceRight += 12; voiceAud += 12; }
+    else if (inputs.voice.pitchHzStd < 18) { voiceLeft += 10; voiceAud += 6; }
+    if (inputs.voice.onsetRatePerSec >= 3.8) { voiceKin += 10; voiceLeft += 4; }
+    else { voiceAud += 8; voiceRight += 4; }
+
+    const [voiceLeftPct, voiceRightPct] = normalizePair(voiceLeft, voiceRight);
+    skillModelOutputs.push({
+      skillId: 'voice',
+      skillTitle: EKASA_SKILL_DEFINITIONS.voice?.title || 'Voice Acoustic Model',
+      version: EKASA_SKILL_DEFINITIONS.voice?.version || '2.0.0',
+      isCustom: false,
+      signalBird: voiceEval.signalBird,
+      weightPct: 20,
+      confidenceScore: voiceEval.composureScore,
+      leftBrainPct: voiceLeftPct,
+      rightBrainPct: voiceRightPct,
+      keyMetrics: [
+        { label: 'Mean Pitch', value: `${inputs.voice.pitchHzMean} Hz (σ ${inputs.voice.pitchHzStd})` },
+        { label: 'Syllabic Pace', value: `${inputs.voice.onsetRatePerSec} /sec` },
+        { label: 'Pause Ratio', value: `${Math.round(inputs.voice.pauseRatio * 100)}%` },
+        { label: 'Composure Index', value: `${voiceEval.composureScore}/100` },
+      ],
+      outputSummary: `Voice model measures ${voiceEval.vocalProfileLabel.toLowerCase()} (${voiceEval.composureScore}/100 composure, ${voiceEval.expressiveRangeScore}/100 expressive range) pointing toward ${voiceEval.signalBird}.`,
+    });
+
+    // --- Model 5: Astrology & Numerology ---
+    const astroBird = inputs.astrology.primaryTemperamentSignal;
+    const astroLeftPct = astroBird === 'Owl' ? 62 : astroBird === 'Eagle' ? 56 : astroBird === 'Dove' ? 42 : 38;
+    const astroRightPct = 100 - astroLeftPct;
+    skillModelOutputs.push({
+      skillId: 'astrology',
+      skillTitle: EKASA_SKILL_DEFINITIONS.astrology?.title || 'Astrology & Numerology Model',
+      version: EKASA_SKILL_DEFINITIONS.astrology?.version || '3.0.0',
+      isCustom: false,
+      signalBird: astroBird,
+      weightPct: 15,
+      confidenceScore: 92,
+      leftBrainPct: astroLeftPct,
+      rightBrainPct: astroRightPct,
+      keyMetrics: [
+        { label: 'Sun / Moon / Asc', value: `${inputs.astrology.sunSign} / ${inputs.astrology.moonSign} / ${inputs.astrology.ascendantSign}` },
+        { label: 'Nakshatra', value: `${inputs.astrology.nakshatra} (Pada ${inputs.astrology.nakshatraPada})` },
+        { label: 'Birth / Life Path', value: `#${inputs.astrology.numerology.birthNumber} / #${inputs.astrology.numerology.lifePathNumber}` },
+        { label: 'Archetype', value: inputs.astrology.numerology.coreArchetype },
+      ],
+      outputSummary: `Ephemeris & Numerology model locks ${inputs.astrology.sunSign} Sun, ${inputs.astrology.moonSign} Moon, ${inputs.astrology.ascendantSign} Ascendant (${inputs.astrology.nakshatra}), and Birth #${inputs.astrology.numerology.birthNumber} / Life Path #${inputs.astrology.numerology.lifePathNumber}.`,
+    });
+
+    // --- Model 6: Chakra (Optional Bio-Scan) ---
+    if (inputs.chakra.provided && inputs.chakra.centers && inputs.chakra.centers.length > 0) {
+      const avgChakra = Math.round(
+        inputs.chakra.centers.reduce((sum, c) => sum + c.balanceScore, 0) / inputs.chakra.centers.length
+      );
+      const balancedCount = inputs.chakra.centers.filter((c) => c.state === 'Balanced').length;
+      skillModelOutputs.push({
+        skillId: 'chakra',
+        skillTitle: EKASA_SKILL_DEFINITIONS.chakra?.title || 'Chakra Bio-Scan Model',
+        version: EKASA_SKILL_DEFINITIONS.chakra?.version || '1.0.0',
+        isCustom: false,
+        signalBird: avgChakra >= 78 ? 'Dove' : 'Owl',
+        weightPct: 10,
+        confidenceScore: avgChakra,
+        leftBrainPct: 48,
+        rightBrainPct: 52,
+        keyMetrics: [
+          { label: 'Average Balance', value: `${avgChakra}/100` },
+          { label: 'Balanced Centers', value: `${balancedCount}/7` },
+          { label: 'Source File', value: inputs.chakra.sourceFileName || 'Manual Bio-Scan' },
+        ],
+        outputSummary: `Chakra model verified ${balancedCount}/7 balanced energy centers with a composite energetic score of ${avgChakra}/100.`,
+      });
+    }
+
+    // --- Dynamic Custom Add-On Skill Models ---
     const innerVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
     const outerVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
 
-    innerVotes[inputs.astrology.primaryTemperamentSignal] += 35;
     innerVotes[inputs.palm.primaryTemperamentSignal] += 30;
-    innerVotes[hwEval.signalBird] += 25;
-    innerVotes[inputs.face.primaryTemperamentSignal] += 10;
+    innerVotes[hwEval.signalBird] += 30;
+    innerVotes[inputs.face.primaryTemperamentSignal] += 25;
+    innerVotes[inputs.astrology.primaryTemperamentSignal] += 15;
 
     outerVotes[inputs.face.primaryTemperamentSignal] += 35;
     outerVotes[voiceEval.signalBird] += 30;
     outerVotes[hwEval.signalBird] += 20;
     outerVotes[inputs.palm.primaryTemperamentSignal] += 15;
 
+    let customLeftSum = 0;
+    let customRightSum = 0;
+    let customVisDelta = 0;
+    let customAudDelta = 0;
+    let customKinDelta = 0;
+    let customCogDelta = 0;
+    let customAffDelta = 0;
+    let customRefDelta = 0;
+    let customIntDelta = 0;
+    let customWeightTotal = 0;
+
+    for (const cs of inputs.customSkills || []) {
+      const w = Math.max(5, Math.min(30, Number(cs.weight) || 15));
+      const cScore = Math.max(20, Math.min(100, Math.round(Number(cs.data.score) || 75)));
+      const cLeft = Math.max(10, Math.min(90, Math.round(Number(cs.data.leftBrainBias) || 50)));
+      const cRight = 100 - cLeft;
+
+      innerVotes[cs.data.primaryTemperamentSignal] += Math.round(w * 0.6);
+      outerVotes[cs.data.primaryTemperamentSignal] += Math.round(w * 0.4);
+      customLeftSum += cLeft * (w / 100);
+      customRightSum += cRight * (w / 100);
+      customWeightTotal += w / 100;
+
+      if (cs.data.vakBias === 'Visual') customVisDelta += 10;
+      else if (cs.data.vakBias === 'Auditory') customAudDelta += 10;
+      else if (cs.data.vakBias === 'Kinesthetic') customKinDelta += 10;
+
+      if (cs.data.learningBias === 'Cognitive') customCogDelta += 10;
+      else if (cs.data.learningBias === 'Affective') customAffDelta += 10;
+      else if (cs.data.learningBias === 'Reflective') customRefDelta += 10;
+      else customIntDelta += 10;
+
+      const fieldMetrics = Object.entries(cs.data.fieldValues || {})
+        .slice(0, 4)
+        .map(([k, v]) => ({
+          label: k.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase()),
+          value: String(v),
+        }));
+
+      skillModelOutputs.push({
+        skillId: cs.skillId,
+        skillTitle: cs.title,
+        version: cs.version || '1.0.0',
+        isCustom: true,
+        signalBird: cs.data.primaryTemperamentSignal,
+        weightPct: w,
+        confidenceScore: cScore,
+        leftBrainPct: cLeft,
+        rightBrainPct: cRight,
+        keyMetrics: [
+          { label: 'Model Score', value: `${cScore}/100` },
+          { label: 'Personality Signal', value: BIRD_ARCHETYPE_PROFILES[cs.data.primaryTemperamentSignal].displayName },
+          { label: 'Brain Split', value: `${cLeft}% L / ${cRight}% R` },
+          { label: 'VAK / Learning', value: `${cs.data.vakBias} · ${cs.data.learningBias}` },
+          ...fieldMetrics,
+        ],
+        outputSummary:
+          cs.data.findings.trim() ||
+          `${cs.title} recorded a deterministic index of ${cScore}/100 aligned with ${cs.data.primaryTemperamentSignal} (${cLeft}% Left / ${cRight}% Right brain, ${cs.data.vakBias} channel, ${cs.data.learningBias} learning).`,
+        reportSectionTitle: cs.reportSectionTitle || `${cs.title} — Add-On Skill Report`,
+      });
+    }
+
+    // =========================================================================
+    // 2. FOUR-BIRD PERSONALITY TYPE + DISTRIBUTION % (100%)
+    // =========================================================================
     const pickTopBird = (votes: Record<BirdType, number>): BirdType => {
       const order: BirdType[] = ['Dove', 'Owl', 'Eagle', 'Peacock'];
       return order.reduce((best, curr) => (votes[curr] > votes[best] ? curr : best), order[0]);
@@ -207,61 +584,233 @@ export class FourBirdSynthesisEngine {
     const outerBird = pickTopBird(outerVotes);
     const birdCombinationLabel = `${innerBird} – ${outerBird}`;
 
-    // Leadership 4-Axis Deterministic Scoring
-    let rel = 20 + hwEval.scores.relationship + voiceEval.scores.relationship;
-    let con = 20 + hwEval.scores.concept + voiceEval.scores.concept;
-    let tsk = 20 + hwEval.scores.task + voiceEval.scores.task;
-    let obj = 20 + hwEval.scores.object + voiceEval.scores.object;
+    const combinedBirdRaw: Record<BirdType, number> = {
+      Eagle: Math.max(4, Math.round(innerVotes.Eagle * 0.55 + outerVotes.Eagle * 0.45)),
+      Peacock: Math.max(4, Math.round(innerVotes.Peacock * 0.55 + outerVotes.Peacock * 0.45)),
+      Dove: Math.max(4, Math.round(innerVotes.Dove * 0.55 + outerVotes.Dove * 0.45)),
+      Owl: Math.max(4, Math.round(innerVotes.Owl * 0.55 + outerVotes.Owl * 0.45)),
+    };
+    const birdDistribution = normalizePercentages(combinedBirdRaw, ['Eagle', 'Peacock', 'Dove', 'Owl']);
+
+    // =========================================================================
+    // 3. LEADERSHIP STYLE — BOTH 4-WAY AND DUAL PAIRED 100% AXES
+    // =========================================================================
+    let rel = 20 + hwEval.scores.relationship + voiceEval.scores.relationship + faceRel + palmRel;
+    let con = 20 + hwEval.scores.concept + voiceEval.scores.concept + faceCon + palmCon;
+    let tsk = 20 + hwEval.scores.task + voiceEval.scores.task + faceTsk + palmTsk;
+    let obj = 20 + hwEval.scores.object + voiceEval.scores.object + faceObj + palmObj;
 
     const addBirdWeights = (bird: BirdType, weight: number) => {
       if (bird === 'Dove') {
-        rel += 18 * weight;
-        con += 6 * weight;
-        tsk += 5 * weight;
-        obj += 3 * weight;
+        rel += 18 * weight; con += 6 * weight; tsk += 5 * weight; obj += 3 * weight;
       } else if (bird === 'Peacock') {
-        con += 16 * weight;
-        rel += 12 * weight;
-        tsk += 3 * weight;
-        obj += 2 * weight;
+        con += 16 * weight; rel += 12 * weight; tsk += 3 * weight; obj += 2 * weight;
       } else if (bird === 'Eagle') {
-        tsk += 18 * weight;
-        con += 8 * weight;
-        obj += 5 * weight;
-        rel += 2 * weight;
+        tsk += 18 * weight; con += 8 * weight; obj += 5 * weight; rel += 2 * weight;
       } else {
-        obj += 18 * weight;
-        tsk += 10 * weight;
-        con += 4 * weight;
-        rel += 2 * weight;
+        obj += 18 * weight; tsk += 10 * weight; con += 4 * weight; rel += 2 * weight;
       }
     };
-
     addBirdWeights(innerBird, 1.1);
     addBirdWeights(outerBird, 0.9);
 
-    if (inputs.palm.handElement === 'Water') rel += 8;
-    if (inputs.palm.handElement === 'Fire') { tsk += 5; con += 5; }
-    if (inputs.palm.handElement === 'Earth') { tsk += 6; obj += 5; }
-    if (inputs.palm.handElement === 'Air') { con += 6; obj += 5; }
-
+    // 4-way combined breakdown (legacy compatibility)
     const totalLead = rel + con + tsk + obj;
     const relationshipOriented = Math.round((rel / totalLead) * 100);
     const conceptDriven = Math.round((con / totalLead) * 100);
     const taskOriented = Math.round((tsk / totalLead) * 100);
     const objectDriven = Math.max(1, 100 - relationshipOriented - conceptDriven - taskOriented);
 
-    // IACEQ Scores (60-96 calibrated clinical range)
-    const clampScore = (v: number) => Math.max(58, Math.min(96, Math.round(v)));
-    let iqBase = 72 + hwEval.scores.iqDelta + voiceEval.scores.iqDelta;
-    let aqBase = 70 + hwEval.scores.aqDelta + voiceEval.scores.aqDelta;
-    let cqBase = 71 + hwEval.scores.cqDelta + voiceEval.scores.cqDelta;
-    let eqBase = 72 + hwEval.scores.eqDelta + voiceEval.scores.eqDelta;
+    // Dual 100% Paired Axes requested by user:
+    // Axis A: Relationship-Oriented % + Task-Oriented % = 100%
+    // Axis B: Object-Driven % + Concept-Driven % = 100%
+    const [relationshipPct, taskPct] = normalizePair(rel, tsk);
+    const [objectDrivenPct, conceptDrivenPct] = normalizePair(obj, con);
 
-    if (innerBird === 'Dove' || outerBird === 'Dove') { eqBase += 9; cqBase += 3; }
-    if (innerBird === 'Owl' || outerBird === 'Owl') { iqBase += 9; aqBase += 3; }
-    if (innerBird === 'Eagle' || outerBird === 'Eagle') { aqBase += 9; iqBase += 4; }
-    if (innerBird === 'Peacock' || outerBird === 'Peacock') { cqBase += 9; eqBase += 4; }
+    const leadershipPairs: LeadershipPairedBreakdown = {
+      relationshipPct,
+      taskPct,
+      objectDrivenPct,
+      conceptDrivenPct,
+      peopleVsTaskLabel:
+        Math.abs(relationshipPct - taskPct) <= 6
+          ? 'Balanced People & Task Leader'
+          : relationshipPct > taskPct
+            ? 'Relationship-Oriented Leader'
+            : 'Task-Oriented Leader',
+      objectVsConceptLabel:
+        Math.abs(objectDrivenPct - conceptDrivenPct) <= 6
+          ? 'Balanced Systems & Concept Strategist'
+          : conceptDrivenPct > objectDrivenPct
+            ? 'Concept-Driven Strategist'
+            : 'Object-Driven Systems Builder',
+    };
+
+    // =========================================================================
+    // 4. BRAIN DOMINANCE (LEFT BRAIN % + RIGHT BRAIN % = 100%)
+    // =========================================================================
+    const birdLeftBonus = (b: BirdType) => (b === 'Owl' ? 14 : b === 'Eagle' ? 8 : b === 'Dove' ? -6 : -12);
+    const leftRaw =
+      faceLeftPct * 0.25 +
+      palmLeftPct * 0.28 +
+      hwLeftPct * 0.27 +
+      voiceLeftPct * 0.12 +
+      astroLeftPct * 0.08 +
+      (customWeightTotal > 0 ? (customLeftSum / customWeightTotal) * 0.15 : 0) +
+      birdLeftBonus(innerBird) * 0.6 +
+      birdLeftBonus(outerBird) * 0.4;
+    const rightRaw =
+      faceRightPct * 0.25 +
+      palmRightPct * 0.28 +
+      hwRightPct * 0.27 +
+      voiceRightPct * 0.12 +
+      astroRightPct * 0.08 +
+      (customWeightTotal > 0 ? (customRightSum / customWeightTotal) * 0.15 : 0) -
+      birdLeftBonus(innerBird) * 0.6 -
+      birdLeftBonus(outerBird) * 0.4;
+
+    const [leftBrainPct, rightBrainPct] = normalizePair(Math.max(15, leftRaw), Math.max(15, rightRaw));
+    const dominantSide: BrainDominanceProfile['dominantSide'] =
+      Math.abs(leftBrainPct - rightBrainPct) <= 6
+        ? 'Whole-Brain Balanced'
+        : leftBrainPct > rightBrainPct
+          ? 'Left-Brain Dominant'
+          : 'Right-Brain Dominant';
+
+    const brainDominance: BrainDominanceProfile = {
+      leftBrainPct,
+      rightBrainPct,
+      dominantSide,
+      leftBrainStrengths: [
+        'Sequential reasoning, numbers, and structured planning',
+        'Objective verification, rules, and factual recall',
+        'Step-by-step problem decomposition and precision',
+      ],
+      rightBrainStrengths: [
+        'Holistic pattern recognition, imagination, and storytelling',
+        'Emotional empathy, visual intuition, and big-picture flow',
+        'Creative synthesis and adaptive interpersonal reading',
+      ],
+      summary:
+        dominantSide === 'Left-Brain Dominant'
+          ? `Left-Brain preference (${leftBrainPct}% Left vs ${rightBrainPct}% Right) favors structured analysis, sequential planning, measurable criteria, and methodical problem solving.`
+          : dominantSide === 'Right-Brain Dominant'
+            ? `Right-Brain preference (${rightBrainPct}% Right vs ${leftBrainPct}% Left) favors holistic pattern synthesis, emotional intuition, creative ideation, and relational storytelling.`
+            : `Balanced Whole-Brain integration (${leftBrainPct}% Left / ${rightBrainPct}% Right) allows smooth switching between analytical verification and creative, human-centered synthesis.`,
+    };
+
+    // =========================================================================
+    // 5. LEARNING TYPE (Cognitive / Affective / Reflective / Integrative = 100%)
+    // =========================================================================
+    let cognitiveRaw = 18 + (leftBrainPct - 40) * 0.6 + (inputs.face.upperZone === 'broad_expansive' ? 8 : 0) + customCogDelta;
+    let affectiveRaw = 18 + (rightBrainPct - 40) * 0.55 + (inputs.palm.heartLine === 'deep_curved_warm' ? 10 : 0) + (inputs.handwriting.slantAngle === 'right_inclined' ? 8 : 0) + customAffDelta;
+    let reflectiveRaw = 18 + (inputs.voice.pauseRatio >= 0.22 ? 10 : 3) + (inputs.handwriting.lineSpacing === 'wide' ? 6 : 0) + (inputs.palm.handElement === 'Water' || inputs.palm.handElement === 'Air' ? 6 : 0) + customRefDelta;
+    let integrativeRaw = 18 + (Math.abs(leftBrainPct - rightBrainPct) <= 10 ? 12 : 5) + (inputs.palm.headLine === 'forked_versatile' ? 10 : 4) + customIntDelta;
+
+    const addLearningBird = (b: BirdType, mult: number) => {
+      if (b === 'Owl') { cognitiveRaw += 14 * mult; reflectiveRaw += 10 * mult; }
+      else if (b === 'Dove') { affectiveRaw += 14 * mult; reflectiveRaw += 10 * mult; }
+      else if (b === 'Peacock') { affectiveRaw += 10 * mult; integrativeRaw += 12 * mult; }
+      else { cognitiveRaw += 10 * mult; integrativeRaw += 12 * mult; }
+    };
+    addLearningBird(innerBird, 1.0);
+    addLearningBird(outerBird, 0.7);
+
+    const learningDist = normalizePercentages(
+      {
+        cognitive: cognitiveRaw,
+        affective: affectiveRaw,
+        reflective: reflectiveRaw,
+        integrative: integrativeRaw,
+      },
+      ['cognitive', 'affective', 'reflective', 'integrative']
+    );
+
+    const learningEntries: Array<{
+      label: LearningTypeProfile['primaryStyle'];
+      pct: number;
+    }> = [
+      { label: 'Cognitive Learner', pct: learningDist.cognitive },
+      { label: 'Affective Learner', pct: learningDist.affective },
+      { label: 'Reflective Learner', pct: learningDist.reflective },
+      { label: 'Integrative Learner', pct: learningDist.integrative },
+    ];
+    learningEntries.sort((a, b) => b.pct - a.pct);
+
+    const learningProfile: LearningTypeProfile = {
+      cognitivePct: learningDist.cognitive,
+      affectivePct: learningDist.affective,
+      reflectivePct: learningDist.reflective,
+      integrativePct: learningDist.integrative,
+      primaryStyle: learningEntries[0].label,
+      secondaryStyle: learningEntries[1].label,
+      summary: `Primary ${learningEntries[0].label} (${learningEntries[0].pct}%) supported by ${learningEntries[1].label} (${learningEntries[1].pct}%). Absorbs new mastery fastest when material connects structured logic, personal meaning, and applied reflection.`,
+    };
+
+    // =========================================================================
+    // 6. KNOWLEDGE ACQUIRING METHODS — VAK (Visual / Auditory / Kinesthetic = 100%)
+    // =========================================================================
+    let visualRaw = faceVis * 0.3 + palmVis * 0.25 + hwVis * 0.25 + voiceVis * 0.2 + customVisDelta;
+    let auditoryRaw = faceAud * 0.25 + palmAud * 0.2 + hwAud * 0.2 + voiceAud * 0.35 + customAudDelta;
+    let kinestheticRaw = faceKin * 0.25 + palmKin * 0.35 + hwKin * 0.25 + voiceKin * 0.15 + customKinDelta;
+
+    if (innerBird === 'Owl') { visualRaw += 10; }
+    if (innerBird === 'Peacock') { auditoryRaw += 9; visualRaw += 6; }
+    if (innerBird === 'Dove') { auditoryRaw += 8; kinestheticRaw += 5; }
+    if (innerBird === 'Eagle') { kinestheticRaw += 11; visualRaw += 5; }
+
+    const vakDist = normalizePercentages(
+      { visual: visualRaw, auditory: auditoryRaw, kinesthetic: kinestheticRaw },
+      ['visual', 'auditory', 'kinesthetic']
+    );
+
+    const vakOrdered: Array<{ channel: 'Visual' | 'Auditory' | 'Kinesthetic'; pct: number }> = [
+      { channel: 'Visual', pct: vakDist.visual },
+      { channel: 'Auditory', pct: vakDist.auditory },
+      { channel: 'Kinesthetic', pct: vakDist.kinesthetic },
+    ];
+    vakOrdered.sort((a, b) => b.pct - a.pct);
+
+    const vakTips: Record<'Visual' | 'Auditory' | 'Kinesthetic', string[]> = {
+      Visual: [
+        'Use color-coded mind maps, architecture diagrams, and scoreboards when studying complex topics.',
+        'Convert long text notes into structured comparison tables, flowcharts, and visual timelines.',
+      ],
+      Auditory: [
+        'Reinforce concepts through live discussions, structured verbal summaries, and recorded voice notes.',
+        'Explain newly learned ideas out loud to peers or mentors to lock in rapid recall.',
+      ],
+      Kinesthetic: [
+        'Learn directly through hands-on prototypes, role-plays, case simulations, and live project execution.',
+        'Pair study blocks with movement, active note-writing, and short milestone sprints.',
+      ],
+    };
+
+    const knowledgeAcquiring: KnowledgeAcquiringProfile = {
+      visualPct: vakDist.visual,
+      auditoryPct: vakDist.auditory,
+      kinestheticPct: vakDist.kinesthetic,
+      primaryChannel: vakOrdered[0].channel,
+      secondaryChannel: vakOrdered[1].channel,
+      recommendations: [
+        ...vakTips[vakOrdered[0].channel],
+        vakTips[vakOrdered[1].channel][0],
+      ],
+    };
+
+    // =========================================================================
+    // 7. IACEQ INTELLIGENCE QUOTIENTS (58-96 calibrated deterministic range)
+    // =========================================================================
+    const clampScore = (v: number) => Math.max(58, Math.min(96, Math.round(v)));
+    let iqBase = 64 + hwEval.scores.iqDelta + voiceEval.scores.iqDelta + faceIq + palmIq;
+    let aqBase = 64 + hwEval.scores.aqDelta + voiceEval.scores.aqDelta + faceAq + palmAq;
+    let cqBase = 64 + hwEval.scores.cqDelta + voiceEval.scores.cqDelta + faceCq + palmCq;
+    let eqBase = 64 + hwEval.scores.eqDelta + voiceEval.scores.eqDelta + faceEq + palmEq;
+
+    if (innerBird === 'Dove' || outerBird === 'Dove') { eqBase += 7; cqBase += 2; }
+    if (innerBird === 'Owl' || outerBird === 'Owl') { iqBase += 7; aqBase += 2; }
+    if (innerBird === 'Eagle' || outerBird === 'Eagle') { aqBase += 7; iqBase += 3; }
+    if (innerBird === 'Peacock' || outerBird === 'Peacock') { cqBase += 7; eqBase += 3; }
 
     const iaceq = {
       iq: clampScore(iqBase),
@@ -270,9 +819,9 @@ export class FourBirdSynthesisEngine {
       eq: clampScore(eqBase),
     };
 
-    // Strict Bird Isolation Rule:
-    // If innerBird === outerBird (e.g., Dove – Dove), draw traits, hobbies, and careers
-    // exclusively from that bird's catalog so ungrounded bird influences are NEVER leaked!
+    // =========================================================================
+    // 8. PERSONALITY TRAITS, HOBBY SKILLS, SUBJECTIVE SKILLS & CAREER DOMAINS
+    // =========================================================================
     const primaryCatalog = BIRD_PROFILE_CATALOG[innerBird];
     const secondaryCatalog = BIRD_PROFILE_CATALOG[outerBird];
 
@@ -286,44 +835,99 @@ export class FourBirdSynthesisEngine {
             ])
           ).slice(0, 13);
 
-    const hobbySkills =
+    const rawHobbies =
       innerBird === outerBird
         ? primaryCatalog.hobbies.slice(0, 5)
-        : Array.from(
-            new Set([
-              ...primaryCatalog.hobbies.slice(0, 3),
-              ...secondaryCatalog.hobbies.slice(0, 3),
-            ])
-          ).slice(0, 5);
+        : [...primaryCatalog.hobbies.slice(0, 3), ...secondaryCatalog.hobbies.slice(0, 2)];
+
+    const hobbySkillScores: HobbySkillEntry[] = rawHobbies.map((h, idx) => ({
+      skill: h.skill,
+      category: h.category,
+      fitPct: Math.max(76, Math.min(97, Math.round(94 - idx * 3 + (rightBrainPct > 52 ? 1 : 0)))),
+    }));
+    const hobbySkills = hobbySkillScores.map((h) => h.skill);
+
+    const rawSubjective =
+      innerBird === outerBird
+        ? primaryCatalog.subjectiveSkills
+        : [...primaryCatalog.subjectiveSkills.slice(0, 4), ...secondaryCatalog.subjectiveSkills.slice(0, 4)];
+
+    const iaceqAvg = (iaceq.iq + iaceq.aq + iaceq.cq + iaceq.eq) / 4;
+    const subjectiveSkills: SubjectiveSkillEntry[] = rawSubjective
+      .slice(0, 8)
+      .map((s, idx) => {
+        const text = `${s.skill} ${s.category}`.toLowerCase();
+        let boost = 0;
+        if (/analyt|system|data|research|audit|quant|control/.test(text)) boost += (iaceq.iq - 75) * 0.4;
+        if (/execut|crisis|negotiat|decision|operat/.test(text)) boost += (iaceq.aq - 75) * 0.4;
+        if (/creativ|design|brand|innovat|story|pitch/.test(text)) boost += (iaceq.cq - 75) * 0.4;
+        if (/empath|listen|mediat|coach|relation|culture|comm/.test(text)) boost += (iaceq.eq - 75) * 0.4;
+        return {
+          skill: s.skill,
+          category: s.category,
+          basis: s.basis,
+          scorePct: Math.max(74, Math.min(97, Math.round(iaceqAvg + 10 - idx * 1.4 + boost))),
+        };
+      })
+      .sort((a, b) => b.scorePct - a.scorePct);
 
     const rawCareers =
       innerBird === outerBird
         ? primaryCatalog.careers
         : [...primaryCatalog.careers.slice(0, 6), ...secondaryCatalog.careers.slice(0, 4)];
 
-    const careerDomains = rawCareers.slice(0, 10).map((c, idx) => ({
-      domain: c.domain,
-      alignmentScore: Math.max(78, 95 - idx * 2),
-      skillBasis: c.skillBasis,
-    }));
+    const careerDomains = rawCareers
+      .slice(0, 10)
+      .map((c, idx) => {
+        const domainText = `${c.domain} ${c.skillBasis}`.toLowerCase();
+        let affinity = 0;
+        if (/strateg|analyt|data|research|architect|engineer|finance|audit|system/.test(domainText)) {
+          affinity += (iaceq.iq - 75) * 0.45;
+        }
+        if (/lead|execut|operat|venture|crisis|negotiat|turnaround|consult/.test(domainText)) {
+          affinity += (iaceq.aq - 75) * 0.45;
+        }
+        if (/design|brand|media|creative|innovat|story|art|product|content/.test(domainText)) {
+          affinity += (iaceq.cq - 75) * 0.45;
+        }
+        if (/counsel|coach|hr|people|educat|well|therap|health|diplom|communit/.test(domainText)) {
+          affinity += (iaceq.eq - 75) * 0.45;
+        }
+        const rawScore = Math.round(
+          Math.max(76, Math.min(97, iaceqAvg + 12 - idx * 1.6 + affinity))
+        );
+        return {
+          domain: c.domain,
+          alignmentScore: rawScore,
+          skillBasis: c.skillBasis,
+        };
+      })
+      .sort((a, b) => b.alignmentScore - a.alignmentScore);
 
     const coreData: LockedCoreData = {
-      engineVersion: 'EKASA-Core-2.0.0',
+      engineVersion: 'EKASA-SkillModel-4.0.0',
       calculatedAtIso: new Date().toISOString(),
       innerBird,
       outerBird,
       birdCombinationLabel,
+      birdDistribution,
       personalityTraits,
+      brainDominance,
+      learningProfile,
+      knowledgeAcquiring,
       leadership: {
         relationshipOriented,
         conceptDriven,
         taskOriented,
         objectDriven,
       },
+      leadershipPairs,
       iaceq,
       dashaTimeline: inputs.astrology.dashaTimeline,
       numerology: inputs.astrology.numerology,
       hobbySkills,
+      hobbySkillScores,
+      subjectiveSkills,
       careerDomains,
       handwritingSignalSummary: {
         traits: hwEval.traits,
@@ -336,6 +940,8 @@ export class FourBirdSynthesisEngine {
         moonSign: inputs.astrology.moonSign,
         ascendantSign: inputs.astrology.ascendantSign,
         nakshatra: inputs.astrology.nakshatra,
+        nakshatraPada: inputs.astrology.nakshatraPada,
+        planetaryPositions: inputs.astrology.planetaryPositions,
       },
       voiceSummary: {
         vocalProfileLabel: voiceEval.vocalProfileLabel,
@@ -347,16 +953,21 @@ export class FourBirdSynthesisEngine {
       ...(inputs.chakra.provided && inputs.chakra.centers
         ? { chakraCenters: inputs.chakra.centers }
         : {}),
+      skillModelOutputs,
     };
 
     const canonical = JSON.stringify({
       innerBird: coreData.innerBird,
       outerBird: coreData.outerBird,
-      leadership: coreData.leadership,
+      birdDistribution: coreData.birdDistribution,
+      brainDominance: coreData.brainDominance,
+      learningProfile: coreData.learningProfile,
+      knowledgeAcquiring: coreData.knowledgeAcquiring,
+      leadershipPairs: coreData.leadershipPairs,
       iaceq: coreData.iaceq,
       numerology: coreData.numerology,
-      personalityTraits: coreData.personalityTraits,
       careerDomains: coreData.careerDomains.map((d) => d.domain),
+      customSkillIds: (inputs.customSkills || []).map((c) => `${c.skillId}:${c.data.score}`),
     });
 
     const integrityHash = crypto.createHash('sha256').update(canonical).digest('hex');

@@ -5,7 +5,6 @@ import {
   Square,
   CheckCircle2,
   AlertCircle,
-  Sparkles,
   FileAudio,
   Image as ImageIcon,
   ArrowLeft,
@@ -303,7 +302,7 @@ export function BatchIntakeView({
         voiceNote = `Extracted from "${voiceFile.name}" (${voiceData.durationSeconds}s, ${voiceData.pitchHzMean} Hz).`;
       }
 
-      // Step 3: M6-M8 Batch Gemini Vision Draft Extraction
+      // Step 3: M6-M8 Batch Image Draft Extraction
       const imagePayload: Partial<
         Record<'face' | 'palm' | 'handwriting', { imageBase64: string; mimeType: string }>
       > = {};
@@ -410,7 +409,7 @@ export function BatchIntakeView({
           status: 'draft',
           structuredData: faceDraft as unknown as Record<string, unknown>,
           verifiedNotes: batchImageResults.face?.practitionerNote
-            ? `[AI Draft — Verification Required] ${batchImageResults.face.practitionerNote}`
+            ? `[Draft Observation — Verification Required] ${batchImageResults.face.practitionerNote}`
             : faceDraft.ambiguityFlag || '',
           confirmedByUid: '',
           confirmedByName: '',
@@ -420,7 +419,7 @@ export function BatchIntakeView({
           status: 'draft',
           structuredData: palmDraft as unknown as Record<string, unknown>,
           verifiedNotes: batchImageResults.palm?.practitionerNote
-            ? `[AI Draft — Verification Required] ${batchImageResults.palm.practitionerNote}`
+            ? `[Draft Observation — Verification Required] ${batchImageResults.palm.practitionerNote}`
             : palmDraft.ambiguityFlag || '',
           confirmedByUid: '',
           confirmedByName: '',
@@ -430,7 +429,7 @@ export function BatchIntakeView({
           status: 'draft',
           structuredData: hwDraft as unknown as Record<string, unknown>,
           verifiedNotes: batchImageResults.handwriting?.practitionerNote
-            ? `[AI Draft — Verification Required] ${batchImageResults.handwriting.practitionerNote}`
+            ? `[Draft Observation — Verification Required] ${batchImageResults.handwriting.practitionerNote}`
             : hwDraft.ambiguityFlag || '',
           confirmedByUid: '',
           confirmedByName: '',
@@ -597,9 +596,13 @@ export function BatchIntakeView({
         </div>
       )}
 
-      <form onSubmit={(e) => void handleRunBatchPipeline(e)} className="space-y-6">
+      <form
+        onSubmit={(e) => void handleRunBatchPipeline(e)}
+        className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col max-h-[calc(100dvh-230px)] min-h-[420px]"
+      >
+        <div className="flex-1 min-h-0 overflow-y-auto ek-scroll p-6 space-y-6">
         {/* Section 1: Personal & Birth Details */}
-        <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+        <div className="space-y-4">
           <div className="pb-3 border-b border-slate-200">
             <h2 className="text-base font-semibold text-slate-900">
               01. Personal Details &amp; Birth Information
@@ -715,7 +718,7 @@ export function BatchIntakeView({
         </div>
 
         {/* Section 2: Upload All Diagnostic Inputs At Once */}
-        <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+        <div className="pt-5 border-t border-slate-200 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -733,7 +736,10 @@ export function BatchIntakeView({
                 multiple
                 accept="image/jpeg,image/png,image/webp,audio/*,.txt,.csv,.json,.md"
                 className="hidden"
-                onChange={(e) => void handleSelectAllFilesAtOnce(e.target.files)}
+                onChange={(e) => {
+                  void handleSelectAllFilesAtOnce(e.target.files);
+                  e.target.value = '';
+                }}
               />
             </label>
           </div>
@@ -768,6 +774,7 @@ export function BatchIntakeView({
                   className="hidden"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = '';
                     if (!f) return;
                     try {
                       setFaceImg(await encodeImage(f));
@@ -808,6 +815,7 @@ export function BatchIntakeView({
                   className="hidden"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = '';
                     if (!f) return;
                     try {
                       setPalmFrontImg(await encodeImage(f));
@@ -848,6 +856,7 @@ export function BatchIntakeView({
                   className="hidden"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = '';
                     if (!f) return;
                     try {
                       setPalmSecondaryImg(await encodeImage(f));
@@ -888,6 +897,7 @@ export function BatchIntakeView({
                   className="hidden"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = '';
                     if (!f) return;
                     try {
                       setHandwritingImg(await encodeImage(f));
@@ -920,6 +930,7 @@ export function BatchIntakeView({
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
+                      e.target.value = '';
                       if (f) setVoiceFile({ name: f.name, blob: f });
                     }}
                   />
@@ -961,31 +972,37 @@ export function BatchIntakeView({
                   type="file"
                   accept=".txt,.csv,.json,.md,image/jpeg,image/png,image/webp"
                   className="hidden"
-                  onChange={(e) => void handleGeniusInsightsSelect(e.target.files?.[0])}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleGeniusInsightsSelect(f);
+                  }}
                 />
               </label>
             </div>
           </div>
+        </div>
+        </div>
 
-          <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <p className="text-xs text-slate-500">
-              {isClientMode
-                ? 'All details and uploaded media are saved securely to Arch Point Wellness Pvt. Ltd.'
-                : 'Saves all client data, uploaded media, and M1–M9 verification drafts directly to CRM.'}
-            </p>
+        {/* Pinned Form Footer Action Bar */}
+        <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <p className="text-xs text-slate-500">
+            {isClientMode
+              ? 'All details and uploaded media are saved securely to Arch Point Wellness Pvt. Ltd.'
+              : 'Saves all client data, uploaded media, and M1–M9 verification drafts directly to CRM.'}
+          </p>
 
-            <button
-              type="submit"
-              disabled={Boolean(processingStep) || isInviteExpired}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>
-                {processingStep ||
-                  (isClientMode ? 'Submit Registration' : 'Save & Process All Inputs')}
-              </span>
-            </button>
-          </div>
+          <button
+            type="submit"
+            disabled={Boolean(processingStep) || isInviteExpired}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>
+              {processingStep ||
+                (isClientMode ? 'Submit Registration' : 'Save & Process All Inputs')}
+            </span>
+          </button>
         </div>
       </form>
     </div>

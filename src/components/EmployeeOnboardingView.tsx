@@ -11,25 +11,42 @@ import {
   X,
   RefreshCw,
   Upload,
+  MessageCircle,
+  Share2,
+  Check,
 } from 'lucide-react';
 import type {
   AssessmentMediaId,
   AssessmentMediaRecord,
   ClientAssessment,
+  ClientLead,
   PaymentStatus,
   StaffDirectoryEntry,
   TeamMember,
 } from '../types/ekasa';
 import { AssessmentRepository } from '../services/AssessmentRepository';
+import { GoogleWorkspaceService } from '../services/GoogleWorkspaceService';
+import { ApiClient } from '../services/ApiClient';
+import { getCachedWorkspaceAccessToken } from '../services/firebase';
 import { compressImageFile } from '../utils/imageCompression';
+import {
+  buildClientStatusUrl,
+  buildOnboardingWhatsAppMessage,
+  buildPaymentReminderWhatsAppMessage,
+  buildWhatsAppUrl,
+} from '../utils/clientMessaging';
+import { LeadsDeskPanel } from './LeadsDeskPanel';
 
 interface EmployeeOnboardingViewProps {
   assessments: ClientAssessment[];
+  leads: ClientLead[];
   staffDirectory: StaffDirectoryEntry[];
   currentUser: TeamMember;
   initialSelectedId?: string | null;
+  initialDeskMode?: 'leads' | 'onboarding';
   onRefreshAssessments: () => Promise<void>;
   onOpenInItWorkbench?: (assessment: ClientAssessment) => void;
+  onConvertLeadToIntake?: (lead: ClientLead) => void;
 }
 
 const MEDIA_SLOTS: Array<{ id: AssessmentMediaId; label: string }> = [
@@ -42,12 +59,18 @@ const MEDIA_SLOTS: Array<{ id: AssessmentMediaId; label: string }> = [
 
 export function EmployeeOnboardingView({
   assessments,
+  leads,
   staffDirectory,
   currentUser,
   initialSelectedId,
+  initialDeskMode = 'onboarding',
   onRefreshAssessments,
   onOpenInItWorkbench,
+  onConvertLeadToIntake,
 }: EmployeeOnboardingViewProps) {
+  const [deskMode, setDeskMode] = useState<'leads' | 'onboarding'>(
+    initialSelectedId ? 'onboarding' : initialDeskMode
+  );
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState<'pending_onboarding' | 'verified' | 'all'>('pending_onboarding');
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -65,6 +88,8 @@ export function EmployeeOnboardingView({
   const [clientPhone, setClientPhone] = useState(selected?.clientPhone || '');
   const [anniversaryDate, setAnniversaryDate] = useState(selected?.anniversaryDate || '');
   const [saving, setSaving] = useState(false);
+  const [sendEmailOnVerify, setSendEmailOnVerify] = useState(true);
+  const [copiedTracker, setCopiedTracker] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<AssessmentMediaId | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -76,6 +101,7 @@ export function EmployeeOnboardingView({
 
   useEffect(() => {
     if (initialSelectedId) {
+      setDeskMode('onboarding');
       setSelectedId(initialSelectedId);
       const target = assessments.find((a) => a.id === initialSelectedId);
       if (target && target.onboardingVerified) {
@@ -84,9 +110,16 @@ export function EmployeeOnboardingView({
     }
   }, [initialSelectedId, assessments]);
 
-  // Auto-select first available client when assessments load for the first time
   useEffect(() => {
-    if (!selectedId && assessments.length > 0) {
+    if (!initialSelectedId) {
+      setDeskMode(initialDeskMode);
+    }
+  }, [initialDeskMode, initialSelectedId]);
+
+  // Auto-select first available client when assessments load or if current selection was removed
+  useEffect(() => {
+    if (assessments.length === 0) return;
+    if (!selectedId || !assessments.some((a) => a.id === selectedId)) {
       const next = assessments.find((a) => a.stage === 'client_submitted') || assessments[0];
       if (next) setSelectedId(next.id);
     }
@@ -183,31 +216,97 @@ export function EmployeeOnboardingView({
 
     setSaving(true);
     try {
+      const nextPaymentStatus: PaymentStatus =
+        verifyAndForward && paymentStatus === 'paid' ? 'verified' : paymentStatus;
+      const nextVerified = verifyAndForward ? true : Boolean(selected.onboardingVerified);
+      const nextEmail = clientEmail.trim();
+      const nextPhone = clientPhone.trim();
+      const nextName = clientName.trim() || selected.clientName;
+
       await AssessmentRepository.verifyOnboardingAndPayment(
         selected.id,
         {
-          clientName: clientName.trim() || selected.clientName,
+          clientName: nextName,
           clientCode: trimmedCode,
-          paymentStatus: verifyAndForward && paymentStatus === 'paid' ? 'verified' : paymentStatus,
+          paymentStatus: nextPaymentStatus,
           paymentRef: paymentRef.trim(),
-          onboardingVerified: verifyAndForward ? true : Boolean(selected.onboardingVerified),
+          onboardingVerified: nextVerified,
           assignedCounsellorUid: assignedCounsellorUid || selected.assignedCounsellorUid,
-          clientEmail: clientEmail.trim(),
-          clientPhone: clientPhone.trim(),
+          clientEmail: nextEmail,
+          clientPhone: nextPhone,
           anniversaryDate: anniversaryDate.trim(),
         },
         currentUser
       );
+
+      let statusToken = selected.statusToken;
+      try {
+        statusToken = await AssessmentRepository.ensureAndSyncClientStatusLink({
+          ...selected,
+          clientName: nextName,
+          clientCode: trimmedCode,
+          paymentStatus: nextPaymentStatus,
+          onboardingVerified: nextVerified,
+          stage: nextVerified ? 'onboarding_verified' : 'client_submitted',
+          clientEmail: nextEmail,
+          clientPhone: nextPhone,
+        });
+      } catch {
+        // Non-fatal status link sync
+      }
+
+      let emailNote = '';
+      if (verifyAndForward && sendEmailOnVerify && nextEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        const trackUrl = statusToken ? buildClientStatusUrl(statusToken) : '';
+        const receiptBody = `Dear ${nextName},\n\nYour EKASA Global onboarding and payment are confirmed!\n• Official Client ID: ${trimmedCode}\n• Payment Status: ${nextPaymentStatus.toUpperCase()}${paymentRef.trim() ? `\n• Payment Reference: ${paymentRef.trim()}` : ''}${trackUrl ? `\n\nTrack your live report progress anytime here:\n${trackUrl}` : ''}\n\nWarm regards,\n${currentUser.displayName}\nTeam Arch Point Wellness Pvt. Ltd. (EKASA)`;
+        try {
+          if (getCachedWorkspaceAccessToken()) {
+            await GoogleWorkspaceService.sendGmailReport({
+              toEmail: nextEmail,
+              subject: `EKASA Global Onboarding & Payment Confirmed — ${trimmedCode}`,
+              warmMessage: receiptBody,
+            });
+            emailNote = ` Confirmation email sent to ${nextEmail}.`;
+          } else {
+            const res = await ApiClient.sendReportEmail({
+              toEmail: nextEmail,
+              clientName: nextName,
+              clientCode: trimmedCode,
+              htmlContent: `<p>${receiptBody.replace(/\n/g, '<br/>')}</p>`,
+              markdownContent: receiptBody,
+              warmMessage: receiptBody,
+            });
+            if (res.sent) emailNote = ` Confirmation email sent to ${nextEmail}.`;
+          }
+        } catch {
+          emailNote = ' (Connect Gmail or SMTP to send automatic receipt emails.)';
+        }
+      }
+
       await onRefreshAssessments();
       setFeedback(
         verifyAndForward
-          ? `Client ${trimmedCode} onboarded & verified. Ready for Report Generation.`
+          ? `Client ${trimmedCode} onboarded & verified. Ready for Report Generation.${emailNote}`
           : `Client ${trimmedCode} details saved.`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update onboarding details.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCopyTrackerLink = async () => {
+    if (!selected) return;
+    setError(null);
+    try {
+      const token = await AssessmentRepository.ensureAndSyncClientStatusLink(selected);
+      await navigator.clipboard.writeText(buildClientStatusUrl(token));
+      setCopiedTracker(true);
+      setTimeout(() => setCopiedTracker(false), 2200);
+      await onRefreshAssessments();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to generate status tracking link.');
     }
   };
 
@@ -244,60 +343,76 @@ export function EmployeeOnboardingView({
 
   const uploadedMediaCount = MEDIA_SLOTS.filter((slot) => Boolean(mediaMap[slot.id])).length;
 
+  const activeLeadsCount = leads.filter(
+    (l) => l.status !== 'converted' && l.status !== 'lost'
+  ).length;
+  const pendingOnboardingCount = assessments.filter(
+    (a) => a.stage === 'client_submitted' || !a.onboardingVerified
+  ).length;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            CRM &amp; Client Onboarding
+          <h1 className="text-2xl font-semibold text-[#1F1F1F] tracking-tight">
+            Leads &amp; Onboarding
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Verify submitted client details, upload or inspect diagnostic photos, confirm payment, and launch report generation.
+          <p className="text-xs text-[#5F6368] mt-0.5">
+            Capture incoming leads, send 10-minute intake links, verify photos &amp; payment, and move clients to analysis.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={refreshing}
-          onClick={() => void handleManualRefresh()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 self-start sm:self-auto whitespace-nowrap"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          <span>{refreshing ? 'Refreshing...' : 'Refresh Queue'}</span>
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-md">
+            <button
+              type="button"
+              onClick={() => setDeskMode('leads')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+                deskMode === 'leads'
+                  ? 'bg-white text-[#1E3A5F] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              01. Leads ({activeLeadsCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeskMode('onboarding')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+                deskMode === 'onboarding'
+                  ? 'bg-white text-[#1E3A5F] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              02. Onboarding ({pendingOnboardingCount})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void handleManualRefresh()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Queue Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">Awaiting Onboarding</div>
-          <div className="mt-1 text-2xl font-semibold text-amber-700 tabular-nums">
-            {assessments.filter((a) => a.stage === 'client_submitted' || !a.onboardingVerified).length}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">Payment Verified</div>
-          <div className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums">
-            {assessments.filter((a) => a.paymentStatus === 'verified').length}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">Onboarded / Ready for IT</div>
-          <div className="mt-1 text-2xl font-semibold text-[#1E3A5F] tabular-nums">
-            {assessments.filter((a) => a.onboardingVerified).length}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">Total Firm Clients</div>
-          <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
-            {assessments.length}
-          </div>
-        </div>
-      </div>
-
+      {deskMode === 'leads' ? (
+        <LeadsDeskPanel
+          leads={leads}
+          currentUser={currentUser}
+          onRefreshAll={onRefreshAssessments}
+          onConvertLeadToIntake={onConvertLeadToIntake}
+        />
+      ) : (
+      <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Queue Table */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg">
-          <div className="p-4 border-b border-slate-200 space-y-3">
+        {/* Left Queue Table (Independently Scrollable) */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col lg:max-h-[calc(100dvh-290px)]">
+          <div className="p-4 border-b border-slate-200 space-y-3 shrink-0">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -330,7 +445,7 @@ export function EmployeeOnboardingView({
             </div>
           </div>
 
-          <div className="divide-y divide-slate-200 max-h-[680px] overflow-y-auto">
+          <div className="divide-y divide-slate-200 flex-1 min-h-0 max-h-[560px] lg:max-h-none overflow-y-auto ek-scroll">
             {filtered.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
                 No clients match the current filter.
@@ -393,8 +508,8 @@ export function EmployeeOnboardingView({
           </div>
         </div>
 
-        {/* Right Verification, Client Media Vault & Client ID Assignment */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+        {/* Right Verification, Client Media Vault & Client ID Assignment (Independently Scrollable Form) */}
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5 lg:max-h-[calc(100dvh-290px)] lg:overflow-y-auto ek-scroll">
           {!selected ? (
             <div className="py-12 text-center text-sm text-slate-500">
               Select a client from the CRM queue to inspect uploaded data, attach missing photos, and verify onboarding.
@@ -411,9 +526,45 @@ export function EmployeeOnboardingView({
                     {selected.inviteToken ? ' · Submitted via Form Link' : ''}
                   </p>
                 </div>
-                <span className="text-xs font-mono font-semibold text-[#1E3A5F] tabular-nums">
-                  {selected.stage.replace('_', ' ')}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyTrackerLink()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 whitespace-nowrap"
+                  >
+                    {copiedTracker ? (
+                      <Check className="w-3 h-3 text-emerald-700" />
+                    ) : (
+                      <Share2 className="w-3 h-3" />
+                    )}
+                    <span>{copiedTracker ? 'Tracker Copied' : 'Status Link'}</span>
+                  </button>
+                  <a
+                    href={buildWhatsAppUrl(
+                      clientPhone || selected.clientPhone,
+                      paymentStatus === 'pending'
+                        ? buildPaymentReminderWhatsAppMessage({
+                            clientName: clientName || selected.clientName,
+                            clientCode: clientCode || selected.clientCode,
+                          })
+                        : buildOnboardingWhatsAppMessage({
+                            clientName: clientName || selected.clientName,
+                            clientCode: clientCode || selected.clientCode,
+                            paymentStatus,
+                            statusToken: selected.statusToken,
+                          })
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-white bg-emerald-700 rounded hover:bg-emerald-800 whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3 h-3" />
+                    <span>{paymentStatus === 'pending' ? 'Remind on WhatsApp' : 'WhatsApp Receipt'}</span>
+                  </a>
+                  <span className="text-xs font-mono font-semibold text-[#1E3A5F] tabular-nums">
+                    {selected.stage.replace('_', ' ')}
+                  </span>
+                </div>
               </div>
 
               {error && (
@@ -633,16 +784,27 @@ export function EmployeeOnboardingView({
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveOnboarding(false)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <CreditCard className="w-3.5 h-3.5" />
-                  <span>Save Draft Changes</span>
-                </button>
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendEmailOnVerify}
+                    onChange={(e) => setSendEmailOnVerify(e.target.checked)}
+                    className="rounded border-slate-300 text-emerald-700"
+                  />
+                  <span>Send automatic onboarding &amp; payment receipt email when verifying</span>
+                </label>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSaveOnboarding(false)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Save Draft Changes</span>
+                  </button>
 
                 <div className="flex flex-wrap items-center gap-2">
                   {selected.onboardingVerified && onOpenInItWorkbench && (
@@ -672,11 +834,14 @@ export function EmployeeOnboardingView({
                     </span>
                   </button>
                 </div>
+                </div>
               </div>
             </>
           )}
         </div>
       </div>
+      </div>
+      )}
 
       {/* Lightbox Image Inspection Modal */}
       {zoomedMedia && (

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 150" role="img" aria-label="EKASA Official Logo">
+  <defs>
+    <!-- Primary metallic gold vertical sheen matching EKASA wordmark -->
+    <linearGradient id="ekGoldFace" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="14%" stop-color="#FFF6CC" />
+      <stop offset="32%" stop-color="#F6CE58" />
+      <stop offset="52%" stop-color="#D49523" />
+      <stop offset="68%" stop-color="#FFF3B8" />
+      <stop offset="84%" stop-color="#C9831C" />
+      <stop offset="100%" stop-color="#6B3C08" />
+    </linearGradient>
+
+    <!-- Crisp bevel highlight gradient -->
+    <linearGradient id="ekGoldRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF8D8" />
+      <stop offset="30%" stop-color="#C07E1A" />
+      <stop offset="55%" stop-color="#4A2704" />
+      <stop offset="80%" stop-color="#E5AF3E" />
+      <stop offset="100%" stop-color="#7A450A" />
+    </linearGradient>
+
+    <!-- Deep inner metallic shadow for sculpted serif bevel -->
+    <filter id="ekBevel" x="-4%" y="-8%" width="108%" height="120%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="1.4" flood-color="#3B1F03" flood-opacity="0.55" />
+    </filter>
+  </defs>
+
+  <!-- Subtle dark bronze extruded base layer -->
+  <text
+    x="280"
+    y="118"
+    text-anchor="middle"
+    font-family="'Cinzel', 'Playfair Display', 'Times New Roman', Georgia, serif"
+    font-size="122"
+    font-weight="700"
+    letter-spacing="10"
+    fill="#3D2004"
+    stroke="#2A1402"
+    stroke-width="5.5"
+    stroke-linejoin="round"
+    transform="translate(0, 2.5)"
+  >EKASA</text>
+
+  <!-- Sculpted metallic gold wordmark -->
+  <text
+    x="280"
+    y="118"
+    text-anchor="middle"
+    font-family="'Cinzel', 'Playfair Display', 'Times New Roman', Georgia, serif"
+    font-size="122"
+    font-weight="700"
+    letter-spacing="10"
+    fill="url(#ekGoldFace)"
+    stroke="url(#ekGoldRim)"
+    stroke-width="2.4"
+    stroke-linejoin="round"
+    filter="url(#ekBevel)"
+  >EKASA</text>
+
+  <!-- Top specular sheen overlay -->
+  <text
+    x="280"
+    y="117"
+    text-anchor="middle"
+    font-family="'Cinzel', 'Playfair Display', 'Times New Roman', Georgia, serif"
+    font-size="122"
+    font-weight="700"
+    letter-spacing="10"
+    fill="none"
+    stroke="#FFFDF0"
+    stroke-opacity="0.45"
+    stroke-width="0.9"
+  >EKASA</text>
+</svg>

@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Video,
   Calendar,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  LayoutList,
   Mail,
   CheckCircle2,
   FileText,
@@ -10,6 +14,7 @@ import {
   AlertCircle,
   Search,
   RefreshCw,
+  MessageCircle,
 } from 'lucide-react';
 import type {
   ClientAssessment,
@@ -21,6 +26,11 @@ import { GoogleWorkspaceService } from '../services/GoogleWorkspaceService';
 import { ReportExporter } from '../services/ReportExporter';
 import { ApiClient } from '../services/ApiClient';
 import { getCachedWorkspaceAccessToken } from '../services/firebase';
+import {
+  addDaysIsoDate,
+  buildMeetInviteWhatsAppMessage,
+  buildWhatsAppUrl,
+} from '../utils/clientMessaging';
 
 interface CounsellingPortalViewProps {
   assessments: ClientAssessment[];
@@ -48,9 +58,55 @@ export function CounsellingPortalView({
     (a) => a.stage === 'finalized' || a.stage === 'core_locked'
   );
 
+  const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(readyClients[0]?.id || null);
   const selected = readyClients.find((c) => c.id === selectedId) || readyClients[0] || null;
+
+  const scheduledSessionsByDay = useMemo(() => {
+    const map: Record<string, ClientAssessment[]> = {};
+    for (const c of readyClients) {
+      const iso = c.counsellingSession?.scheduledStartIso;
+      if (!iso) continue;
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) continue;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (!map[key]) map[key] = [];
+      map[key].push(c);
+    }
+    for (const key of Object.keys(map)) {
+      map[key].sort((a, b) =>
+        (a.counsellingSession?.scheduledStartIso || '').localeCompare(
+          b.counsellingSession?.scheduledStartIso || ''
+        )
+      );
+    }
+    return map;
+  }, [readyClients]);
+
+  const calendarCells = useMemo(() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: Array<{ dateKey: string | null; dayNum: number | null }> = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push({ dateKey: null, dayNum: null });
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      cells.push({ dateKey, dayNum: d });
+    }
+    while (cells.length % 7 !== 0) cells.push({ dateKey: null, dayNum: null });
+    return cells;
+  }, [calendarMonth]);
+
+  const totalScheduledCount = useMemo(
+    () => readyClients.filter((c) => Boolean(c.counsellingSession?.scheduledStartIso)).length,
+    [readyClients]
+  );
 
   const [loadedReport, setLoadedReport] = useState<LockedReportDocument | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
@@ -150,7 +206,34 @@ export function CounsellingPortalView({
         `Marked counselling session completed for ${selected.clientCode}`
       );
       await onRefreshAssessments();
-      setFeedback(`Counselling marked complete for ${selected.clientName}. You may now email the report below.`);
+      try {
+        await AssessmentRepository.updateClientPrNurture(
+          selected.id,
+          {
+            prStatus: selected.prStatus || 'active_nurture',
+            nurtureStep:
+              selected.nurtureStep && selected.nurtureStep !== 'not_started'
+                ? selected.nurtureStep
+                : 'day_3_checkin',
+            nextFollowUpDate: selected.nextFollowUpDate || addDaysIsoDate(3),
+          },
+          currentUser,
+          `Auto-enrolled ${selected.clientCode} into Day 3 PR & Nurture cadence after counselling`
+        );
+      } catch {
+        // Non-fatal PR nurture enrollment
+      }
+      try {
+        await AssessmentRepository.ensureAndSyncClientStatusLink({
+          ...selected,
+          deliveryStatus: 'counselled',
+          counsellingCompletedAt: new Date().toISOString(),
+          ...(updatedSession ? { counsellingSession: updatedSession } : {}),
+        });
+      } catch {
+        // Best-effort public tracker update
+      }
+      setFeedback(`Counselling marked complete for ${selected.clientName}. Enrolled into Day 3 PR & Nurture cadence.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to mark counselling done.');
     } finally {
@@ -194,7 +277,25 @@ export function CounsellingPortalView({
         currentUser,
         `Scheduled Google Meet (${meetDate} ${meetTime}) for ${selected.clientCode}`
       );
+      const nextSession = {
+        title: meetTitle.trim(),
+        scheduledStartIso: startDt.toISOString(),
+        scheduledEndIso: endDt.toISOString(),
+        meetLink: result.meetLink,
+        calendarEventId: result.calendarEventId,
+        scheduledByUid: currentUser.uid,
+        scheduledByName: currentUser.displayName,
+        status: 'scheduled' as const,
+      };
       await onRefreshAssessments();
+      try {
+        await AssessmentRepository.ensureAndSyncClientStatusLink({
+          ...selected,
+          counsellingSession: nextSession,
+        });
+      } catch {
+        // Best-effort public tracker update
+      }
       setFeedback(`Google Meet session scheduled and linked to ${selected.clientName}'s calendar.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create Google Meet session.');
@@ -257,8 +358,25 @@ export function CounsellingPortalView({
         currentUser,
         `Shared finalized EKASA Global Report to ${toEmail} via ${deliveredVia}`
       );
+      try {
+        await AssessmentRepository.updateClientPrNurture(
+          selected.id,
+          {
+            prStatus: selected.prStatus || 'active_nurture',
+            nurtureStep:
+              selected.nurtureStep && selected.nurtureStep !== 'not_started'
+                ? selected.nurtureStep
+                : 'day_3_checkin',
+            nextFollowUpDate: selected.nextFollowUpDate || addDaysIsoDate(3),
+          },
+          currentUser,
+          `Scheduled Day 3 post-delivery PR check-in for ${selected.clientCode}`
+        );
+      } catch {
+        // Non-fatal PR enrollment
+      }
       await onRefreshAssessments();
-      setFeedback(`Finalized EKASA Global Report delivered to ${toEmail} via ${deliveredVia}.`);
+      setFeedback(`Finalized EKASA Report delivered to ${toEmail} via ${deliveredVia}. Day 3 check-in scheduled.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to email finalized report.');
     } finally {
@@ -267,27 +385,56 @@ export function CounsellingPortalView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Counselling Portal
+          <h1 className="text-2xl font-semibold text-[#1F1F1F] tracking-tight">
+            Counselling &amp; Report Delivery
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Focused view of verified Client Information and Finalized EKASA Global Reports, Google Meet scheduling, notes, and direct report sharing.
+          <p className="text-xs text-[#5F6368] mt-0.5">
+            Schedule Google Meet, review finalized reports, record action plans, email PDF, and hand off to PR &amp; Nurture.
           </p>
         </div>
 
-        {!hasWorkspaceToken && (
-          <button
-            type="button"
-            onClick={() => void onReconnectWorkspace()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Connect Google Meet &amp; Gmail</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-md">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${
+                viewMode === 'list'
+                  ? 'bg-white text-[#1E3A5F] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <LayoutList className="w-3.5 h-3.5" />
+              <span>Workspace</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('calendar')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${
+                viewMode === 'calendar'
+                  ? 'bg-white text-[#1E3A5F] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Calendar ({totalScheduledCount})</span>
+            </button>
+          </div>
+
+          {!hasWorkspaceToken && (
+            <button
+              type="button"
+              onClick={() => void onReconnectWorkspace()}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Connect Google Meet &amp; Gmail</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -324,11 +471,175 @@ export function CounsellingPortalView({
             Once IT completes processing and generates a client&apos;s EKASA Global Report, their dossier automatically appears here.
           </p>
         </div>
+      ) : viewMode === 'calendar' ? (
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                {calendarMonth.toLocaleDateString([], { month: 'long', year: 'numeric' })} — Counselling Sessions Calendar
+              </h2>
+              <p className="text-xs text-slate-500">
+                Click any scheduled Meet chip to open that client&apos;s dossier, or click any date to schedule a new Google Meet session.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setCalendarMonth(
+                    (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
+                  )
+                }
+                className="p-1.5 text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50"
+                title="Previous month"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const now = new Date();
+                  setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50"
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setCalendarMonth(
+                    (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
+                  )
+                }
+                className="p-1.5 text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50"
+                title="Next month"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto ek-scroll">
+          <div className="min-w-[700px]">
+          <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+              <div key={day} className="px-3 py-2 text-center border-r last:border-r-0 border-slate-200">
+                {day}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 divide-x divide-y divide-slate-200">
+            {calendarCells.map((cell, idx) => {
+              const nowLocal = new Date();
+              const todayKey = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+              const isToday = cell.dateKey === todayKey;
+              const daySessions = cell.dateKey ? scheduledSessionsByDay[cell.dateKey] || [] : [];
+              return (
+                <div
+                  key={cell.dateKey || `blank_${idx}`}
+                  onClick={() => {
+                    if (!cell.dateKey) return;
+                    setMeetDate(cell.dateKey);
+                    setViewMode('list');
+                    setFeedback(`Selected ${cell.dateKey} in the Google Meet scheduler.`);
+                  }}
+                  className={`min-h-[108px] p-2 transition-colors ${
+                    cell.dateKey ? 'bg-white hover:bg-slate-50/80 cursor-pointer' : 'bg-slate-50/40'
+                  }`}
+                >
+                  {cell.dayNum !== null && (
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span
+                        className={`text-xs font-mono font-semibold w-6 h-6 inline-flex items-center justify-center rounded-full ${
+                          isToday ? 'bg-[#1E3A5F] text-white' : 'text-slate-700'
+                        }`}
+                      >
+                        {cell.dayNum}
+                      </span>
+                      {daySessions.length > 0 && (
+                        <span className="text-[10px] font-mono text-teal-700 font-semibold">
+                          {daySessions.length} Meet
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    {daySessions.map((client) => {
+                      const timeLabel = client.counsellingSession?.scheduledStartIso
+                        ? new Date(client.counsellingSession.scheduledStartIso).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '';
+                      const isDone =
+                        client.deliveryStatus === 'counselled' ||
+                        client.deliveryStatus === 'emailed' ||
+                        client.counsellingSession?.status === 'completed';
+                      return (
+                        <button
+                          key={client.id}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedId(client.id);
+                            setViewMode('list');
+                          }}
+                          className={`w-full text-left px-2 py-1 rounded text-[11px] border truncate block ${
+                            isDone
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100'
+                              : 'bg-[#EEF3F8] border-[#1E3A5F]/20 text-[#1E3A5F] hover:bg-[#dfe9f4]'
+                          }`}
+                          title={`${client.clientName} (${client.clientCode}) — ${timeLabel}`}
+                        >
+                          <span className="font-mono font-semibold mr-1">{timeLabel}</span>
+                          <span className="font-medium">{client.clientName}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          </div>
+          </div>
+
+          {/* Unscheduled Clients Quick Strip */}
+          {readyClients.some((c) => !c.counsellingSession?.scheduledStartIso) && (
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50/70 space-y-2">
+              <div className="text-xs font-semibold text-slate-700">
+                Ready for Counselling — Not Yet Scheduled (
+                {readyClients.filter((c) => !c.counsellingSession?.scheduledStartIso).length})
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {readyClients
+                  .filter((c) => !c.counsellingSession?.scheduledStartIso)
+                  .slice(0, 12)
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedId(c.id);
+                        setViewMode('list');
+                      }}
+                      className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:border-[#1E3A5F] hover:text-[#1E3A5F]"
+                    >
+                      {c.clientName} <span className="font-mono text-[10px] text-slate-400">({c.clientCode})</span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Client Ready List (Strictly Client Info + Report Ready) */}
-          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-lg">
-            <div className="p-3.5 border-b border-slate-200">
+          {/* Client Ready List (Independently Scrollable) */}
+          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col lg:max-h-[calc(100dvh-230px)]">
+            <div className="p-3.5 border-b border-slate-200 shrink-0">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -341,7 +652,7 @@ export function CounsellingPortalView({
               </div>
             </div>
 
-            <div className="divide-y divide-slate-200 max-h-[620px] overflow-y-auto">
+            <div className="divide-y divide-slate-200 flex-1 min-h-0 max-h-[540px] lg:max-h-none overflow-y-auto ek-scroll">
               {filteredClients.map((client) => {
                 const isSelected = client.id === selected?.id;
                 return (
@@ -391,9 +702,9 @@ export function CounsellingPortalView({
             </div>
           </div>
 
-          {/* Client Information + Finalized Report + Meet + Notes + Delivery */}
+          {/* Client Information + Finalized Report + Meet + Notes + Delivery (Independently Scrollable) */}
           {selected && (
-            <div className="lg:col-span-8 space-y-5">
+            <div className="lg:col-span-8 space-y-5 lg:max-h-[calc(100dvh-230px)] lg:overflow-y-auto ek-scroll lg:pr-1">
               {/* 1. Client Information & Finalized Report Card */}
               <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200">
@@ -469,15 +780,29 @@ export function CounsellingPortalView({
                   </div>
 
                   {selected.counsellingSession?.meetLink && (
-                    <a
-                      href={selected.counsellingSession.meetLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 whitespace-nowrap"
-                    >
-                      <span>Join Google Meet</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={buildWhatsAppUrl(
+                          selected.clientPhone,
+                          buildMeetInviteWhatsAppMessage(selected)
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>WhatsApp Meet</span>
+                      </a>
+                      <a
+                        href={selected.counsellingSession.meetLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 whitespace-nowrap"
+                      >
+                        <span>Join Google Meet</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
                   )}
                 </div>
 
@@ -586,31 +911,123 @@ export function CounsellingPortalView({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Report Notes (Key Highlights &amp; Context)
-                    </label>
-                    <textarea
-                      rows={4}
-                      value={reportNotes}
-                      onChange={(e) => setReportNotes(e.target.value)}
-                      placeholder="Key diagnostic nuances or report emphasis points..."
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
-                    />
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  <div className="lg:col-span-7 space-y-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Report Notes (Key Highlights &amp; Context)
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={reportNotes}
+                        onChange={(e) => setReportNotes(e.target.value)}
+                        placeholder="Key diagnostic nuances or report emphasis points..."
+                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Counselling Notes (Client Questions &amp; Action Plan)
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={counsellingNotes}
+                        onChange={(e) => setCounsellingNotes(e.target.value)}
+                        placeholder="Record career commitments, guidance milestones, and follow-up plan..."
+                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Counselling Notes (Client Questions &amp; Action Plan)
-                    </label>
-                    <textarea
-                      rows={4}
-                      value={counsellingNotes}
-                      onChange={(e) => setCounsellingNotes(e.target.value)}
-                      placeholder="Record career commitments, guidance milestones, and follow-up plan..."
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
-                    />
-                  </div>
+
+                  <aside className="lg:col-span-5 p-4 bg-slate-50 border border-slate-200 rounded-md space-y-3 text-xs">
+                    <div className="font-semibold text-slate-900 pb-2 border-b border-slate-200">
+                      Session Quick-Reference Insights
+                    </div>
+                    {loadedReport ? (
+                      <>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <div className="text-[11px] text-slate-500">Bird Profile</div>
+                            <div className="font-semibold text-[#1E3A5F]">
+                              {loadedReport.coreData.innerBird} / {loadedReport.coreData.outerBird}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] text-slate-500">Birth / Life Path</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums">
+                              #{loadedReport.coreData.numerology.birthNumber} · #{loadedReport.coreData.numerology.lifePathNumber}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] text-slate-500">Avg IACEQ</div>
+                            <div className="font-mono font-semibold text-slate-900 tabular-nums">
+                              {Math.round(
+                                (loadedReport.coreData.iaceq.iq +
+                                  loadedReport.coreData.iaceq.aq +
+                                  loadedReport.coreData.iaceq.cq +
+                                  loadedReport.coreData.iaceq.eq) /
+                                  4
+                              )}
+                              /100 (IQ {loadedReport.coreData.iaceq.iq} · EQ {loadedReport.coreData.iaceq.eq})
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] text-slate-500">Voice Profile</div>
+                            <div className="font-medium text-slate-800 truncate">
+                              {loadedReport.coreData.voiceSummary.vocalProfileLabel}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-200">
+                          <div className="text-[11px] text-slate-500 mb-0.5">Astrology Snapshot</div>
+                          <div className="text-slate-800">
+                            Sun: <strong>{loadedReport.coreData.astrologySummary.sunSign}</strong> · Moon:{' '}
+                            <strong>{loadedReport.coreData.astrologySummary.moonSign}</strong> · Asc:{' '}
+                            <strong>{loadedReport.coreData.astrologySummary.ascendantSign}</strong>
+                            <div className="text-[11px] text-slate-600 mt-0.5">
+                              Nakshatra: {loadedReport.coreData.astrologySummary.nakshatra}
+                            </div>
+                          </div>
+                        </div>
+
+                        {(() => {
+                          const yr = new Date().getFullYear();
+                          const activeDasha = loadedReport.coreData.dashaTimeline.find(
+                            (d) => yr >= d.startYear && yr <= d.endYear
+                          );
+                          if (!activeDasha) return null;
+                          return (
+                            <div className="pt-2 border-t border-slate-200">
+                              <div className="text-[11px] text-slate-500 mb-0.5">Current Dasha Cycle</div>
+                              <div className="text-slate-900 font-medium">
+                                {activeDasha.planet} ({activeDasha.startYear}–{activeDasha.endYear})
+                              </div>
+                              <div className="text-[11px] text-slate-600 mt-0.5">
+                                {activeDasha.theme}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        <div className="pt-2 border-t border-slate-200">
+                          <div className="text-[11px] text-slate-500 mb-1">Top 3 Career Domains</div>
+                          <ol className="list-decimal pl-4 space-y-0.5 text-slate-800">
+                            {loadedReport.coreData.careerDomains.slice(0, 3).map((c) => (
+                              <li key={c.domain} className="tabular-nums">
+                                <span className="font-medium">{c.domain}</span>{' '}
+                                <span className="font-mono text-emerald-700">({c.alignmentScore}%)</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-slate-500 py-4">
+                        Finalized insights will appear here once the report loads.
+                      </div>
+                    )}
+                  </aside>
                 </div>
               </div>
 

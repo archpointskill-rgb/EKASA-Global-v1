@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 310" role="img" aria-label="Arch Point Wellness Pvt. Ltd.">
+  <!-- Lower-left dark navy base segment (below horizontal notch) -->
+  <path
+    d="M 8 242 C 13 214 21 188 31 168 L 58 168 C 46 190 38 216 33 242 Z"
+    fill="#030764"
+  />
+  <!-- Lower-left warm orange inner base segment (below horizontal notch) -->
+  <path
+    d="M 46 242 C 53 214 64 188 78 168 L 154 168 C 136 190 125 216 119 242 Z"
+    fill="#EE7812"
+  />
+
+  <!-- Upper outer deep blue swooping arch (up to diagonal break near tip) -->
+  <path
+    d="M 42 150 C 122 36 286 -8 450 18 C 530 31 592 60 634 90 L 626 98 C 584 68 524 41 446 29 C 292 5 138 48 66 150 Z"
+    fill="#0A4B94"
+  />
+  <!-- Upper outer tip beyond diagonal white break -->
+  <path
+    d="M 642 96 C 655 106 666 117 675 127 L 671 129 C 660 119 648 109 635 101 Z"
+    fill="#0A4B94"
+  />
+
+  <!-- Upper inner vibrant gold swooping arch (up to diagonal break near tip) -->
+  <path
+    d="M 89 150 C 166 56 312 18 458 42 C 532 54 589 79 627 104 L 619 113 C 581 89 523 68 446 60 C 316 46 212 85 168 150 Z"
+    fill="#F8BE00"
+  />
+  <!-- Upper inner gold tip beyond diagonal white break -->
+  <path
+    d="M 635 110 C 649 119 660 127 668 133 L 664 134 C 654 128 642 121 628 115 Z"
+    fill="#F8BE00"
+  />
+
+  <!-- Signature orange dot above the I of POINT -->
+  <circle cx="696" cy="145" r="14" fill="#EE7812" />
+
+  <!-- Bold navy ARCH POINT wordmark -->
+  <text
+    x="194"
+    y="243"
+    font-family="'Arial Black', 'Inter', 'Helvetica Neue', Arial, sans-serif"
+    font-size="88"
+    font-weight="900"
+    letter-spacing="2.5"
+    fill="#23376B"
+  >ARCH POINT</text>
+
+  <!-- Registered trademark circled R -->
+  <g transform="translate(884, 152)">
+    <circle cx="0" cy="0" r="26" fill="none" stroke="#23376B" stroke-width="3.6" />
+    <text
+      x="0"
+      y="10"
+      text-anchor="middle"
+      font-family="'Inter', Arial, sans-serif"
+      font-size="31"
+      font-weight="600"
+      fill="#23376B"
+    >R</text>
+  </g>
+
+  <!-- Classic serif navy WELLNESS PVT. LTD. -->
+  <text
+    x="196"
+    y="302"
+    font-family="'Times New Roman', 'Playfair Display', Georgia, serif"
+    font-size="55"
+    font-weight="500"
+    letter-spacing="4.2"
+    fill="#23376B"
+  >WELLNESS PVT. LTD.</text>
+</svg>

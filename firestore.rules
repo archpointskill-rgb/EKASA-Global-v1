@@ -76,6 +76,18 @@ service cloud.firestore {
       );
     }
 
+    // Helper: verifies an active, unclaimed Super-Admin-generated UserInvitation matches current user's verified email
+    function matchesPendingUserInvite(inviteId) {
+      return isValidId(inviteId) &&
+        exists(/databases/$(database)/documents/userInvitations/$(inviteId)) &&
+        get(/databases/$(database)/documents/userInvitations/$(inviteId)).data.status == 'pending_claim' &&
+        get(/databases/$(database)/documents/userInvitations/$(inviteId)).data.emailLower == request.auth.token.email.lower();
+    }
+
+    function getPendingInviteData(inviteId) {
+      return get(/databases/$(database)/documents/userInvitations/$(inviteId)).data;
+    }
+
     // Validation Blueprints
     function isValidAdminRecord(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
@@ -91,7 +103,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'displayName', 'email', 'role', 'status', 'specialty',
           'phone', 'designation', 'qualifications', 'bio', 'experienceYears',
-          'cvFileName', 'featurePermissions', 'createdAt', 'updatedAt'
+          'cvFileName', 'featurePermissions', 'provisionedByInviteId', 'createdAt', 'updatedAt'
         ]) &&
         data.uid is string && data.uid == uid && isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
@@ -105,11 +117,42 @@ service cloud.firestore {
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000)) &&
         (!('experienceYears' in data) || (data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 80)) &&
         (!('cvFileName' in data) || (data.cvFileName is string && data.cvFileName.size() <= 160)) &&
+        (!('provisionedByInviteId' in data) || (data.provisionedByInviteId is string && isValidId(data.provisionedByInviteId))) &&
         (!('featurePermissions' in data) || (
           data.featurePermissions is list &&
           data.featurePermissions.size() <= 15 &&
           (data.featurePermissions.size() == 0 || data.featurePermissions[0] is string)
         )) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserInvitation(data, inviteId) {
+      return data.keys().hasAll([
+          'inviteId', 'displayName', 'email', 'emailLower', 'role', 'initialStatus',
+          'featurePermissions', 'status', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inviteId', 'displayName', 'email', 'emailLower', 'role', 'initialStatus',
+          'featurePermissions', 'designation', 'specialty', 'phone', 'status',
+          'createdByUid', 'createdByName', 'claimedByUid', 'claimedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.inviteId is string && data.inviteId == inviteId && data.inviteId.size() >= 8 && isValidId(data.inviteId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.emailLower is string && data.emailLower.size() >= 3 && data.emailLower.size() <= 180 &&
+        data.role in ['super_admin', 'admin', 'employee', 'it_processor', 'counsellor', 'client'] &&
+        data.initialStatus in ['active', 'pending'] &&
+        data.featurePermissions is list && data.featurePermissions.size() <= 15 &&
+        (data.featurePermissions.size() == 0 || data.featurePermissions[0] is string) &&
+        (!('designation' in data) || (data.designation is string && data.designation.size() <= 120)) &&
+        (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        data.status in ['pending_claim', 'claimed', 'revoked'] &&
+        data.createdByUid is string && isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        (!('claimedByUid' in data) || (data.claimedByUid is string && isValidId(data.claimedByUid))) &&
+        (!('claimedAt' in data) || data.claimedAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -135,6 +178,10 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSkillSlug(id) {
+      return id is string && id.size() >= 2 && id.size() <= 48 && id.matches('^[a-z0-9_\\-]+$');
+    }
+
     function isValidSkillDefinition(data, skillId) {
       return data.keys().hasAll([
           'id', 'title', 'methodology', 'version', 'sourceFramework',
@@ -144,10 +191,11 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'title', 'methodology', 'version', 'sourceFramework',
           'mandatoryChecks', 'outputContract', 'markdownRulebook',
+          'isCustom', 'weight', 'reportSectionTitle', 'customFields',
           'updatedByUid', 'updatedByName', 'updatedAt'
         ]) &&
         data.id is string && data.id == skillId &&
-        data.id in ['face', 'palm', 'handwriting', 'astrology', 'voice', 'chakra'] &&
+        isValidSkillSlug(data.id) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
         data.methodology is string && data.methodology.size() >= 2 && data.methodology.size() <= 200 &&
         data.version is string && data.version.size() >= 1 && data.version.size() <= 32 &&
@@ -157,7 +205,42 @@ service cloud.firestore {
         data.outputContract is list && data.outputContract.size() >= 1 && data.outputContract.size() <= 30 &&
         data.outputContract[0] is string &&
         data.markdownRulebook is string && data.markdownRulebook.size() >= 10 && data.markdownRulebook.size() <= 25000 &&
+        (!('isCustom' in data) || data.isCustom is bool) &&
+        (!('weight' in data) || (data.weight is int && data.weight >= 5 && data.weight <= 30)) &&
+        (!('reportSectionTitle' in data) || (data.reportSectionTitle is string && data.reportSectionTitle.size() <= 120)) &&
+        (!('customFields' in data) || (data.customFields is list && data.customFields.size() <= 12)) &&
         data.updatedByUid is string && isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReportBrandConfig(data, settingId) {
+      return data.keys().hasAll(['settingId', 'companyName', 'updatedByUid', 'updatedByName', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'settingId', 'companyName', 'reportSubtitle', 'tagline', 'logoDataUrl',
+          'founderName', 'founderTitle', 'founderMessage', 'aboutParagraph',
+          'testimonials', 'counsellorName', 'counsellorTitle', 'counsellorSignatureDataUrl',
+          'footerContact', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.settingId is string && data.settingId == settingId && data.settingId == 'reportBrand' &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+        (!('reportSubtitle' in data) || (data.reportSubtitle is string && data.reportSubtitle.size() <= 160)) &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 240)) &&
+        (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 250000)) &&
+        (!('founderName' in data) || (data.founderName is string && data.founderName.size() <= 120)) &&
+        (!('founderTitle' in data) || (data.founderTitle is string && data.founderTitle.size() <= 160)) &&
+        (!('founderMessage' in data) || (data.founderMessage is string && data.founderMessage.size() <= 2400)) &&
+        (!('aboutParagraph' in data) || (data.aboutParagraph is string && data.aboutParagraph.size() <= 2000)) &&
+        (!('testimonials' in data) || (
+          data.testimonials is list &&
+          data.testimonials.size() <= 6 &&
+          (data.testimonials.size() == 0 || data.testimonials[0] is map)
+        )) &&
+        (!('counsellorName' in data) || (data.counsellorName is string && data.counsellorName.size() <= 120)) &&
+        (!('counsellorTitle' in data) || (data.counsellorTitle is string && data.counsellorTitle.size() <= 160)) &&
+        (!('counsellorSignatureDataUrl' in data) || (data.counsellorSignatureDataUrl is string && data.counsellorSignatureDataUrl.size() <= 200000)) &&
+        (!('footerContact' in data) || (data.footerContact is string && data.footerContact.size() <= 240)) &&
+        data.updatedByUid is string && data.updatedByUid == request.auth.uid && isValidId(data.updatedByUid) &&
         data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100 &&
         data.updatedAt is timestamp;
     }
@@ -176,7 +259,9 @@ service cloud.firestore {
           'onboardingVerified', 'deliveryStatus', 'ownerUid', 'ownerName',
           'assignedCounsellorUid', 'skillsConfirmedCount', 'coreHash',
           'reportNotes', 'counsellingNotes', 'counsellingSession',
-          'counsellingCompletedAt', 'reportGeneratedAt', 'inviteToken', 'createdAt', 'updatedAt'
+          'counsellingCompletedAt', 'reportGeneratedAt', 'inviteToken', 'statusToken',
+          'leadSource', 'prStatus', 'nurtureStep', 'nextFollowUpDate', 'lastTouchpointAt',
+          'testimonialReceived', 'referralCount', 'prNotes', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id == assessmentId && isValidId(data.id) &&
         data.clientCode is string && data.clientCode.size() >= 3 && data.clientCode.size() <= 32 && data.clientCode.matches('^[A-Z0-9\\-]+$') &&
@@ -199,7 +284,7 @@ service cloud.firestore {
         data.ownerUid is string && isValidId(data.ownerUid) &&
         data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100 &&
         data.assignedCounsellorUid is string && isValidId(data.assignedCounsellorUid) &&
-        data.skillsConfirmedCount is int && data.skillsConfirmedCount >= 0 && data.skillsConfirmedCount <= 6 &&
+        data.skillsConfirmedCount is int && data.skillsConfirmedCount >= 0 && data.skillsConfirmedCount <= 25 &&
         data.coreHash is string && data.coreHash.size() <= 128 &&
         (!('reportNotes' in data) || (data.reportNotes is string && data.reportNotes.size() <= 4000)) &&
         (!('counsellingNotes' in data) || (data.counsellingNotes is string && data.counsellingNotes.size() <= 4000)) &&
@@ -207,7 +292,80 @@ service cloud.firestore {
         (!('counsellingCompletedAt' in data) || (data.counsellingCompletedAt is string && data.counsellingCompletedAt.size() <= 64)) &&
         (!('reportGeneratedAt' in data) || (data.reportGeneratedAt is string && data.reportGeneratedAt.size() <= 64)) &&
         (!('inviteToken' in data) || (data.inviteToken is string && data.inviteToken.size() <= 128)) &&
+        (!('statusToken' in data) || (data.statusToken is string && data.statusToken.size() <= 64 && data.statusToken.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        (!('leadSource' in data) || data.leadSource in ['referral', 'whatsapp', 'instagram', 'website', 'workshop', 'walk_in', 'corporate', 'other']) &&
+        (!('prStatus' in data) || data.prStatus in ['onboarding', 'active_nurture', 'testimonial_asked', 'vip_advocate', 'referral_partner', 'reactivate']) &&
+        (!('nurtureStep' in data) || data.nurtureStep in ['not_started', 'day_3_checkin', 'day_14_progress', 'day_30_review', 'day_90_referral', 'annual_care']) &&
+        (!('nextFollowUpDate' in data) || (data.nextFollowUpDate is string && data.nextFollowUpDate.size() <= 10)) &&
+        (!('lastTouchpointAt' in data) || (data.lastTouchpointAt is string && data.lastTouchpointAt.size() <= 64)) &&
+        (!('testimonialReceived' in data) || data.testimonialReceived is bool) &&
+        (!('referralCount' in data) || (data.referralCount is int && data.referralCount >= 0 && data.referralCount <= 500)) &&
+        (!('prNotes' in data) || (data.prNotes is string && data.prNotes.size() <= 2000)) &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientLead(data, leadId) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'source', 'status', 'assignedOwnerUid', 'assignedOwnerName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fullName', 'phone', 'email', 'city', 'source', 'interestPackage',
+          'status', 'nextFollowUpDate', 'notes', 'assignedOwnerUid', 'assignedOwnerName',
+          'convertedAssessmentId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == leadId && isValidId(data.id) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        data.source in ['referral', 'whatsapp', 'instagram', 'website', 'workshop', 'walk_in', 'corporate', 'other'] &&
+        (!('interestPackage' in data) || (data.interestPackage is string && data.interestPackage.size() <= 120)) &&
+        data.status in ['new_lead', 'contacted', 'link_sent', 'converted', 'lost'] &&
+        (!('nextFollowUpDate' in data) || (data.nextFollowUpDate is string && data.nextFollowUpDate.size() <= 10)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        data.assignedOwnerUid is string && isValidId(data.assignedOwnerUid) &&
+        data.assignedOwnerName is string && data.assignedOwnerName.size() >= 1 && data.assignedOwnerName.size() <= 100 &&
+        (!('convertedAssessmentId' in data) || (data.convertedAssessmentId is string && isValidId(data.convertedAssessmentId))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientStatusLink(data, statusToken) {
+      return data.keys().hasAll([
+          'token', 'clientCode', 'clientName', 'stage', 'paymentStatus',
+          'onboardingVerified', 'deliveryStatus', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'token', 'clientCode', 'clientName', 'stage', 'paymentStatus',
+          'onboardingVerified', 'deliveryStatus', 'meetScheduledLabel',
+          'clientDownloadEnabled', 'updatedAt'
+        ]) &&
+        data.token is string && data.token == statusToken &&
+        data.token.size() >= 16 && data.token.size() <= 64 && isValidId(data.token) &&
+        data.clientCode is string && data.clientCode.size() >= 3 && data.clientCode.size() <= 32 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100 &&
+        data.stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification', 'core_locked', 'finalized'] &&
+        data.paymentStatus in ['pending', 'paid', 'verified'] &&
+        data.onboardingVerified is bool &&
+        data.deliveryStatus in ['not_sent', 'emailed', 'counselled'] &&
+        (!('meetScheduledLabel' in data) || (data.meetScheduledLabel is string && data.meetScheduledLabel.size() <= 120)) &&
+        (!('clientDownloadEnabled' in data) || data.clientDownloadEnabled is bool) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientFinalReportSnapshot(data, docId, statusToken) {
+      return data.keys().hasAll(['docId', 'token', 'clientSummary', 'report', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'docId', 'token', 'clientSummary', 'report',
+          'facePhotoDataUrl', 'handwritingPhotoDataUrl', 'updatedAt'
+        ]) &&
+        data.docId is string && data.docId == docId && data.docId == 'current' &&
+        data.token is string && data.token == statusToken && isValidId(data.token) &&
+        data.clientSummary is map &&
+        data.report is map &&
+        (!('facePhotoDataUrl' in data) || (data.facePhotoDataUrl is string && data.facePhotoDataUrl.size() <= 350000)) &&
+        (!('handwritingPhotoDataUrl' in data) || (data.handwritingPhotoDataUrl is string && data.handwritingPhotoDataUrl.size() <= 350000)) &&
         data.updatedAt is timestamp;
     }
 
@@ -256,7 +414,7 @@ service cloud.firestore {
           'confirmedByUid', 'confirmedByName', 'updatedAt'
         ]) &&
         data.skillId is string && data.skillId == skillId &&
-        data.skillId in ['face', 'palm', 'handwriting', 'astrology', 'voice', 'chakra'] &&
+        isValidSkillSlug(data.skillId) &&
         data.status in ['pending', 'draft', 'confirmed'] &&
         data.structuredData is map &&
         data.verifiedNotes is string && data.verifiedNotes.size() <= 2000 &&
@@ -285,6 +443,27 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidReportVersion(data, versionId) {
+      return data.keys().hasAll([
+          'versionId', 'versionNumber', 'label', 'status', 'integrityHash',
+          'coreData', 'phrasing', 'lockedByUid', 'lockedByName', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'versionId', 'versionNumber', 'label', 'status', 'integrityHash',
+          'coreData', 'phrasing', 'lockedByUid', 'lockedByName', 'createdAt'
+        ]) &&
+        data.versionId is string && data.versionId == versionId && isValidId(data.versionId) &&
+        data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 500 &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 120 &&
+        data.status in ['core_locked', 'finalized'] &&
+        data.integrityHash is string && data.integrityHash.size() >= 16 && data.integrityHash.size() <= 128 &&
+        data.coreData is map &&
+        data.phrasing is map &&
+        data.lockedByUid is string && data.lockedByUid == request.auth.uid && isValidId(data.lockedByUid) &&
+        data.lockedByName is string && data.lockedByName.size() >= 1 && data.lockedByName.size() <= 100 &&
+        data.createdAt is timestamp;
+    }
+
     function isValidAuditLog(data) {
       return data.keys().hasAll(['action', 'detail', 'actorUid', 'actorName', 'createdAt']) &&
         data.keys().hasOnly(['action', 'detail', 'actorUid', 'actorName', 'createdAt']) &&
@@ -295,7 +474,7 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    // Admins registry (managed by Super Admin + bootstrap admin)
+    // Admins registry — strictly managed by Super Admin (+ bootstrap admin or verified Super-Admin invitation claim)
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
@@ -303,12 +482,74 @@ service cloud.firestore {
         isValidAdminRecord(incoming(), uid) &&
         incoming().grantedAt == request.time && (
           isSuperAdmin() ||
-          (isBootstrapAdminEmail() && request.auth.uid == uid && incoming().email == request.auth.token.email)
+          (isBootstrapAdminEmail() && request.auth.uid == uid && incoming().email == request.auth.token.email) ||
+          (
+            request.auth.uid == uid &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId is string &&
+            matchesPendingUserInvite(getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId) &&
+            getPendingInviteData(getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId).initialStatus == 'active' &&
+            getPendingInviteData(getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId).role in ['admin', 'super_admin'] &&
+            incoming().level == getPendingInviteData(getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId).role
+          )
         );
       allow update, delete: if isSuperAdmin() && isValidId(uid);
     }
 
-    // Team Members & Client Accounts (PII strictly isolated to owner + Admin)
+    // Super-Admin-Generated User Account Invitations (New User Generator)
+    match /userInvitations/{inviteId} {
+      // Strictly isolated: Super Admin can inspect all; an invited user can only read an invite addressed to their own verified email
+      allow get: if isValidId(inviteId) && (
+        isSuperAdmin() ||
+        (isSignedIn() && existing().emailLower == request.auth.token.email.lower())
+      );
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().emailLower == request.auth.token.email.lower());
+
+      // ONLY Super Admin can generate new user invitations
+      allow create: if isSuperAdmin() && isValidId(inviteId) &&
+        isValidUserInvitation(incoming(), inviteId) &&
+        incoming().emailLower == incoming().email.lower() &&
+        incoming().status == 'pending_claim' &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() && isValidId(inviteId) &&
+        isValidUserInvitation(incoming(), inviteId) &&
+        incoming().inviteId == existing().inviteId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Super Admin editing or revoking a pending invitation
+          isSuperAdmin() ||
+          // Invited user atomically claiming their own pre-provisioned account on first sign-in
+          (
+            existing().status == 'pending_claim' &&
+            existing().emailLower == request.auth.token.email.lower() &&
+            incoming().status == 'claimed' &&
+            incoming().claimedByUid == request.auth.uid &&
+            incoming().claimedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedByUid', 'claimedAt', 'updatedAt']) &&
+            getAfter(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.provisionedByInviteId == inviteId &&
+            getAfter(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.role == existing().role &&
+            getAfter(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.status == existing().initialStatus
+          )
+        );
+
+      allow delete: if isSuperAdmin() && isValidId(inviteId);
+    }
+
+    // Immutable Super Admin Governance Audit Log
+    match /adminAuditLogs/{logId} {
+      allow get: if (isSuperAdmin() || isAdmin()) && isValidId(logId);
+      allow list: if isSuperAdmin() || isAdmin();
+      allow create: if isSuperAdmin() && isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Team Members & Client Accounts — ONLY Super Admin can decide roles, status, and permissions!
     match /teamMembers/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin() || hasFeaturePermission('team_admin_panel'));
       allow list: if isAdmin() || hasFeaturePermission('team_admin_panel');
@@ -316,11 +557,35 @@ service cloud.firestore {
         isValidTeamMember(incoming(), uid) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        incoming().email == request.auth.token.email && (
+        incoming().email.lower() == request.auth.token.email.lower() && (
           (isBootstrapAdminEmail() && request.auth.uid == uid && incoming().role == 'super_admin' && incoming().status == 'active') ||
-          (request.auth.uid == uid && incoming().role == 'client' && incoming().status == 'active') ||
-          (request.auth.uid == uid && incoming().role in ['employee', 'it_processor', 'counsellor'] && incoming().status == 'pending') ||
-          isAdmin()
+          // Claiming a Super-Admin-generated UserInvitation with exact pre-assigned role, status & permissions
+          (
+            request.auth.uid == uid &&
+            ('provisionedByInviteId' in incoming()) &&
+            matchesPendingUserInvite(incoming().provisionedByInviteId) &&
+            incoming().role == getPendingInviteData(incoming().provisionedByInviteId).role &&
+            incoming().status == getPendingInviteData(incoming().provisionedByInviteId).initialStatus &&
+            incoming().featurePermissions == getPendingInviteData(incoming().provisionedByInviteId).featurePermissions &&
+            getAfter(/databases/$(database)/documents/userInvitations/$(incoming().provisionedByInviteId)).data.status == 'claimed' &&
+            getAfter(/databases/$(database)/documents/userInvitations/$(incoming().provisionedByInviteId)).data.claimedByUid == request.auth.uid
+          ) ||
+          // Self-registration: Client gets client role with zero staff permissions; Staff request ALWAYS starts pending without admin escalation
+          (
+            request.auth.uid == uid &&
+            incoming().role == 'client' &&
+            incoming().status == 'active' &&
+            !('provisionedByInviteId' in incoming()) &&
+            (!('featurePermissions' in incoming()) || incoming().featurePermissions.size() == 0)
+          ) ||
+          (
+            request.auth.uid == uid &&
+            incoming().role in ['employee', 'it_processor', 'counsellor'] &&
+            incoming().status == 'pending' &&
+            !('provisionedByInviteId' in incoming()) &&
+            (!('featurePermissions' in incoming()) || !('team_admin_panel' in incoming().featurePermissions))
+          ) ||
+          isSuperAdmin()
         );
       allow update: if isSignedIn() && isValidId(uid) &&
         isValidTeamMember(incoming(), uid) &&
@@ -328,13 +593,9 @@ service cloud.firestore {
         incoming().email == existing().email &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
+          // STRICT SUPER-ADMIN-ONLY ROLE & PERMISSION GOVERNANCE
           isSuperAdmin() ||
-          (
-            (isAdmin() || hasFeaturePermission('team_admin_panel')) &&
-            !(existing().role in ['admin', 'super_admin']) &&
-            !(incoming().role in ['admin', 'super_admin']) &&
-            !incoming().diff(existing()).affectedKeys().hasAny(['featurePermissions'])
-          ) ||
+          // Non-privilege self-profile updates only (role, status, featurePermissions strictly immutable)
           (
             request.auth.uid == uid &&
             incoming().role == existing().role &&
@@ -352,20 +613,42 @@ service cloud.firestore {
         allow create, update: if isSignedIn() && isValidId(uid) && isValidId(cvId) &&
           isValidMemberCV(incoming(), uid) &&
           incoming().updatedAt == request.time &&
-          (request.auth.uid == uid || isAdmin());
+          (request.auth.uid == uid || isSuperAdmin());
         allow delete: if isSignedIn() && isValidId(uid) && isValidId(cvId) &&
-          (request.auth.uid == uid || isAdmin());
+          (request.auth.uid == uid || isSuperAdmin());
       }
     }
 
-    // PII-free Staff Directory (for assigning counsellors/IT by employees & admins)
+    // PII-free Staff Directory (Managed by Super Admin or atomic claim of Super-Admin staff invitation)
     match /staffDirectory/{uid} {
       allow get: if isActiveStaff() && isValidId(uid);
       allow list: if isActiveStaff();
-      allow create, update: if (isAdmin() || hasFeaturePermission('team_admin_panel')) && isValidId(uid) &&
+      allow create: if isSignedIn() && isValidId(uid) &&
+        isValidStaffDirectory(incoming(), uid) &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            request.auth.uid == uid &&
+            getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId is string &&
+            matchesPendingUserInvite(getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId) &&
+            incoming().role == getPendingInviteData(getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId).role &&
+            incoming().status == getPendingInviteData(getAfter(/databases/$(database)/documents/teamMembers/$(uid)).data.provisionedByInviteId).initialStatus
+          )
+        );
+      allow update: if isSuperAdmin() && isValidId(uid) &&
         isValidStaffDirectory(incoming(), uid) &&
         incoming().updatedAt == request.time;
-      allow delete: if (isAdmin() || hasFeaturePermission('team_admin_panel')) && isValidId(uid);
+      allow delete: if isSuperAdmin() && isValidId(uid);
+    }
+
+    // Shared Report Brand Studio Settings (Non-PII brand pages, logo, testimonials, counsellor sign-off)
+    match /appSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'reportBrand';
+      allow list: if isActiveStaff();
+      allow create, update: if isActiveStaff() && isValidId(settingId) &&
+        isValidReportBrandConfig(incoming(), settingId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin() && isValidId(settingId);
     }
 
     // Versioned SKILL.md definitions (ZIP upload & editor)
@@ -397,13 +680,11 @@ service cloud.firestore {
         incoming().createdByUid == existing().createdByUid &&
         incoming().createdAt == existing().createdAt &&
         incoming().expiresAt == existing().expiresAt && (
-          // Staff revoking link
           (
             isActiveStaff() &&
             incoming().status == 'revoked' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status'])
           ) ||
-          // Client consuming active link within 10-min window atomically with their assessment submission
           (
             existing().status == 'active' &&
             request.time <= existing().expiresAt &&
@@ -421,7 +702,6 @@ service cloud.firestore {
 
     // Assessments (Client Intake -> Employee Payment/ID -> IT Processing -> Counselling Meet & Delivery)
     match /assessments/{assessmentId} {
-      // STRICT CLIENT ZERO-READ RULE: Clients have ZERO get/list access after submitting!
       allow get: if isActiveStaff() && isValidId(assessmentId);
       allow list: if isActiveStaff();
 
@@ -432,14 +712,12 @@ service cloud.firestore {
         incoming().coreHash == '' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
-          // Client self-onboarding submission (always pending payment & unverified)
           (
             incoming().stage == 'client_submitted' &&
             incoming().clientCode == 'PENDING' &&
             (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'pending') &&
             (!('onboardingVerified' in incoming()) || incoming().onboardingVerified == false)
           ) ||
-          // Direct staff intake
           (
             isActiveStaff() &&
             incoming().stage in ['intake', 'onboarding_verified']
@@ -453,17 +731,15 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isSuperAdmin() || isAdmin() || (
-            // Branch 1: Employee Onboarding, Client ID & Payment Verification
             (
               (hasStaffRole(['employee']) || hasFeaturePermission('onboarding_desk')) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'clientCode', 'clientName', 'clientEmail', 'clientPhone', 'anniversaryDate',
                 'paymentStatus', 'paymentRef', 'onboardingVerified', 'assignedCounsellorUid',
-                'stage', 'updatedAt'
+                'statusToken', 'stage', 'updatedAt'
               ]) &&
               incoming().stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification']
             ) ||
-            // Branch 2: IT Processor data verification & report generation
             (
               (hasStaffRole(['it_processor']) || hasFeaturePermission('it_workbench')) && (
                 (existing().stage != 'finalized' && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -478,15 +754,22 @@ service cloud.firestore {
                 ]) && existing().skillsConfirmedCount >= 5 && incoming().stage == 'core_locked' && incoming().coreHash.size() >= 16) ||
                 (existing().stage == 'core_locked' && incoming().diff(existing()).affectedKeys().hasOnly([
                   'stage', 'reportGeneratedAt', 'updatedAt'
-                ]) && incoming().stage == 'finalized')
+                ]) && incoming().stage == 'finalized') ||
+                (incoming().diff(existing()).affectedKeys().hasOnly(['reportNotes', 'counsellingNotes', 'updatedAt']))
               )
             ) ||
-            // Branch 3: Counsellor Google Meet scheduling, notes, and email delivery
             (
               (hasStaffRole(['counsellor']) || hasFeaturePermission('counselling_portal') || hasFeaturePermission('report_export_delivery')) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'counsellingSession', 'counsellingNotes', 'reportNotes',
-                'counsellingCompletedAt', 'deliveryStatus', 'clientEmail', 'updatedAt'
+                'counsellingCompletedAt', 'deliveryStatus', 'clientEmail', 'statusToken', 'updatedAt'
+              ])
+            ) ||
+            (
+              (hasStaffRole(['employee', 'counsellor']) || hasFeaturePermission('onboarding_desk') || hasFeaturePermission('counselling_portal') || hasFeaturePermission('notifications_birthdays')) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'leadSource', 'prStatus', 'nurtureStep', 'nextFollowUpDate',
+                'lastTouchpointAt', 'testimonialReceived', 'referralCount', 'prNotes', 'updatedAt'
               ])
             )
           )
@@ -501,14 +784,12 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(assessmentId) && isValidId(skillId) &&
           isValidSkillVerification(incoming(), skillId) &&
           incoming().updatedAt == request.time && (
-            // Client atomic batch creation alongside client_submitted parent
             (
               incoming().status == 'draft' &&
               incoming().confirmedByUid == '' &&
               getAfter(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid &&
               getAfter(/databases/$(database)/documents/assessments/$(assessmentId)).data.stage == 'client_submitted'
             ) ||
-            // Staff batch/manual skill write
             (
               (hasStaffRole(['employee', 'it_processor', 'admin', 'super_admin']) || hasFeaturePermission('batch_upload') || hasFeaturePermission('it_workbench')) &&
               exists(/databases/$(database)/documents/assessments/$(assessmentId))
@@ -527,7 +808,7 @@ service cloud.firestore {
         allow delete: if (isSuperAdmin() || isAdmin()) && isValidId(assessmentId) && isValidId(skillId);
       }
 
-      // Subcollection: Client-Uploaded Media Images (Visible strictly to Active Staff in CRM & Workbench)
+      // Subcollection: Client-Uploaded Media Images
       match /media/{mediaId} {
         allow get, list: if isActiveStaff() && isValidId(assessmentId) &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId));
@@ -548,7 +829,13 @@ service cloud.firestore {
           isValidAssessmentMedia(incoming(), mediaId) &&
           incoming().uploadedAt == request.time &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId));
-        allow delete: if (isSuperAdmin() || isAdmin()) && isValidId(assessmentId) && isValidId(mediaId);
+        allow delete: if (
+            isSuperAdmin() || isAdmin() ||
+            hasStaffRole(['employee', 'it_processor']) ||
+            hasFeaturePermission('onboarding_desk') ||
+            hasFeaturePermission('batch_upload') ||
+            hasFeaturePermission('it_workbench')
+          ) && isValidId(assessmentId) && isValidId(mediaId);
       }
 
       // Subcollection: Locked Reports (Master Gate + Terminal Locking)
@@ -571,17 +858,35 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId)) && (
             isSuperAdmin() || isAdmin() || (
-              existing().status != 'finalized' && (
+              (existing().status != 'finalized' && (
                 (incoming().diff(existing()).affectedKeys().hasOnly([
                   'coreData', 'phrasing', 'integrityHash', 'lockedByUid', 'lockedByName', 'updatedAt'
                 ]) && incoming().lockedByUid == request.auth.uid && incoming().status == 'core_locked') ||
                 (incoming().diff(existing()).affectedKeys().hasOnly([
                   'phrasing', 'status', 'updatedAt'
                 ]) && incoming().status == 'finalized')
-              )
+              )) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['phrasing', 'updatedAt']) &&
+                incoming().coreData == existing().coreData &&
+                incoming().integrityHash == existing().integrityHash &&
+                incoming().status == existing().status)
             )
           );
         allow delete: if (isSuperAdmin() || isAdmin()) && isValidId(assessmentId) && isValidId(reportId);
+      }
+
+      // Subcollection: Historical Report Version Snapshots (Master Gate)
+      match /reportVersions/{versionId} {
+        allow get, list: if isActiveStaff() && isValidId(assessmentId) &&
+          exists(/databases/$(database)/documents/assessments/$(assessmentId));
+        allow create: if (hasStaffRole(['it_processor', 'admin', 'super_admin']) || hasFeaturePermission('it_workbench')) &&
+          isValidId(assessmentId) && isValidId(versionId) &&
+          isValidReportVersion(incoming(), versionId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/assessments/$(assessmentId));
+        allow update: if false;
+        allow delete: if (isSuperAdmin() || isAdmin() || hasStaffRole(['it_processor']) || hasFeaturePermission('it_workbench')) &&
+          isValidId(assessmentId) && isValidId(versionId);
       }
 
       // Subcollection: Immutable Audit Logs
@@ -594,8 +899,67 @@ service cloud.firestore {
             isActiveStaff() ||
             getAfter(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerUid == request.auth.uid
           );
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(assessmentId) && isValidId(logId);
       }
+    }
+
+    // Privacy-minimized Client Status Tracker Links
+    match /clientStatusLinks/{statusToken} {
+      allow get: if isValidId(statusToken) && statusToken.size() >= 16;
+      allow list: if isActiveStaff();
+      allow create, update: if isActiveStaff() &&
+        isValidId(statusToken) &&
+        isValidClientStatusLink(incoming(), statusToken) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(statusToken);
+
+      match /finalReport/{docId} {
+        allow get: if isValidId(statusToken) && statusToken.size() >= 16 && docId == 'current' &&
+          exists(/databases/$(database)/documents/clientStatusLinks/$(statusToken)) &&
+          get(/databases/$(database)/documents/clientStatusLinks/$(statusToken)).data.clientDownloadEnabled == true;
+        allow list: if isActiveStaff() && isValidId(statusToken);
+        allow create, update: if isActiveStaff() && isValidId(statusToken) && docId == 'current' &&
+          isValidClientFinalReportSnapshot(incoming(), docId, statusToken) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isActiveStaff() && isValidId(statusToken) && docId == 'current';
+      }
+    }
+
+    // Stage 01: Pre-Onboarding Client Leads Pipeline (Staff Only)
+    match /clientLeads/{leadId} {
+      allow get: if isValidId(leadId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isSignedIn() &&
+        isValidId(leadId) &&
+        isValidClientLead(incoming(), leadId) &&
+        incoming().assignedOwnerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() || isAdmin() ||
+          hasStaffRole(['employee', 'counsellor']) ||
+          hasFeaturePermission('onboarding_desk') ||
+          hasFeaturePermission('notifications_birthdays')
+        );
+      allow update: if isSignedIn() &&
+        isValidId(leadId) &&
+        isValidClientLead(incoming(), leadId) &&
+        incoming().id == existing().id &&
+        incoming().assignedOwnerUid == existing().assignedOwnerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'phone', 'email', 'city', 'source', 'interestPackage',
+          'status', 'nextFollowUpDate', 'notes', 'convertedAssessmentId', 'updatedAt'
+        ]) && (
+          isSuperAdmin() || isAdmin() ||
+          hasStaffRole(['employee', 'counsellor']) ||
+          hasFeaturePermission('onboarding_desk') ||
+          hasFeaturePermission('notifications_birthdays')
+        );
+      allow delete: if isValidId(leadId) && (
+        isSuperAdmin() || isAdmin() || hasStaffRole(['employee']) || hasFeaturePermission('onboarding_desk')
+      );
     }
   }
 }

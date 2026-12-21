@@ -268,13 +268,18 @@ export class AstrologyEngine {
   }
 
   public static calculateChart(input: BirthInput): AstrologyData {
-    const [yearStr, monthStr, dayStr] = input.birthDate.split('-');
-    const [hourStr, minStr] = input.birthTime.split(':');
-    const year = Number(yearStr);
-    const month = Number(monthStr);
-    const day = Number(dayStr);
-    const localHour = Number(hourStr) + Number(minStr) / 60;
-    const utcHour = localHour - input.timezoneOffset;
+    const [yearStr, monthStr, dayStr] = (input.birthDate || '1995-01-01').split('-');
+    const [hourStr, minStr] = (input.birthTime || '12:00').split(':');
+    const year = Number.isFinite(Number(yearStr)) && Number(yearStr) > 1900 ? Number(yearStr) : 1995;
+    const month = Number.isFinite(Number(monthStr)) && Number(monthStr) >= 1 && Number(monthStr) <= 12 ? Number(monthStr) : 1;
+    const day = Number.isFinite(Number(dayStr)) && Number(dayStr) >= 1 && Number(dayStr) <= 31 ? Number(dayStr) : 1;
+    const parsedHour = Number.isFinite(Number(hourStr)) ? Number(hourStr) : 12;
+    const parsedMin = Number.isFinite(Number(minStr)) ? Number(minStr) : 0;
+    const tzOffset = Number.isFinite(Number(input.timezoneOffset)) ? Number(input.timezoneOffset) : 5.5;
+    const lat = Number.isFinite(Number(input.latitude)) ? Number(input.latitude) : 18.5204;
+    const lng = Number.isFinite(Number(input.longitude)) ? Number(input.longitude) : 73.8567;
+    const localHour = parsedHour + parsedMin / 60;
+    const utcHour = localHour - tzOffset;
 
     const jd = this.computeJulianDay(year, month, day, utcHour);
     const t = (jd - 2451545.0) / 36525.0;
@@ -335,10 +340,10 @@ export class AstrologyEngine {
     const gmst = this.normalizeDeg(
       280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * t * t
     );
-    const lstDeg = this.normalizeDeg(gmst + input.longitude);
+    const lstDeg = this.normalizeDeg(gmst + lng);
     const lstRad = this.degToRad(lstDeg);
     const epsRad = this.degToRad(23.439291 - 0.0130042 * t);
-    const latRad = this.degToRad(input.latitude);
+    const latRad = this.degToRad(lat);
 
     const ascRad = Math.atan2(
       Math.cos(lstRad),

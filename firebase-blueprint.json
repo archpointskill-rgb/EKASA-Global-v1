@@ -30,6 +30,7 @@
         "experienceYears": { "type": "integer" },
         "cvFileName": { "type": "string", "maxLength": 160 },
         "featurePermissions": { "type": "array", "maxItems": 15 },
+        "provisionedByInviteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -99,6 +100,15 @@
         "counsellingCompletedAt": { "type": "string", "maxLength": 64 },
         "reportGeneratedAt": { "type": "string", "maxLength": 64 },
         "inviteToken": { "type": "string", "maxLength": 128 },
+        "statusToken": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadSource": { "type": "string", "enum": ["referral", "whatsapp", "instagram", "website", "workshop", "walk_in", "corporate", "other"] },
+        "prStatus": { "type": "string", "enum": ["onboarding", "active_nurture", "testimonial_asked", "vip_advocate", "referral_partner", "reactivate"] },
+        "nurtureStep": { "type": "string", "enum": ["not_started", "day_3_checkin", "day_14_progress", "day_30_review", "day_90_referral", "annual_care"] },
+        "nextFollowUpDate": { "type": "string", "maxLength": 10 },
+        "lastTouchpointAt": { "type": "string", "maxLength": 64 },
+        "testimonialReceived": { "type": "boolean" },
+        "referralCount": { "type": "integer" },
+        "prNotes": { "type": "string", "maxLength": 2000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -125,10 +135,10 @@
     },
     "SkillVerification": {
       "title": "SkillVerification",
-      "description": "Structured modality inputs and verification state for one of the EKASA skills.",
+      "description": "Structured modality inputs and verification state for built-in and dynamic add-on EKASA skill models.",
       "type": "object",
       "properties": {
-        "skillId": { "type": "string", "enum": ["face", "palm", "handwriting", "astrology", "voice", "chakra"] },
+        "skillId": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9_\\-]+$" },
         "status": { "type": "string", "enum": ["pending", "draft", "confirmed"] },
         "structuredData": { "type": "object" },
         "verifiedNotes": { "type": "string", "maxLength": 2000 },
@@ -140,7 +150,7 @@
     },
     "LockedReport": {
       "title": "LockedReport",
-      "description": "Deterministic 10-section calculation output paired with Gemini-phrased advisory narrative.",
+      "description": "Deterministic multi-skill calculation output paired with rule-based advisory sections.",
       "type": "object",
       "properties": {
         "reportId": { "type": "string", "enum": ["current"] },
@@ -170,10 +180,10 @@
     },
     "SkillDefinitionRecord": {
       "title": "SkillDefinitionRecord",
-      "description": "Versioned SKILL.md rulebook and mandatory checks managed by IT/Admin via editor or ZIP upload.",
+      "description": "Versioned SKILL.md rulebook and deterministic model configuration (core + dynamic add-on skills).",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "enum": ["face", "palm", "handwriting", "astrology", "voice", "chakra"] },
+        "id": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 2, "maxLength": 120 },
         "methodology": { "type": "string", "minLength": 2, "maxLength": 200 },
         "version": { "type": "string", "minLength": 1, "maxLength": 32 },
@@ -181,6 +191,10 @@
         "mandatoryChecks": { "type": "array" },
         "outputContract": { "type": "array" },
         "markdownRulebook": { "type": "string", "minLength": 10, "maxLength": 25000 },
+        "isCustom": { "type": "boolean" },
+        "weight": { "type": "integer" },
+        "reportSectionTitle": { "type": "string", "maxLength": 120 },
+        "customFields": { "type": "array" },
         "updatedByUid": { "type": "string", "maxLength": 128 },
         "updatedByName": { "type": "string", "maxLength": 100 },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -220,6 +234,149 @@
         "uploadedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["mediaId", "fileName", "mimeType", "dataUrl", "uploadedAt"]
+    },
+    "ClientStatusLink": {
+      "title": "ClientStatusLink",
+      "description": "PII-minimized read-by-token status tracker card for clients checking onboarding and report progress.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "stage": {
+          "type": "string",
+          "enum": ["client_submitted", "onboarding_verified", "intake", "skill_verification", "core_locked", "finalized"]
+        },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid", "verified"] },
+        "onboardingVerified": { "type": "boolean" },
+        "deliveryStatus": { "type": "string", "enum": ["not_sent", "emailed", "counselled"] },
+        "meetScheduledLabel": { "type": "string", "maxLength": 120 },
+        "clientDownloadEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "clientCode", "clientName", "stage", "paymentStatus", "onboardingVerified", "deliveryStatus", "updatedAt"]
+    },
+    "ReportVersion": {
+      "title": "ReportVersion",
+      "description": "Historical locked snapshot of a generated EKASA report allowing version comparison, restore, and junk cleanup.",
+      "type": "object",
+      "properties": {
+        "versionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionNumber": { "type": "integer" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["core_locked", "finalized"] },
+        "integrityHash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "coreData": { "type": "object" },
+        "phrasing": { "type": "object" },
+        "lockedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lockedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionId", "versionNumber", "label", "status", "integrityHash", "coreData", "phrasing", "lockedByUid", "lockedByName", "createdAt"]
+    },
+    "ReportBrandConfig": {
+      "title": "ReportBrandConfig",
+      "description": "Centralized EKASA Seed brand pages, logo, founder message, testimonials, and counsellor sign-off settings.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "enum": ["reportBrand"] },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reportSubtitle": { "type": "string", "maxLength": 160 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "logoDataUrl": { "type": "string", "maxLength": 250000 },
+        "founderName": { "type": "string", "maxLength": 120 },
+        "founderTitle": { "type": "string", "maxLength": 160 },
+        "founderMessage": { "type": "string", "maxLength": 2400 },
+        "aboutParagraph": { "type": "string", "maxLength": 2000 },
+        "testimonials": { "type": "array", "maxItems": 6 },
+        "counsellorName": { "type": "string", "maxLength": 120 },
+        "counsellorTitle": { "type": "string", "maxLength": 160 },
+        "counsellorSignatureDataUrl": { "type": "string", "maxLength": 200000 },
+        "footerContact": { "type": "string", "maxLength": 240 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "companyName", "updatedByUid", "updatedByName", "updatedAt"]
+    },
+    "ClientFinalReportSnapshot": {
+      "title": "ClientFinalReportSnapshot",
+      "description": "Read-by-token finalized EKASA report snapshot enabled for verified client PDF download.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "enum": ["current"] },
+        "token": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientSummary": { "type": "object" },
+        "report": { "type": "object" },
+        "facePhotoDataUrl": { "type": "string", "maxLength": 350000 },
+        "handwritingPhotoDataUrl": { "type": "string", "maxLength": 350000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docId", "token", "clientSummary", "report", "updatedAt"]
+    },
+    "UserInvitation": {
+      "title": "UserInvitation",
+      "description": "Super-Admin-generated user account invitation pre-assigning role, status, and granular feature permissions for automatic claim upon first Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "inviteId": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "emailLower": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "employee", "it_processor", "counsellor", "client"] },
+        "initialStatus": { "type": "string", "enum": ["active", "pending"] },
+        "featurePermissions": { "type": "array", "maxItems": 15 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["pending_claim", "claimed", "revoked"] },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "claimedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "inviteId", "displayName", "email", "emailLower", "role", "initialStatus",
+        "featurePermissions", "status", "createdByUid", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable Super Admin governance audit trail for user generation, role updates, permission changes, and seat status actions.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "detail", "actorUid", "actorName", "createdAt"]
+    },
+    "ClientLead": {
+      "title": "ClientLead",
+      "description": "Pre-onboarding prospective client lead captured before intake form submission.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 180 },
+        "city": { "type": "string", "maxLength": 100 },
+        "source": { "type": "string", "enum": ["referral", "whatsapp", "instagram", "website", "workshop", "walk_in", "corporate", "other"] },
+        "interestPackage": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["new_lead", "contacted", "link_sent", "converted", "lost"] },
+        "nextFollowUpDate": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "assignedOwnerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedOwnerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "convertedAssessmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fullName", "source", "status", "assignedOwnerUid", "assignedOwnerName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -239,9 +396,21 @@
       "schema": { "$ref": "#/entities/StaffDirectoryEntry" },
       "description": "PII-free staff directory for onboarding assignment dropdowns."
     },
+    "/userInvitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvitation" },
+      "description": "Super-Admin-generated user account invitations pre-assigning roles and granular permissions."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable governance audit log for Super Admin user and permission actions."
+    },
     "/skillDefinitions/{skillId}": {
       "schema": { "$ref": "#/entities/SkillDefinitionRecord" },
       "description": "Versioned EKASA SKILL.md rulebooks uploaded via ZIP or edited by IT/Admin."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/ReportBrandConfig" },
+      "description": "Shared brand pages, logo, testimonials, and counsellor signature configuration for EKASA Seed reports."
     },
     "/clientFormInvites/{inviteId}": {
       "schema": { "$ref": "#/entities/ClientFormInvite" },
@@ -263,9 +432,25 @@
       "schema": { "$ref": "#/entities/LockedReport" },
       "description": "Locked deterministic core and phrased 10-section report."
     },
+    "/assessments/{assessmentId}/reportVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/ReportVersion" },
+      "description": "Historical version snapshots created whenever an assessment report is built or updated."
+    },
     "/assessments/{assessmentId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable audit log entries for each assessment."
+    },
+    "/clientStatusLinks/{statusToken}": {
+      "schema": { "$ref": "#/entities/ClientStatusLink" },
+      "description": "PII-minimized public read-by-token progress tracker documents for clients."
+    },
+    "/clientStatusLinks/{statusToken}/finalReport/{docId}": {
+      "schema": { "$ref": "#/entities/ClientFinalReportSnapshot" },
+      "description": "Token-protected finalized report snapshot enabled for verified client PDF downloads."
+    },
+    "/clientLeads/{leadId}": {
+      "schema": { "$ref": "#/entities/ClientLead" },
+      "description": "Pre-onboarding prospective client leads from referrals, WhatsApp, workshops, and inbound campaigns."
     }
   }
 }

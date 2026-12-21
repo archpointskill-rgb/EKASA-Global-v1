@@ -24,6 +24,8 @@ export interface SpreadsheetListItem {
 }
 
 export type SheetMappedField =
+  | 'submissionId'
+  | 'submittedAt'
   | 'clientName'
   | 'clientEmail'
   | 'clientPhone'
@@ -46,6 +48,8 @@ export type SheetColumnMapping = Partial<Record<SheetMappedField, number>>;
 export interface ParsedSheetClientRow {
   rowNumber: number;
   rowKey: string;
+  submissionId: string;
+  submittedAt: string;
   clientName: string;
   clientEmail: string;
   clientPhone: string;
@@ -65,7 +69,31 @@ export interface ParsedSheetClientRow {
   rawValues: string[];
 }
 
+export const EKASA_INTAKE_FORM_TEMPLATE_NAME = 'Arch Point Wellness — EKASA Client Intake Form';
+
+export const EKASA_INTAKE_FORM_TEMPLATE_HEADERS: string[] = [
+  'Submission ID',
+  'Respondent ID',
+  'Submitted at',
+  'Client Full Name',
+  'Email Address',
+  'Phone / WhatsApp Number',
+  'Gender',
+  'Date of Birth',
+  'Time of Birth',
+  'Place of Birth',
+  'Face Photo (front-facing clear portrait in natural light)',
+  'Right Palm Photo',
+  'Left Palm Photo',
+  'Handwriting Sample (unlined paper, natural handwriting)',
+  'Voice Recording (15–30 second natural speech clip)',
+  'Payment Status',
+  'Payment Ref / UTR (UPI Transaction ID / Reference Number)',
+];
+
 export const SHEET_FIELD_LABELS: Array<{ key: SheetMappedField; label: string; required?: boolean }> = [
+  { key: 'submissionId', label: 'Submission ID' },
+  { key: 'submittedAt', label: 'Submitted At' },
   { key: 'clientName', label: 'Client Full Name', required: true },
   { key: 'clientEmail', label: 'Email Address' },
   { key: 'clientPhone', label: 'Phone / WhatsApp' },
@@ -84,6 +112,92 @@ export const SHEET_FIELD_LABELS: Array<{ key: SheetMappedField; label: string; r
   { key: 'geniusInsightsUrl', label: 'Genius Insights / Chakra URL' },
 ];
 
+export function parseCsvText(csvText: string): { headers: string[]; rows: string[][] } {
+  const cleaned = csvText.replace(/^\uFEFF/, '');
+  const records: string[][] = [];
+  let currentField = '';
+  let currentRow: string[] = [];
+  let inQuotes = false;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    const next = cleaned[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        currentField += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        currentField += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      currentRow.push(currentField.trim());
+      currentField = '';
+    } else if (ch === '\r' && next === '\n') {
+      currentRow.push(currentField.trim());
+      records.push(currentRow);
+      currentRow = [];
+      currentField = '';
+      i += 1;
+    } else if (ch === '\n' || ch === '\r') {
+      currentRow.push(currentField.trim());
+      records.push(currentRow);
+      currentRow = [];
+      currentField = '';
+    } else {
+      currentField += ch;
+    }
+  }
+
+  if (currentField.length > 0 || currentRow.length > 0) {
+    currentRow.push(currentField.trim());
+    records.push(currentRow);
+  }
+
+  const nonEmpty = records.filter((row) => row.some((cell) => cell.trim().length > 0));
+  if (nonEmpty.length === 0) {
+    return { headers: [], rows: [] };
+  }
+  const headers = nonEmpty[0].map((cell) => cell.trim());
+  const rows = nonEmpty.slice(1).map((r) => headers.map((_, idx) => String(r[idx] ?? '').trim()));
+  return { headers, rows };
+}
+
+export function findBestMatchingEkasaSheet(files: SpreadsheetListItem[]): SpreadsheetListItem | null {
+  if (files.length === 0) return null;
+  const patterns: Array<{ score: number; regex: RegExp }> = [
+    { score: 110, regex: /ekasa\s*global/i },
+    { score: 100, regex: /arch\s*point.*ekasa/i },
+    { score: 90, regex: /ekasa.*client\s*intake/i },
+    { score: 80, regex: /arch\s*point\s*wellness/i },
+    { score: 70, regex: /ekasa.*intake/i },
+    { score: 60, regex: /client\s*intake\s*form/i },
+    { score: 50, regex: /\bekasa\b/i },
+    { score: 40, regex: /intake\s*form/i },
+  ];
+
+  let best: { item: SpreadsheetListItem; score: number } | null = null;
+  for (const item of files) {
+    const name = item.name || '';
+    for (const p of patterns) {
+      if (p.regex.test(name)) {
+        if (!best || p.score > best.score) {
+          best = { item, score: p.score };
+        }
+        break;
+      }
+    }
+  }
+  return best?.item || null;
+}
+
 export function extractSpreadsheetId(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return '';
@@ -95,9 +209,9 @@ export function extractSpreadsheetId(input: string): string {
 
 export function extractMediaRefs(cellValue: string): string[] {
   if (!cellValue || !cellValue.trim()) return [];
-  // Google Forms separates multiple uploaded file links with ", " or newlines
+  // Split only on newlines OR commas that precede another http(s)/data URL so filenames with commas stay intact
   const parts = cellValue
-    .split(/[\n,]+/)
+    .split(/(?:[\n\r]+|,\s*(?=https?:\/\/|data:image\/))/g)
     .map((p) => p.trim())
     .filter((p) => /^https?:\/\//i.test(p) || /^data:image\//i.test(p));
   return parts;
@@ -106,6 +220,10 @@ export function extractMediaRefs(cellValue: string): string[] {
 export function extractDriveFileId(url: string): string | null {
   const trimmed = url.trim();
   if (!trimmed) return null;
+  // Strictly match Google Drive / Google Docs URLs only — never hijack Tally, S3, Dropbox, or CDN URLs!
+  if (!/(?:^https?:\/\/)?(?:drive|docs)\.google\.com\b/i.test(trimmed)) {
+    return null;
+  }
   const patterns = [
     /[?&]id=([a-zA-Z0-9_-]{15,})/,
     /\/file\/d\/([a-zA-Z0-9_-]{15,})/,
@@ -186,23 +304,39 @@ export function normalizePaymentStatus(raw: string): PaymentStatus {
   return 'pending';
 }
 
-export function buildSheetRowKey(clientName: string, birthDate: string, clientEmail: string): string {
+export function buildSheetRowKey(
+  clientName: string,
+  birthDate: string,
+  clientEmail: string,
+  submissionId?: string
+): string {
+  const subPart = (submissionId || '').trim();
+  if (subPart) return `sub:${subPart}`;
   const emailPart = clientEmail.trim().toLowerCase();
   const namePart = clientName.trim().toLowerCase().replace(/\s+/g, ' ');
   return emailPart ? `${emailPart}|${birthDate}` : `${namePart}|${birthDate}`;
 }
 
-export function isRowAlreadyInCRM(row: ParsedSheetClientRow, existingAssessments: ClientAssessment[]): boolean {
+export function findExistingAssessmentInCRM(
+  row: ParsedSheetClientRow,
+  existingAssessments: ClientAssessment[]
+): ClientAssessment | null {
   const rowEmail = row.clientEmail.trim().toLowerCase();
   const rowName = row.clientName.trim().toLowerCase().replace(/\s+/g, ' ');
-  return existingAssessments.some((a) => {
-    const aEmail = (a.clientEmail || '').trim().toLowerCase();
-    const aName = a.clientName.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (rowEmail && aEmail && aEmail === rowEmail && a.birthDate === row.birthDate) {
-      return true;
-    }
-    return aName === rowName && a.birthDate === row.birthDate && a.birthTime === row.birthTime;
-  });
+  return (
+    existingAssessments.find((a) => {
+      const aEmail = (a.clientEmail || '').trim().toLowerCase();
+      const aName = a.clientName.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (rowEmail && aEmail && aEmail === rowEmail && a.birthDate === row.birthDate) {
+        return true;
+      }
+      return aName === rowName && a.birthDate === row.birthDate && a.birthTime === row.birthTime;
+    }) || null
+  );
+}
+
+export function isRowAlreadyInCRM(row: ParsedSheetClientRow, existingAssessments: ClientAssessment[]): boolean {
+  return Boolean(findExistingAssessmentInCRM(row, existingAssessments));
 }
 
 export function autoDetectColumnMapping(headers: string[]): SheetColumnMapping {
@@ -212,7 +346,9 @@ export function autoDetectColumnMapping(headers: string[]): SheetColumnMapping {
   const normalized = headers.map((h) => h.trim().toLowerCase());
 
   const rules: Array<{ field: SheetMappedField; patterns: RegExp[] }> = [
-    { field: 'clientName', patterns: [/client\s*name/, /full\s*name/, /^name$/, /your\s*name/, /candidate/] },
+    { field: 'submissionId', patterns: [/submission\s*id/, /^sub\s*id$/] },
+    { field: 'submittedAt', patterns: [/submitted\s*at/, /timestamp/, /submission\s*date/] },
+    { field: 'clientName', patterns: [/client\s*full\s*name/, /client\s*name/, /full\s*name/, /^name$/, /your\s*name/, /candidate/] },
     { field: 'clientEmail', patterns: [/email/, /e-mail/, /gmail/] },
     { field: 'clientPhone', patterns: [/whatsapp/, /phone/, /mobile/, /contact\s*num/] },
     { field: 'gender', patterns: [/gender/, /^sex$/] },
@@ -221,7 +357,7 @@ export function autoDetectColumnMapping(headers: string[]): SheetColumnMapping {
     { field: 'birthPlace', patterns: [/place\s*of\s*birth/, /^pob$/, /birth\s*place/, /birth\s*city/, /^city$/] },
     { field: 'anniversaryDate', patterns: [/anniversary/, /marriage\s*date/] },
     { field: 'paymentStatus', patterns: [/payment\s*status/, /^payment$/] },
-    { field: 'paymentRef', patterns: [/payment\s*ref/, /transaction/, /^utr$/, /upi\s*ref/, /receipt/] },
+    { field: 'paymentRef', patterns: [/payment\s*ref/, /transaction/, /\butr\b/, /upi\s*ref/, /receipt/] },
     { field: 'faceUrl', patterns: [/face/, /portrait/, /selfie/, /headshot/] },
     { field: 'palmFrontUrl', patterns: [/right\s*palm/, /front\s*palm/, /dominant\s*palm/, /^palm(\s*photo|\s*image|\s*scan)?$/] },
     { field: 'palmSecondaryUrl', patterns: [/left\s*palm/, /secondary\s*palm/, /second\s*palm/, /other\s*palm/] },
@@ -278,11 +414,15 @@ export function parseRowsWithMapping(
     const primaryPalm = palmFrontRefs[0] || '';
     const secondaryPalm = palmSecRefs[0] || palmFrontRefs[1] || '';
 
+    const submissionId = getCell(row, 'submissionId');
+    const submittedAt = getCell(row, 'submittedAt');
     const resolvedName = clientName || clientEmail.split('@')[0] || `Sheet Client ${i + 2}`;
 
     results.push({
       rowNumber: i + 2,
-      rowKey: buildSheetRowKey(resolvedName, birthDate, clientEmail),
+      rowKey: buildSheetRowKey(resolvedName, birthDate, clientEmail, submissionId),
+      submissionId,
+      submittedAt,
       clientName: resolvedName,
       clientEmail,
       clientPhone: getCell(row, 'clientPhone'),
@@ -325,6 +465,11 @@ async function downloadFileFromUrlOrDrive(
 
   const driveId = extractDriveFileId(url);
   if (driveId) {
+    if (!accessToken) {
+      throw new Error(
+        'Connect Google Sheets & Drive to download Google Drive attachments.'
+      );
+    }
     const metaRes = await fetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?fields=id,name,mimeType`,
       {
@@ -354,19 +499,36 @@ async function downloadFileFromUrlOrDrive(
     };
   }
 
-  // Fallback for direct public HTTPS URLs via server SSRF-safe proxy
-  const proxied = await ApiClient.proxyFetchExternalMedia(url);
-  const byteChars = atob(proxied.base64);
-  const byteArr = new Uint8Array(byteChars.length);
-  for (let i = 0; i < byteChars.length; i++) {
-    byteArr[i] = byteChars.charCodeAt(i);
+  // Fast binary proxy for Tally, CDN, S3, and public HTTPS attachments (supports up to 25 MB phone photos)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const binaryRes = await ApiClient.proxyFetchExternalBlob(url);
+      if (binaryRes.blob && binaryRes.blob.size > 0) {
+        return {
+          blob: binaryRes.blob,
+          fileName: binaryRes.fileName || fallbackBaseName,
+          mimeType: binaryRes.mimeType || binaryRes.blob.type || 'image/jpeg',
+        };
+      }
+    } catch {
+      if (attempt === 1) {
+        // Fallback to JSON base64 proxy on final retry
+        const proxied = await ApiClient.proxyFetchExternalMedia(url);
+        const byteChars = atob(proxied.base64);
+        const byteArr = new Uint8Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i++) {
+          byteArr[i] = byteChars.charCodeAt(i);
+        }
+        const blob = new Blob([byteArr], { type: proxied.mimeType });
+        return {
+          blob,
+          fileName: proxied.fileName || fallbackBaseName,
+          mimeType: proxied.mimeType,
+        };
+      }
+    }
   }
-  const blob = new Blob([byteArr], { type: proxied.mimeType });
-  return {
-    blob,
-    fileName: proxied.fileName || fallbackBaseName,
-    mimeType: proxied.mimeType,
-  };
+  return null;
 }
 
 export class GoogleSheetsSyncService {
@@ -463,12 +625,13 @@ export class GoogleSheetsSyncService {
   public static async importClientRowIntoCRM(
     row: ParsedSheetClientRow,
     actor: TeamMember,
-    accessToken: string,
+    accessToken = '',
     options?: {
       autoOnboard?: boolean;
+      autoCompileReport?: boolean;
       onProgress?: (statusText: string) => void;
     }
-  ): Promise<{ assessmentId: string; clientName: string; mediaCount: number }> {
+  ): Promise<{ assessmentId: string; clientName: string; mediaCount: number; reportReady: boolean }> {
     const report = (msg: string) => {
       if (options?.onProgress) options.onProgress(msg);
     };
@@ -495,8 +658,8 @@ export class GoogleSheetsSyncService {
       // Fallback to default coordinates if offline geocoding fails
     }
 
-    // 2. Deterministic M2-M5 Astrology & Numerology
-    report(`Computing M2–M5 horoscope & numerology for ${row.clientName}...`);
+    // 2. Deterministic Astrology & Numerology
+    report(`Computing horoscope & numerology for ${row.clientName}...`);
     const astrologyData = await ApiClient.calculateAstrology({
       birthDate: row.birthDate,
       birthTime: row.birthTime,
@@ -505,7 +668,7 @@ export class GoogleSheetsSyncService {
       timezoneOffset: resolvedPlace.timezoneOffset,
     });
 
-    // 3. Download & compress Google Drive / Sheet Images
+    // 3. Download & compress all Sheet / Tally / Drive Images in parallel
     const mediaAttachments: Omit<AssessmentMediaRecord, 'uploadedAt'>[] = [];
     const imagePayload: Partial<
       Record<'face' | 'palm' | 'handwriting', { imageBase64: string; mimeType: string }>
@@ -517,17 +680,20 @@ export class GoogleSheetsSyncService {
       label: string
     ) => {
       if (!url) return null;
-      report(`Fetching ${label} from Google Drive for ${row.clientName}...`);
+      report(`Downloading ${label} for ${row.clientName}...`);
       try {
         const downloaded = await downloadFileFromUrlOrDrive(url, accessToken, mediaId);
-        if (!downloaded) return null;
-        if (!downloaded.mimeType.startsWith('image/') && !/\.(jpe?g|png|webp|gif|heic)$/i.test(downloaded.fileName)) {
-          return null;
-        }
-        const fileObj = new File([downloaded.blob], downloaded.fileName, {
-          type: downloaded.mimeType || 'image/jpeg',
+        if (!downloaded || downloaded.blob.size === 0) return null;
+        const looksLikeImage =
+          downloaded.mimeType.startsWith('image/') ||
+          downloaded.mimeType === 'application/octet-stream' ||
+          /\.(jpe?g|png|webp|gif|heic)$/i.test(downloaded.fileName) ||
+          /\.(jpe?g|png|webp|gif|heic)(\?|$)/i.test(url);
+        if (!looksLikeImage) return null;
+        const fileObj = new File([downloaded.blob], downloaded.fileName || `${mediaId}.jpg`, {
+          type: downloaded.mimeType.startsWith('image/') ? downloaded.mimeType : 'image/jpeg',
         });
-        const compressed = await compressImageFile(fileObj, 960, 0.8);
+        const compressed = await compressImageFile(fileObj, 920, 0.78);
         mediaAttachments.push({
           mediaId,
           fileName: compressed.fileName,
@@ -535,29 +701,31 @@ export class GoogleSheetsSyncService {
           dataUrl: compressed.dataUrl,
         });
         return compressed;
-      } catch {
+      } catch (err) {
+        console.warn(`[SheetSync] Skipped ${label} for ${row.clientName}:`, err);
         return null;
       }
     };
 
-    const faceComp = await fetchAndCompressImageSlot(row.faceUrl, 'face', 'Face Photo');
-    if (faceComp) imagePayload.face = { imageBase64: faceComp.base64, mimeType: faceComp.mimeType };
+    const [faceComp, palmFrontComp, palmSecComp, hwComp] = await Promise.all([
+      fetchAndCompressImageSlot(row.faceUrl, 'face', 'Face Photo'),
+      fetchAndCompressImageSlot(row.palmFrontUrl, 'palm_front', 'Right Palm'),
+      fetchAndCompressImageSlot(row.palmSecondaryUrl, 'palm_secondary', 'Left Palm'),
+      fetchAndCompressImageSlot(row.handwritingUrl, 'handwriting', 'Handwriting'),
+    ]);
 
-    const palmFrontComp = await fetchAndCompressImageSlot(row.palmFrontUrl, 'palm_front', 'Primary Palm');
-    const palmSecComp = await fetchAndCompressImageSlot(row.palmSecondaryUrl, 'palm_secondary', 'Secondary Palm');
+    if (faceComp) imagePayload.face = { imageBase64: faceComp.base64, mimeType: faceComp.mimeType };
     const chosenPalm = palmFrontComp || palmSecComp;
     if (chosenPalm) imagePayload.palm = { imageBase64: chosenPalm.base64, mimeType: chosenPalm.mimeType };
-
-    const hwComp = await fetchAndCompressImageSlot(row.handwritingUrl, 'handwriting', 'Handwriting');
     if (hwComp) imagePayload.handwriting = { imageBase64: hwComp.base64, mimeType: hwComp.mimeType };
 
-    // 4. AI Batch Inspection for M6-M8
+    // 4. Batch Image Inspection for M6-M8
     let batchImageResults: Record<
       string,
       { structuredDraft?: Record<string, unknown>; practitionerNote?: string; error?: string }
     > = {};
     if (Object.keys(imagePayload).length > 0) {
-      report(`Inspecting uploaded photos with AI for ${row.clientName}...`);
+      report(`Inspecting uploaded photos for ${row.clientName}...`);
       try {
         batchImageResults = await ApiClient.extractBatchSkillDrafts(imagePayload);
       } catch {
@@ -683,7 +851,7 @@ export class GoogleSheetsSyncService {
         status: 'draft',
         structuredData: faceDraft as unknown as Record<string, unknown>,
         verifiedNotes: batchImageResults.face?.practitionerNote
-          ? `[AI Sheet Draft] ${batchImageResults.face.practitionerNote}`
+          ? `[Sheet Draft] ${batchImageResults.face.practitionerNote}`
           : 'Imported from Google Sheet; awaiting IT verification.',
         confirmedByUid: '',
         confirmedByName: '',
@@ -693,7 +861,7 @@ export class GoogleSheetsSyncService {
         status: 'draft',
         structuredData: palmDraft as unknown as Record<string, unknown>,
         verifiedNotes: batchImageResults.palm?.practitionerNote
-          ? `[AI Sheet Draft] ${batchImageResults.palm.practitionerNote}`
+          ? `[Sheet Draft] ${batchImageResults.palm.practitionerNote}`
           : 'Imported from Google Sheet; awaiting IT verification.',
         confirmedByUid: '',
         confirmedByName: '',
@@ -703,7 +871,7 @@ export class GoogleSheetsSyncService {
         status: 'draft',
         structuredData: hwDraft as unknown as Record<string, unknown>,
         verifiedNotes: batchImageResults.handwriting?.practitionerNote
-          ? `[AI Sheet Draft] ${batchImageResults.handwriting.practitionerNote}`
+          ? `[Sheet Draft] ${batchImageResults.handwriting.practitionerNote}`
           : 'Imported from Google Sheet; awaiting IT verification.',
         confirmedByUid: '',
         confirmedByName: '',
@@ -754,15 +922,25 @@ export class GoogleSheetsSyncService {
       { mediaAttachments }
     );
 
-    if (options?.autoOnboard || row.paymentStatus === 'verified' || row.paymentStatus === 'paid' || row.paymentRef) {
+    const shouldAutoCompile = options?.autoCompileReport !== false;
+    const shouldAutoOnboard = Boolean(options?.autoOnboard) || shouldAutoCompile;
+
+    if (shouldAutoOnboard || row.paymentStatus === 'verified' || row.paymentStatus === 'paid' || row.paymentRef) {
       const assignedCode = `APW-EKS-${new Date().getFullYear()}-${created.id.slice(-5).toUpperCase()}`;
       await AssessmentRepository.verifyOnboardingAndPayment(
         created.id,
         {
-          clientCode: options?.autoOnboard ? assignedCode : 'PENDING',
-          paymentStatus: row.paymentStatus === 'verified' ? 'verified' : row.paymentStatus === 'paid' ? 'paid' : options?.autoOnboard ? 'verified' : 'pending',
-          paymentRef: row.paymentRef || (options?.autoOnboard ? 'Google Sheet Auto-Sync' : ''),
-          onboardingVerified: Boolean(options?.autoOnboard),
+          clientCode: shouldAutoOnboard ? assignedCode : 'PENDING',
+          paymentStatus:
+            row.paymentStatus === 'verified'
+              ? 'verified'
+              : row.paymentStatus === 'paid'
+                ? 'paid'
+                : shouldAutoOnboard
+                  ? 'verified'
+                  : 'pending',
+          paymentRef: row.paymentRef || (shouldAutoOnboard ? 'Sheet Auto-Sync' : ''),
+          onboardingVerified: shouldAutoOnboard,
           assignedCounsellorUid: actor.uid,
           clientEmail: row.clientEmail,
           clientPhone: row.clientPhone,
@@ -772,10 +950,163 @@ export class GoogleSheetsSyncService {
       );
     }
 
+    let reportReady = false;
+    if (shouldAutoCompile) {
+      try {
+        report(`Scoring all skill models & building EKASA SEED report for ${row.clientName}...`);
+        const mandatoryCoreSkills: SkillVerificationRecord[] = drafts.slice(0, 5).map((d) => ({
+          ...d,
+          status: 'confirmed',
+          confirmedByUid: actor.uid,
+          confirmedByName: actor.displayName,
+        }));
+
+        for (let idx = 0; idx < mandatoryCoreSkills.length; idx++) {
+          await AssessmentRepository.saveSkillVerification(
+            created.id,
+            mandatoryCoreSkills[idx],
+            idx + 1,
+            actor
+          );
+        }
+
+        const compiled = await ApiClient.compileLockedCore({
+          face: faceDraft,
+          palm: palmDraft,
+          handwriting: hwDraft,
+          astrology: astrologyData,
+          voice: voiceData,
+          chakra: chakraDraft,
+        });
+
+        const phrasing = await ApiClient.phraseLockedReport({
+          clientName: row.clientName,
+          gender: row.gender,
+          coreData: compiled.coreData,
+        });
+
+        await AssessmentRepository.saveLockedReport(
+          created.id,
+          {
+            reportId: 'current',
+            status: 'core_locked',
+            integrityHash: compiled.integrityHash,
+            coreData: compiled.coreData,
+            phrasing,
+            lockedByUid: actor.uid,
+            lockedByName: actor.displayName,
+          },
+          false,
+          actor
+        );
+        await AssessmentRepository.finalizeReport(created.id, phrasing, actor);
+        reportReady = true;
+      } catch (err) {
+        console.warn(`[SheetSync] Auto-report build deferred for ${row.clientName}:`, err);
+      }
+    }
+
     return {
       assessmentId: created.id,
       clientName: created.clientName,
       mediaCount: mediaAttachments.length,
+      reportReady,
     };
+  }
+
+  public static async updateExistingClientFromSheetRow(
+    existing: ClientAssessment,
+    row: ParsedSheetClientRow,
+    actor: TeamMember,
+    accessToken = '',
+    options?: {
+      onProgress?: (statusText: string) => void;
+    }
+  ): Promise<{ updatedFields: number; mediaAdded: number }> {
+    const report = (msg: string) => {
+      if (options?.onProgress) options.onProgress(msg);
+    };
+
+    report(`Checking updates & photos for ${existing.clientName}...`);
+    const nextPaymentStatus: PaymentStatus =
+      existing.paymentStatus === 'verified'
+        ? 'verified'
+        : row.paymentStatus === 'verified'
+          ? 'verified'
+          : row.paymentStatus === 'paid'
+            ? 'paid'
+            : existing.paymentStatus || 'pending';
+
+    const nextPaymentRef = row.paymentRef || existing.paymentRef || '';
+    const nextPhone = row.clientPhone || existing.clientPhone || '';
+    const nextEmail = row.clientEmail || existing.clientEmail || '';
+    const nextAnniversary = row.anniversaryDate || existing.anniversaryDate || '';
+    const nextClientCode =
+      existing.clientCode && existing.clientCode !== 'PENDING'
+        ? existing.clientCode
+        : `APW-EKS-${new Date().getFullYear()}-${existing.id.slice(-5).toUpperCase()}`;
+
+    await AssessmentRepository.verifyOnboardingAndPayment(
+      existing.id,
+      {
+        clientName: row.clientName || existing.clientName,
+        clientCode: nextClientCode,
+        paymentStatus: nextPaymentStatus,
+        paymentRef: nextPaymentRef,
+        onboardingVerified: Boolean(existing.onboardingVerified),
+        assignedCounsellorUid: existing.assignedCounsellorUid || actor.uid,
+        clientPhone: nextPhone,
+        clientEmail: nextEmail,
+        anniversaryDate: nextAnniversary,
+      },
+      actor
+    );
+
+    const existingMedia = await AssessmentRepository.getAssessmentMedia(existing.id);
+    const slotPairs: Array<{
+      url: string;
+      mediaId: 'face' | 'palm_front' | 'palm_secondary' | 'handwriting' | 'genius_insights';
+      label: string;
+    }> = [
+      { url: row.faceUrl, mediaId: 'face', label: 'Face Photo' },
+      { url: row.palmFrontUrl, mediaId: 'palm_front', label: 'Right Palm' },
+      { url: row.palmSecondaryUrl, mediaId: 'palm_secondary', label: 'Left Palm' },
+      { url: row.handwritingUrl, mediaId: 'handwriting', label: 'Handwriting' },
+      { url: row.geniusInsightsUrl, mediaId: 'genius_insights', label: 'Genius Insights' },
+    ];
+
+    let mediaAdded = 0;
+    const missingSlots = slotPairs.filter((slot) => Boolean(slot.url) && !existingMedia[slot.mediaId]);
+
+    await Promise.all(
+      missingSlots.map(async (slot) => {
+        report(`Downloading ${slot.label} for ${existing.clientName}...`);
+        try {
+          const downloaded = await downloadFileFromUrlOrDrive(slot.url, accessToken, slot.mediaId);
+          if (!downloaded || downloaded.blob.size === 0) return;
+          const looksLikeImage =
+            downloaded.mimeType.startsWith('image/') ||
+            downloaded.mimeType === 'application/octet-stream' ||
+            /\.(jpe?g|png|webp|gif|heic)$/i.test(downloaded.fileName) ||
+            /\.(jpe?g|png|webp|gif|heic)(\?|$)/i.test(slot.url);
+          if (!looksLikeImage) return;
+          const fileObj = new File([downloaded.blob], downloaded.fileName || `${slot.mediaId}.jpg`, {
+            type: downloaded.mimeType.startsWith('image/') ? downloaded.mimeType : 'image/jpeg',
+          });
+          const compressed = await compressImageFile(fileObj, 920, 0.78);
+          await AssessmentRepository.saveAssessmentMediaItem(existing.id, {
+            mediaId: slot.mediaId,
+            fileName: compressed.fileName,
+            mimeType: compressed.mimeType,
+            dataUrl: compressed.dataUrl,
+          });
+          mediaAdded += 1;
+        } catch (err) {
+          console.warn(`[SheetSync] Could not backfill ${slot.label} for ${existing.clientName}:`, err);
+        }
+      })
+    );
+
+    return { updatedFields: 1, mediaAdded };
   }
 }

@@ -1,4 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
 import type { ChakraData } from '../../src/types/ekasa.ts';
 
 const CHAKRA_CENTERS = [
@@ -18,6 +17,10 @@ function classifyState(score: number): 'Balanced' | 'Overactive' | 'Underactive'
 }
 
 export class GeniusInsightsParser {
+  /**
+   * 100% Deterministic parser for Genius Insights JSON, CSV, and text exports.
+   * Zero external AI API calls.
+   */
   public static async parseReport(params: {
     fileName: string;
     textContent?: string;
@@ -26,8 +29,48 @@ export class GeniusInsightsParser {
   }): Promise<ChakraData> {
     const raw = params.textContent?.trim() || '';
 
-    // 1. Deterministic JSON or tabular text scan first
     if (raw) {
+      // 1. Direct JSON structure check
+      try {
+        const parsedJson = JSON.parse(raw) as Record<string, unknown>;
+        if (parsedJson && typeof parsedJson === 'object') {
+          const centersFromJson: Array<{ name: string; balanceScore: number; state: 'Balanced' | 'Overactive' | 'Underactive' }> = [];
+          const rawCenters = Array.isArray(parsedJson.centers) ? parsedJson.centers : null;
+          if (rawCenters && rawCenters.length >= 4) {
+            for (const item of rawCenters) {
+              if (item && typeof item === 'object') {
+                const rec = item as Record<string, unknown>;
+                const score = Math.max(10, Math.min(100, Math.round(Number(rec.balanceScore ?? rec.score ?? 72))));
+                centersFromJson.push({
+                  name: String(rec.name || 'Energy Center'),
+                  balanceScore: score,
+                  state: classifyState(score),
+                });
+              }
+            }
+          } else {
+            for (const c of CHAKRA_CENTERS) {
+              const direct = parsedJson[c.key] ?? parsedJson[c.name];
+              if (typeof direct === 'number' || (typeof direct === 'string' && /^\d+$/.test(direct))) {
+                const score = Math.max(10, Math.min(100, Math.round(Number(direct))));
+                centersFromJson.push({ name: c.name, balanceScore: score, state: classifyState(score) });
+              }
+            }
+          }
+          if (centersFromJson.length >= 4) {
+            return {
+              provided: true,
+              sourceFileName: params.fileName,
+              notes: `Parsed ${centersFromJson.length} chakra centers deterministically from JSON report "${params.fileName}".`,
+              centers: centersFromJson,
+            };
+          }
+        }
+      } catch {
+        // Continue to regex/CSV tabular extraction
+      }
+
+      // 2. Deterministic regex/CSV text scan
       const extracted = new Map<string, number>();
       const patterns: Array<{ name: string; regexes: RegExp[] }> = [
         { name: 'Root (Muladhara)', regexes: [/(?:root|muladhara|1st\s*chakra)[^0-9]{0,25}(\d{1,3})/i] },
@@ -64,90 +107,14 @@ export class GeniusInsightsParser {
         return {
           provided: true,
           sourceFileName: params.fileName,
-          notes: `Parsed ${extracted.size}/7 chakra centers deterministically from Genius Insights report "${params.fileName}".`,
+          notes: `Parsed ${extracted.size}/7 chakra centers deterministically from "${params.fileName}".`,
           centers,
         };
       }
     }
 
-    // 2. Gemini structured extraction when Genius Insights file is an unstructured report or screenshot
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (apiKey && (raw.length > 10 || (params.imageBase64 && params.mimeType))) {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
-
-      const inputParts: Array<{ type: 'image'; mime_type: string; data: string } | { type: 'text'; text: string }> = [];
-      if (params.imageBase64 && params.mimeType) {
-        inputParts.push({
-          type: 'image',
-          mime_type: params.mimeType,
-          data: params.imageBase64,
-        });
-      }
-      inputParts.push({
-        type: 'text',
-        text: `Extract the 7 Chakra energetic scores (0-100) and energetic observation summary from this Genius Insights voice/bio-scan report (${params.fileName}):\n${raw.slice(0, 8000)}`,
-      });
-
-      const interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
-        system_instruction:
-          'You extract numeric 0-100 Chakra center readings from Genius Insights reports cleanly without inventing unsupported medical diagnoses.',
-        input: inputParts,
-        store: false,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              root: { type: 'integer' },
-              sacral: { type: 'integer' },
-              solar: { type: 'integer' },
-              heart: { type: 'integer' },
-              throat: { type: 'integer' },
-              thirdEye: { type: 'integer' },
-              crown: { type: 'integer' },
-              summaryNote: { type: 'string' },
-            },
-            required: ['root', 'sacral', 'solar', 'heart', 'throat', 'thirdEye', 'crown', 'summaryNote'],
-          },
-        },
-      });
-
-      const outText = interaction.output_text?.trim();
-      if (outText) {
-        const parsed = JSON.parse(outText) as Record<string, unknown>;
-        const nums = [
-          Number(parsed.root) || 74,
-          Number(parsed.sacral) || 72,
-          Number(parsed.solar) || 70,
-          Number(parsed.heart) || 78,
-          Number(parsed.throat) || 73,
-          Number(parsed.thirdEye) || 76,
-          Number(parsed.crown) || 75,
-        ].map((v) => Math.max(10, Math.min(100, Math.round(v))));
-
-        return {
-          provided: true,
-          sourceFileName: params.fileName,
-          notes:
-            typeof parsed.summaryNote === 'string' && parsed.summaryNote.trim()
-              ? parsed.summaryNote.trim()
-              : `Extracted from Genius Insights file "${params.fileName}".`,
-          centers: CHAKRA_CENTERS.map((c, idx) => ({
-            name: c.name,
-            balanceScore: nums[idx],
-            state: classifyState(nums[idx]),
-          })),
-        };
-      }
-    }
-
     throw new Error(
-      'Could not extract Chakra center values automatically from this file. Upload a Genius Insights CSV/TXT/JSON/Image report or enter scores manually.'
+      'No numeric Chakra readings found in this file. Upload a Genius Insights CSV, TXT, or JSON export, or enter the 7 center scores manually in the Chakra tab.'
     );
   }
 }

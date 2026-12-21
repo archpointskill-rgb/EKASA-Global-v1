@@ -21,6 +21,9 @@ import {
   X,
   RefreshCw,
   LayoutDashboard,
+  ChevronDown,
+  Search,
+  Palette,
 } from 'lucide-react';
 import {
   auth,
@@ -30,12 +33,13 @@ import {
   signOutWorkspace,
 } from './services/firebase';
 import { AssessmentRepository } from './services/AssessmentRepository';
-import { ApiClient } from './services/ApiClient';
+import { ApiClient, type SkillDefinitionSummary } from './services/ApiClient';
 import {
   getEffectivePermissions,
   type AssessmentMediaRecord,
   type ClientAssessment,
   type ClientFormInvite,
+  type ClientLead,
   type DeliveryStatus,
   type FeaturePermission,
   type LockedReportDocument,
@@ -60,6 +64,19 @@ import { NotificationsView } from './components/NotificationsView';
 import { ProfileSettingsView } from './components/ProfileSettingsView';
 import { SkillsReferenceView } from './components/SkillsReferenceView';
 import { TeamGovernanceView } from './components/TeamGovernanceView';
+import { ClientStatusView } from './components/ClientStatusView';
+import { Client360Drawer } from './components/Client360Drawer';
+import { loadSavedSheetConfig } from './components/GoogleSheetSyncCard';
+import { EkasaDesignStudioView } from './design-system/EkasaDesignStudioView';
+import { EkasaMainLogo, PoweredByApw } from './components/BrandMarks';
+import { applyEkasaTokensToDocument, loadEkasaTokens } from './design-system/themeStore';
+import {
+  GoogleSheetsSyncService,
+  autoDetectColumnMapping,
+  isRowAlreadyInCRM,
+  parseCsvText,
+  parseRowsWithMapping,
+} from './services/GoogleSheetsSyncService';
 
 type WorkspaceView =
   | 'dashboard'
@@ -73,13 +90,15 @@ type WorkspaceView =
   | 'notifications'
   | 'skills'
   | 'team'
+  | 'design_studio'
   | 'profile';
 
-type NavGroup = 'Workspace' | 'Processing & Delivery' | 'Administration';
+type NavGroup = 'Daily' | 'More & Admin';
 
 interface NavModule {
   id: WorkspaceView;
   label: string;
+  shortLabel?: string;
   group: NavGroup;
   icon: typeof FolderKanban;
   anyOfPermissions?: FeaturePermission[];
@@ -90,87 +109,99 @@ interface NavModule {
 const MODULE_NAV_ITEMS: NavModule[] = [
   {
     id: 'dashboard',
-    label: 'Dashboard',
-    group: 'Workspace',
+    label: 'Command Center',
+    shortLabel: 'Home',
+    group: 'Daily',
     icon: LayoutDashboard,
     anyOfPermissions: ['onboarding_desk', 'batch_upload', 'it_workbench'],
   },
   {
     id: 'employee_desk',
-    label: 'CRM & Onboarding',
-    group: 'Workspace',
+    label: 'Leads & Onboarding',
+    shortLabel: 'Leads',
+    group: 'Daily',
     icon: UserCheck,
     anyOfPermissions: ['onboarding_desk'],
   },
   {
-    id: 'batch_intake',
-    label: 'New Client Upload',
-    group: 'Workspace',
-    icon: Upload,
-    anyOfPermissions: ['batch_upload'],
-  },
-  {
     id: 'assessments',
-    label: 'IT Dossiers',
-    group: 'Processing & Delivery',
+    label: 'Pipeline',
+    shortLabel: 'Pipeline',
+    group: 'Daily',
     icon: FolderKanban,
     anyOfPermissions: ['it_workbench', 'onboarding_desk'],
   },
   {
-    id: 'workbench',
-    label: 'IT Workbench',
-    group: 'Processing & Delivery',
-    icon: SlidersHorizontal,
-    anyOfPermissions: ['it_workbench'],
-    requiresAssessment: true,
-  },
-  {
     id: 'counselling',
-    label: 'Counselling & Meet',
-    group: 'Processing & Delivery',
+    label: 'Counselling',
+    shortLabel: 'Meet',
+    group: 'Daily',
     icon: Video,
     anyOfPermissions: ['counselling_portal'],
   },
   {
-    id: 'report',
-    label: 'A4 Report & Export',
-    group: 'Processing & Delivery',
-    icon: FileText,
-    anyOfPermissions: ['report_export_delivery'],
-    requiresAssessment: true,
-  },
-  {
     id: 'notifications',
-    label: 'Alerts & Schedule',
-    group: 'Processing & Delivery',
+    label: 'PR & Nurture',
+    shortLabel: 'Nurture',
+    group: 'Daily',
     icon: Bell,
     anyOfPermissions: ['notifications_birthdays'],
   },
   {
     id: 'skills',
-    label: 'Skills Studio',
-    group: 'Administration',
+    label: 'Skill Models',
+    group: 'More & Admin',
     icon: BookOpen,
     anyOfPermissions: ['skills_zip_editor', 'it_workbench', 'counselling_portal'],
   },
   {
+    id: 'batch_intake',
+    label: 'Add Client',
+    group: 'More & Admin',
+    icon: Upload,
+    anyOfPermissions: ['batch_upload'],
+  },
+  {
+    id: 'workbench',
+    label: 'Assessment',
+    group: 'More & Admin',
+    icon: SlidersHorizontal,
+    anyOfPermissions: ['it_workbench'],
+    requiresAssessment: true,
+  },
+  {
+    id: 'report',
+    label: 'Final Report',
+    group: 'More & Admin',
+    icon: FileText,
+    anyOfPermissions: ['report_export_delivery'],
+    requiresAssessment: true,
+  },
+  {
     id: 'team',
-    label: 'Team & Permissions',
-    group: 'Administration',
+    label: 'Admin Portal',
+    group: 'More & Admin',
     icon: ShieldCheck,
     anyOfPermissions: ['team_admin_panel'],
   },
   {
+    id: 'design_studio',
+    label: 'Design Studio',
+    group: 'More & Admin',
+    icon: Palette,
+    anyOfPermissions: ['team_admin_panel'],
+  },
+  {
     id: 'client_portal',
-    label: 'Client Form Page',
-    group: 'Administration',
+    label: 'Intake Form',
+    group: 'More & Admin',
     icon: UserCheck,
     anyOfPermissions: ['client_portal_access'],
   },
   {
     id: 'profile',
-    label: 'Profile & CV',
-    group: 'Administration',
+    label: 'My Profile',
+    group: 'More & Admin',
     icon: User,
     alwaysVisible: true,
   },
@@ -274,6 +305,16 @@ function EkasaWorkspace() {
   const [workspaceConnected, setWorkspaceConnected] = useState(false);
 
   const [incomingInvite] = useState(() => parseIncomingInviteToken());
+  const [incomingUserInviteId, setIncomingUserInviteId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const id = new URLSearchParams(window.location.search).get('userInvite')?.trim();
+    return id && /^[a-zA-Z0-9_-]{8,128}$/.test(id) ? id : null;
+  });
+  const [incomingTrackToken] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    const t = new URLSearchParams(window.location.search).get('track')?.trim();
+    return t && t.length >= 16 ? t : null;
+  });
   const [inviteBypassed, setInviteBypassed] = useState(false);
   const [activeInvite, setActiveInvite] = useState<ClientFormInvite | null>(null);
   const [inviteStatusError, setInviteStatusError] = useState<string | null>(null);
@@ -287,14 +328,77 @@ function EkasaWorkspace() {
   const [initialHandoff] = useState(() => parseIncomingSuiteHandoff());
   const [activeView, setActiveView] = useState<WorkspaceView>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showMoreNav, setShowMoreNav] = useState(true);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const mainViewportRef = useRef<HTMLElement | null>(null);
 
   const [assessments, setAssessments] = useState<ClientAssessment[]>([]);
+  const [leads, setLeads] = useState<ClientLead[]>([]);
   const [staffDirectory, setStaffDirectory] = useState<StaffDirectoryEntry[]>([]);
+  const [skillDefs, setSkillDefs] = useState<Record<string, SkillDefinitionSummary>>({});
+  const [focusedSkillId, setFocusedSkillId] = useState<string | null>(null);
   const [loadingAssessments, setLoadingAssessments] = useState(false);
   const [selectedAssessment, setSelectedAssessment] = useState<ClientAssessment | null>(null);
+  const [client360AssessmentId, setClient360AssessmentId] = useState<string | null>(null);
   const [crmFocusAssessmentId, setCrmFocusAssessmentId] = useState<string | null>(null);
+  const [crmDeskInitialMode, setCrmDeskInitialMode] = useState<'leads' | 'onboarding'>('onboarding');
+  const [leadConversionContext, setLeadConversionContext] = useState<{
+    leadId: string;
+    prefill: BatchIntakePrefill;
+  } | null>(null);
   const [skillsMap, setSkillsMap] = useState<Partial<Record<SkillId, SkillVerificationRecord>>>({});
   const [lockedReport, setLockedReport] = useState<LockedReportDocument | null>(null);
+
+  const activeClient360 = useMemo(
+    () =>
+      client360AssessmentId
+        ? assessments.find((a) => a.id === client360AssessmentId) || null
+        : null,
+    [assessments, client360AssessmentId]
+  );
+
+  // Apply centralized EKASA Design Studio tokens on startup
+  useEffect(() => {
+    applyEkasaTokensToDocument(loadEkasaTokens());
+  }, []);
+
+  // Reset main viewport scroll cleanly when switching workspace views
+  useEffect(() => {
+    mainViewportRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeView]);
+
+  // Keyboard shortcut "/" to focus global search, Escape & outside click to close
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        document.activeElement?.tagName !== 'SELECT'
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        setGlobalSearchOpen(true);
+      } else if (e.key === 'Escape') {
+        setGlobalSearchOpen(false);
+        searchInputRef.current?.blur();
+      }
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setGlobalSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onMouseDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onMouseDown);
+    };
+  }, []);
 
   const syncSkillOverridesFromFirestore = useCallback(async () => {
     try {
@@ -306,24 +410,39 @@ function EkasaWorkspace() {
           version: skillRec.version,
           title: skillRec.title,
           methodology: skillRec.methodology,
+          sourceFramework: skillRec.sourceFramework,
           markdownRulebook: skillRec.markdownRulebook,
           mandatoryChecks: skillRec.mandatoryChecks,
+          outputContract: skillRec.outputContract,
+          isCustom: skillRec.isCustom,
+          weight: skillRec.weight,
+          reportSectionTitle: skillRec.reportSectionTitle,
+          customFields: skillRec.customFields,
         });
       }
     } catch {
       // Non-fatal if custom skill overrides not present yet
+    } finally {
+      try {
+        const defs = await ApiClient.getSkillDefinitions();
+        setSkillDefs(defs);
+      } catch {
+        // Non-fatal
+      }
     }
   }, []);
 
   const refreshAllStaffData = useCallback(async () => {
     setLoadingAssessments(true);
     try {
-      const [list, directory] = await Promise.all([
+      const [list, directory, leadList] = await Promise.all([
         AssessmentRepository.listAssessments(),
         AssessmentRepository.listStaffDirectory(),
+        AssessmentRepository.listClientLeads().catch(() => [] as ClientLead[]),
       ]);
       setAssessments(list);
       setStaffDirectory(directory);
+      setLeads(leadList);
       setSelectedAssessment((prev) =>
         prev ? list.find((item) => item.id === prev.id) ?? prev : null
       );
@@ -359,9 +478,18 @@ function EkasaWorkspace() {
       setWorkspaceConnected(Boolean(getCachedWorkspaceAccessToken()));
       try {
         const profile = await AssessmentRepository.ensureCurrentUserProfile(
-          incomingInvite.token ? { portalChoice: 'client' } : signInIntentRef.current
+          incomingInvite.token
+            ? { portalChoice: 'client' }
+            : { ...signInIntentRef.current, userInviteId: incomingUserInviteId }
         );
         setCurrentUser(profile);
+
+        if (incomingUserInviteId && typeof window !== 'undefined') {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('userInvite');
+          window.history.replaceState({}, '', url.toString());
+          setIncomingUserInviteId(null);
+        }
 
         if (incomingInvite.token) {
           setLoadingInvite(true);
@@ -488,6 +616,17 @@ function EkasaWorkspace() {
       currentUser,
       payload.mediaAttachments
     );
+    if (leadConversionContext?.leadId) {
+      try {
+        await AssessmentRepository.updateClientLead(leadConversionContext.leadId, {
+          status: 'converted',
+          convertedAssessmentId: created.id,
+        });
+      } catch {
+        // Non-fatal lead conversion link
+      }
+      setLeadConversionContext(null);
+    }
     await refreshAllStaffData();
     await loadAssessmentDetail(created);
     setActiveView(currentUser.role === 'employee' ? 'employee_desk' : 'workbench');
@@ -518,12 +657,43 @@ function EkasaWorkspace() {
       isExisting,
       currentUser
     );
+    try {
+      await AssessmentRepository.saveReportVersionSnapshot(
+        selectedAssessment.id,
+        report,
+        isExisting ? 'Updated Report Build' : 'Initial Report Build',
+        currentUser
+      );
+    } catch {
+      // Non-fatal version history snapshot
+    }
     await Promise.all([loadAssessmentDetail(selectedAssessment), refreshAllStaffData()]);
   };
 
   const handleFinalizeReport = async (phrasing: LockedReportDocument['phrasing']) => {
     if (!selectedAssessment || !currentUser) return;
     await AssessmentRepository.finalizeReport(selectedAssessment.id, phrasing, currentUser);
+    try {
+      const latest = await AssessmentRepository.getLockedReport(selectedAssessment.id);
+      if (latest) {
+        await AssessmentRepository.saveReportVersionSnapshot(
+          selectedAssessment.id,
+          latest,
+          'Finalized Edition',
+          currentUser
+        );
+      }
+    } catch {
+      // Non-fatal version history snapshot
+    }
+    try {
+      await AssessmentRepository.ensureAndSyncClientStatusLink({
+        ...selectedAssessment,
+        stage: 'finalized',
+      });
+    } catch {
+      // Non-fatal status link refresh
+    }
     await Promise.all([loadAssessmentDetail(selectedAssessment), refreshAllStaffData()]);
   };
 
@@ -538,8 +708,94 @@ function EkasaWorkspace() {
       currentUser,
       `Updated report delivery status to ${status}`
     );
+    try {
+      await AssessmentRepository.ensureAndSyncClientStatusLink({
+        ...selectedAssessment,
+        deliveryStatus: status,
+      });
+    } catch {
+      // Non-fatal status link refresh
+    }
     await Promise.all([loadAssessmentDetail(selectedAssessment), refreshAllStaffData()]);
   };
+
+  // App-wide Zero-Bottleneck Background Auto-Sync (keeps pulling new Sheet rows + photos + building reports even while working in Pipeline / Assessment / Report views)
+  const globalSyncBusyRef = useRef(false);
+  const globalSyncedKeysRef = useRef<Set<string>>(new Set());
+  const assessmentsLiveRef = useRef(assessments);
+  useEffect(() => {
+    assessmentsLiveRef.current = assessments;
+  }, [assessments]);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.role === 'client' || currentUser.status !== 'active') return;
+    // DashboardView already runs GoogleSheetSyncCard when activeView === 'dashboard'
+    if (activeView === 'dashboard') return;
+
+    const runGlobalSheetSync = async () => {
+      if (globalSyncBusyRef.current) return;
+      const cfg = loadSavedSheetConfig();
+      if (cfg.autoSync === false) return;
+      if (!cfg.publicSheetUrl && !cfg.spreadsheetId) return;
+
+      const token = getCachedWorkspaceAccessToken() || '';
+      globalSyncBusyRef.current = true;
+      try {
+        let headers: string[] = [];
+        let rows: string[][] = [];
+        if (cfg.publicSheetUrl) {
+          const res = await ApiClient.fetchPublicSheetCsv(cfg.publicSheetUrl);
+          const parsed = parseCsvText(res.csvText);
+          headers = parsed.headers;
+          rows = parsed.rows;
+        } else if (cfg.spreadsheetId && token) {
+          const tab = cfg.tabName || 'Sheet1';
+          const fetched = await GoogleSheetsSyncService.fetchSheetValues(cfg.spreadsheetId, tab, token);
+          headers = fetched.headers;
+          rows = fetched.rows;
+        }
+        if (headers.length === 0 || rows.length === 0) return;
+
+        const mapping =
+          cfg.mapping && Object.keys(cfg.mapping).length > 0
+            ? cfg.mapping
+            : autoDetectColumnMapping(headers);
+        const parsedRows = parseRowsWithMapping(rows, mapping);
+        const pending = parsedRows.filter(
+          (r) =>
+            !globalSyncedKeysRef.current.has(r.rowKey) &&
+            !isRowAlreadyInCRM(r, assessmentsLiveRef.current)
+        );
+        if (pending.length === 0) return;
+
+        let imported = 0;
+        for (const row of pending) {
+          globalSyncedKeysRef.current.add(row.rowKey);
+          try {
+            await GoogleSheetsSyncService.importClientRowIntoCRM(row, currentUser, token, {
+              autoOnboard: cfg.autoOnboard ?? true,
+              autoCompileReport: cfg.autoCompileReport ?? true,
+            });
+            imported += 1;
+          } catch {
+            globalSyncedKeysRef.current.delete(row.rowKey);
+          }
+        }
+        if (imported > 0) {
+          await refreshAllStaffData();
+        }
+      } catch {
+        // Silent retry on next background tick
+      } finally {
+        globalSyncBusyRef.current = false;
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      void runGlobalSheetSync();
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [activeView, currentUser, refreshAllStaffData]);
 
   // Notification badge counter
   const alertCount = useMemo(() => {
@@ -566,6 +822,11 @@ function EkasaWorkspace() {
           : assessments.filter((a) => a.stage === 'client_submitted' || a.stage === 'onboarding_verified').length;
     return milestoneCount + queueCount;
   }, [assessments, currentUser]);
+
+  // -1. Zero-login Client Report Progress Tracker (?track=...)
+  if (incomingTrackToken) {
+    return <ClientStatusView token={incomingTrackToken} />;
+  }
 
   // 0. Strict Form-Only Access when opened via 10-minute ?intakeToken= link
   if (incomingInvite.token && !inviteBypassed) {
@@ -628,39 +889,44 @@ function EkasaWorkspace() {
     }
 
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900">
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between">
-          <span className="text-base font-bold tracking-tight text-[#1E3A5F]">
-            Arch Point Wellness Pvt. Ltd. · EKASA 10-Min Intake Form
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-600 hidden sm:inline">{currentUser.email}</span>
+      <div className="ekasa-app-shell ekasa-app-surface h-dvh w-full overflow-hidden flex flex-col">
+        <header className="h-15 bg-[var(--ek-surface)] border-b border-[var(--ek-border)] px-4 sm:px-8 flex items-center justify-between gap-3 shrink-0 sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
+            <EkasaMainLogo size="xs" tone="light-bg" />
+            <span className="hidden md:inline-flex">
+              <PoweredByApw variant="inline" />
+            </span>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs text-[var(--ek-muted)] hidden sm:inline">{currentUser.email}</span>
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ek-charcoal)] bg-[var(--ek-surface)] border border-[var(--ek-border)] rounded-md hover:bg-[var(--ek-cream)] whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
             </button>
           </div>
         </header>
-        <main className="p-4 sm:p-8 max-w-6xl mx-auto">
-          <ClientPortalView
-            currentUser={currentUser}
-            invite={activeInvite}
-            inviteStatusError={inviteStatusError}
-            onSignOut={() => void handleSignOut()}
-            onSuperAdminResetPreview={
-              currentUser.role === 'super_admin'
-                ? () => {
-                    setInviteBypassed(true);
-                    void refreshAllStaffData();
-                    setActiveView('employee_desk');
-                  }
-                : undefined
-            }
-          />
+        <main className="flex-1 min-h-0 overflow-y-auto ek-scroll">
+          <div className="p-4 sm:p-8 max-w-6xl mx-auto">
+            <ClientPortalView
+              currentUser={currentUser}
+              invite={activeInvite}
+              inviteStatusError={inviteStatusError}
+              onSignOut={() => void handleSignOut()}
+              onSuperAdminResetPreview={
+                currentUser.role === 'super_admin'
+                  ? () => {
+                      setInviteBypassed(true);
+                      void refreshAllStaffData();
+                      setActiveView('employee_desk');
+                    }
+                  : undefined
+              }
+            />
+          </div>
         </main>
       </div>
     );
@@ -674,8 +940,26 @@ function EkasaWorkspace() {
         isAuthenticated={isAuthenticated}
         member={currentUser}
         errorMessage={authError}
+        incomingUserInviteId={incomingUserInviteId}
         onSignIn={(choice, role) => void handleSignIn(choice, role)}
         onSignOut={() => void handleSignOut()}
+        onRecheckStatus={async () => {
+          setAuthError(null);
+          try {
+            const refreshed = await AssessmentRepository.ensureCurrentUserProfile(
+              signInIntentRef.current
+            );
+            setCurrentUser(refreshed);
+            if (refreshed.status === 'active' && refreshed.role !== 'client') {
+              setActiveView(defaultViewForMember(refreshed));
+              await Promise.all([refreshAllStaffData(), syncSkillOverridesFromFirestore()]);
+            }
+          } catch (err) {
+            setAuthError(
+              err instanceof Error ? err.message : 'Unable to refresh account approval status.'
+            );
+          }
+        }}
       />
     );
   }
@@ -683,27 +967,30 @@ function EkasaWorkspace() {
   // 2. Strict Client Isolation Portal (Zero internal staff modules, client tables, or notifications)
   if (currentUser.role === 'client') {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900">
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between">
-          <div>
-            <span className="text-base font-bold tracking-tight text-[#1E3A5F]">
-              Arch Point Wellness Pvt. Ltd. · EKASA Global
+      <div className="ekasa-app-shell ekasa-app-surface h-dvh w-full overflow-hidden flex flex-col">
+        <header className="h-15 bg-[var(--ek-surface)] border-b border-[var(--ek-border)] px-4 sm:px-8 flex items-center justify-between gap-3 shrink-0 sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
+            <EkasaMainLogo size="xs" tone="light-bg" />
+            <span className="hidden md:inline-flex">
+              <PoweredByApw variant="inline" />
             </span>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-600 hidden sm:inline">{currentUser.email}</span>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs text-[var(--ek-muted)] hidden sm:inline">{currentUser.email}</span>
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ek-charcoal)] bg-[var(--ek-surface)] border border-[var(--ek-border)] rounded-md hover:bg-[var(--ek-cream)] whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
             </button>
           </div>
         </header>
-        <main className="p-4 sm:p-8 max-w-6xl mx-auto">
-          <ClientPortalView currentUser={currentUser} onSignOut={() => void handleSignOut()} />
+        <main className="flex-1 min-h-0 overflow-y-auto ek-scroll">
+          <div className="p-4 sm:p-8 max-w-6xl mx-auto">
+            <ClientPortalView currentUser={currentUser} onSignOut={() => void handleSignOut()} />
+          </div>
         </main>
       </div>
     );
@@ -719,74 +1006,130 @@ function EkasaWorkspace() {
   const activeNavTitle =
     visibleNavItems.find((n) => n.id === activeView)?.label || 'Workspace';
 
+  const isFullHeightReportView =
+    activeView === 'report' && Boolean(selectedAssessment) && hasPerm('report_export_delivery');
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex">
-      {/* Desktop Module-Wise Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col w-64 bg-white border-r border-slate-200 shrink-0">
-        <div className="px-5 py-3.5 border-b border-slate-200">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-700">
-            Arch Point Wellness
-          </div>
-          <div className="text-lg font-bold tracking-tight text-[#1E3A5F] whitespace-nowrap">
-            EKASA Global
-          </div>
+    <div className="ekasa-app-shell ekasa-app-surface h-dvh w-full overflow-hidden flex">
+      {/* Desktop EKASA Sidebar (Pinned Full-Height with Independent Vertical Scroll) */}
+      <aside className="no-print hidden lg:flex lg:flex-col w-64 h-full ek-sidebar shrink-0 overflow-hidden">
+        <div className="ek-sidebar-content px-5 py-3.5 border-b border-[var(--ek-nav-border)] flex flex-col gap-1.5 shrink-0">
+          <EkasaMainLogo size="sm" tone="light-bg" />
+          <PoweredByApw variant="inline" />
         </div>
 
-        <nav className="flex-1 p-3 space-y-5 overflow-y-auto">
-          {(['Workspace', 'Processing & Delivery', 'Administration'] as const).map((groupName) => {
-            const groupItems = visibleNavItems.filter((item) => item.group === groupName);
-            if (groupItems.length === 0) return null;
-            return (
-              <div key={groupName} className="space-y-1">
-                <div className="px-3 pb-1 text-[11px] font-semibold text-slate-400 tracking-wide">
-                  {groupName}
-                </div>
-                {groupItems.map((item) => {
+        <nav className="ek-sidebar-content flex-1 min-h-0 p-3 space-y-4 overflow-y-auto ek-scroll">
+          {/* 5 Core Daily Tabs */}
+          <div className="space-y-1">
+            <div className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ek-nav-heading)]">
+              Daily Workspace
+            </div>
+            {visibleNavItems
+              .filter((item) => item.group === 'Daily')
+              .map((item) => {
+                const Icon = item.icon;
+                const active = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveView(item.id)}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium whitespace-nowrap ek-nav-item ${
+                      active ? 'ek-nav-item-active font-semibold' : ''
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.id === 'notifications' && alertCount > 0 && (
+                      <span className="px-1.5 py-0.5 text-[11px] font-mono tabular-nums bg-[var(--ek-warning-bg)] text-[var(--ek-warning)] rounded font-semibold">
+                        {alertCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </div>
+
+          {/* Active Assessment Context Shortcuts */}
+          {selectedAssessment && (
+            <div className="space-y-1 pt-2 border-t border-[var(--ek-nav-border)]">
+              <div className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ek-nav-heading)] truncate">
+                Active: {selectedAssessment.clientName}
+              </div>
+              {visibleNavItems
+                .filter((item) => item.requiresAssessment)
+                .map((item) => {
                   const Icon = item.icon;
-                  const disabled = Boolean(item.requiresAssessment && !selectedAssessment);
                   const active = activeView === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      disabled={disabled}
                       onClick={() => setActiveView(item.id)}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
-                        active
-                          ? 'bg-[#1E3A5F] text-white'
-                          : disabled
-                            ? 'text-slate-300 cursor-not-allowed'
-                            : 'text-slate-700 hover:bg-slate-100'
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium whitespace-nowrap ek-nav-item ${
+                        active ? 'ek-nav-item-active font-semibold' : ''
                       }`}
                     >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      {item.id === 'notifications' && alertCount > 0 && (
-                        <span
-                          className={`text-[11px] font-mono tabular-nums ${
-                            active ? 'text-white/90' : 'text-amber-700 font-semibold'
-                          }`}
-                        >
-                          {alertCount}
-                        </span>
-                      )}
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
                     </button>
                   );
                 })}
-              </div>
-            );
-          })}
+            </div>
+          )}
+
+          {/* Collapsible More & Admin */}
+          <div className="space-y-1 pt-2 border-t border-[var(--ek-nav-border)]">
+            <button
+              type="button"
+              onClick={() => setShowMoreNav((v) => !v)}
+              className="w-full flex items-center justify-between px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ek-nav-heading)] hover:text-[var(--ek-nav-brand)]"
+            >
+              <span>Tools &amp; Admin</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${showMoreNav ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {(showMoreNav ||
+              visibleNavItems.some(
+                (i) => i.group === 'More & Admin' && !i.requiresAssessment && i.id === activeView
+              )) &&
+              visibleNavItems
+                .filter((item) => item.group === 'More & Admin' && !item.requiresAssessment)
+                .map((item) => {
+                  const Icon = item.icon;
+                  const active = activeView === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveView(item.id)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium whitespace-nowrap ek-nav-item ${
+                        active ? 'ek-nav-item-active font-semibold' : ''
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+          </div>
         </nav>
 
-        <div className="p-4 border-t border-slate-200 space-y-2.5">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-slate-900 truncate">
-              {currentUser.displayName}
+        <div className="ek-sidebar-content p-4 border-t border-[var(--ek-nav-border)] space-y-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-[var(--ek-primary)] text-white border border-[var(--ek-nav-border)] ek-display font-bold text-sm flex items-center justify-center shrink-0">
+              {(currentUser.displayName || 'E').slice(0, 2).toUpperCase()}
             </div>
-            <div className="text-[11px] text-slate-500 uppercase font-medium truncate">
-              {currentUser.role.replace('_', ' ')}
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[var(--ek-nav-brand)] truncate">
+                {currentUser.displayName}
+              </div>
+              <div className="text-[10.5px] text-[var(--ek-nav-heading)] uppercase font-medium truncate">
+                {currentUser.role.replace('_', ' ')}
+              </div>
             </div>
           </div>
 
@@ -794,7 +1137,7 @@ function EkasaWorkspace() {
             <button
               type="button"
               onClick={() => void handleReconnectWorkspace()}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ek-primary)] bg-[var(--ek-primary-soft)] border border-[var(--ek-border)] rounded-[var(--ek-radius-sm)] hover:brightness-95"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Authorize Google Workspace</span>
@@ -804,7 +1147,7 @@ function EkasaWorkspace() {
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ek-nav-signout-text)] bg-[var(--ek-nav-signout-bg)] border border-[var(--ek-nav-signout-border)] rounded-[var(--ek-radius-sm)] hover:opacity-90"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -812,25 +1155,27 @@ function EkasaWorkspace() {
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Module Header Bar */}
-        <header className="no-print h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Main Content Area (Locked Viewport Column with Sticky Top Navbar) */}
+      <div className="ekasa-shell-body flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        {/* Sticky Top Module Header Bar with Global Search */}
+        <header className="no-print h-15 bg-[var(--ek-surface)] border-b border-[var(--ek-border)] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 rounded"
+              className="lg:hidden p-1.5 text-[var(--ek-charcoal)] hover:bg-[var(--ek-cream)] rounded"
               aria-label="Toggle navigation"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <div className="flex items-center gap-2 text-sm text-slate-600 truncate">
-              <span className="font-medium text-slate-900">{activeNavTitle}</span>
+            <div className="flex items-center gap-2 text-sm text-[var(--ek-muted)] truncate">
+              <span className="ek-display text-xl font-bold text-[var(--ek-primary)]">
+                {activeNavTitle}
+              </span>
               {selectedAssessment && (activeView === 'workbench' || activeView === 'report') && (
                 <>
                   <span aria-hidden="true">/</span>
-                  <span className="truncate font-mono text-xs text-slate-500">
+                  <span className="truncate font-mono text-xs text-[var(--ek-muted)] hidden md:inline">
                     {selectedAssessment.clientCode} ({selectedAssessment.clientName})
                   </span>
                 </>
@@ -838,71 +1183,284 @@ function EkasaWorkspace() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* Global Instant Search */}
+          <div ref={searchBoxRef} className="relative flex-1 max-w-md mx-2">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={globalSearch}
+              onFocus={() => setGlobalSearchOpen(true)}
+              onChange={(e) => {
+                setGlobalSearch(e.target.value);
+                setGlobalSearchOpen(true);
+              }}
+              placeholder="Search clients, pages, or skill models... (/)"
+              className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:outline-none focus:border-[#1E3A5F]"
+            />
+            {globalSearch && (
+              <button
+                type="button"
+                onClick={() => setGlobalSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {globalSearchOpen && (() => {
+              const q = globalSearch.trim().toLowerCase();
+              const matchedClients = assessments
+                .filter((a) =>
+                  !q
+                    ? true
+                    : a.clientName.toLowerCase().includes(q) ||
+                      a.clientCode.toLowerCase().includes(q) ||
+                      (a.clientEmail || '').toLowerCase().includes(q) ||
+                      (a.clientPhone || '').toLowerCase().includes(q) ||
+                      a.birthPlace.toLowerCase().includes(q)
+                )
+                .slice(0, 5);
+              const matchedPages = visibleNavItems
+                .filter(
+                  (item) =>
+                    (!item.requiresAssessment || Boolean(selectedAssessment)) &&
+                    (!q || item.label.toLowerCase().includes(q))
+                )
+                .slice(0, 5);
+              const matchedSkills = Object.values(skillDefs)
+                .filter(
+                  (s) =>
+                    !q ||
+                    s.title.toLowerCase().includes(q) ||
+                    s.id.toLowerCase().includes(q) ||
+                    s.methodology.toLowerCase().includes(q)
+                )
+                .slice(0, 5);
+
+              const hasAny =
+                matchedClients.length > 0 || matchedPages.length > 0 || matchedSkills.length > 0;
+
+              return (
+                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-[70vh] overflow-y-auto divide-y divide-slate-100">
+                  {!hasAny ? (
+                    <div className="px-4 py-5 text-xs text-slate-500 text-center">
+                      No matching clients, pages, or skill models for &quot;{globalSearch}&quot;.
+                    </div>
+                  ) : (
+                    <>
+                      {matchedClients.length > 0 && (
+                        <div className="py-1.5">
+                          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Clients ({matchedClients.length})
+                          </div>
+                          {matchedClients.map((client) => {
+                            const hasReport =
+                              client.stage === 'core_locked' || client.stage === 'finalized';
+                            return (
+                              <div
+                                key={client.id}
+                                onClick={() => {
+                                  setGlobalSearchOpen(false);
+                                  setGlobalSearch('');
+                                  void handleSelectAssessment(
+                                    client,
+                                    hasPerm('it_workbench') ? 'workbench' : 'employee_desk'
+                                  );
+                                }}
+                                className="px-3 py-2 hover:bg-slate-50 cursor-pointer flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-medium text-slate-900 truncate">
+                                    {client.clientName}{' '}
+                                    <span className="font-mono text-[11px] text-slate-400">
+                                      {client.clientCode}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 truncate">
+                                    {client.birthPlace} · {client.clientPhone || client.clientEmail || '—'}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {hasReport && hasPerm('report_export_delivery') && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setGlobalSearchOpen(false);
+                                        setGlobalSearch('');
+                                        void handleSelectAssessment(client, 'report');
+                                      }}
+                                      className="px-2 py-0.5 text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100"
+                                    >
+                                      Report
+                                    </button>
+                                  )}
+                                  <span className="text-[11px] font-medium text-[#1E3A5F]">
+                                    Open
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {matchedPages.length > 0 && (
+                        <div className="py-1.5">
+                          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Pages
+                          </div>
+                          {matchedPages.map((page) => {
+                            const Icon = page.icon;
+                            return (
+                              <button
+                                key={page.id}
+                                type="button"
+                                onClick={() => {
+                                  setActiveView(page.id);
+                                  setGlobalSearchOpen(false);
+                                  setGlobalSearch('');
+                                }}
+                                className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-xs text-slate-800"
+                              >
+                                <Icon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span className="font-medium">{page.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {matchedSkills.length > 0 &&
+                        (hasPerm('skills_zip_editor') ||
+                          hasPerm('it_workbench') ||
+                          hasPerm('counselling_portal')) && (
+                          <div className="py-1.5">
+                            <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Skill Models
+                            </div>
+                            {matchedSkills.map((skill) => (
+                              <button
+                                key={skill.id}
+                                type="button"
+                                onClick={() => {
+                                  setFocusedSkillId(skill.id);
+                                  setActiveView('skills');
+                                  setGlobalSearchOpen(false);
+                                  setGlobalSearch('');
+                                }}
+                                className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="font-medium text-slate-800 truncate">
+                                  {skill.title}
+                                </span>
+                                <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                                  {skill.isCustom ? 'Add-On' : 'Core'} · {skill.weight ?? 15}%
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
             {hasPerm('notifications_birthdays') && (
               <button
                 type="button"
                 onClick={() => setActiveView('notifications')}
-                className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
-                title="Notifications, Birthdays & Meet Schedule"
+                className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+                title="PR & Nurture Hub"
               >
                 <Bell className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Alerts</span>
+                <span className="hidden sm:inline">PR &amp; Nurture</span>
                 {alertCount > 0 && (
-                  <span className="px-1.5 py-0.2 text-[11px] font-mono bg-amber-100 text-amber-800 rounded">
+                  <span className="px-1.5 py-0.2 text-[11px] font-mono bg-amber-100 text-amber-800 rounded tabular-nums">
                     {alertCount}
                   </span>
                 )}
               </button>
             )}
 
-            {hasPerm('batch_upload') && activeView !== 'batch_intake' && activeView !== 'dashboard' && (
+            {hasPerm('batch_upload') && activeView !== 'batch_intake' && (
               <button
                 type="button"
                 onClick={() => setActiveView('batch_intake')}
                 className="px-3 py-1.5 text-xs font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] whitespace-nowrap"
               >
-                New Client Upload
+                Add Client
               </button>
             )}
           </div>
         </header>
 
-        {/* Mobile Drawer */}
+        {/* Floating Scrollable Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="no-print lg:hidden bg-white border-b border-slate-200 p-3 space-y-1">
-            {visibleNavItems.map((item) => {
-              const Icon = item.icon;
-              const disabled = Boolean(item.requiresAssessment && !selectedAssessment);
-              return (
+          <div className="no-print lg:hidden fixed inset-x-0 top-15 bottom-14 z-40 ek-sidebar border-b border-[var(--ek-nav-border)] shadow-xl p-3 overflow-y-auto ek-scroll">
+            <div className="ek-sidebar-content space-y-1">
+              {visibleNavItems.map((item) => {
+                const Icon = item.icon;
+                const disabled = Boolean(item.requiresAssessment && !selectedAssessment);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      setActiveView(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium ek-nav-item ${
+                      activeView === item.id
+                        ? 'ek-nav-item-active font-semibold'
+                        : disabled
+                          ? 'opacity-40 cursor-not-allowed'
+                          : ''
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+              <div className="pt-3 mt-3 border-t border-[var(--ek-nav-border)]">
                 <button
-                  key={item.id}
                   type="button"
-                  disabled={disabled}
-                  onClick={() => {
-                    setActiveView(item.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-md ${
-                    activeView === item.id
-                      ? 'bg-[#1E3A5F] text-white'
-                      : disabled
-                        ? 'text-slate-300'
-                        : 'text-slate-700 hover:bg-slate-100'
-                  }`}
+                  onClick={() => void handleSignOut()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ek-nav-signout-text)] bg-[var(--ek-nav-signout-bg)] border border-[var(--ek-nav-signout-border)] rounded-[var(--ek-radius-sm)]"
                 >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out ({currentUser.displayName})</span>
                 </button>
-              );
-            })}
+              </div>
+            </div>
           </div>
         )}
 
-        {/* Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        {/* Independent Workspace Viewport (Locked for Report Reader; Independently Scrollable for Views) */}
+        <main
+          ref={mainViewportRef}
+          className={
+            isFullHeightReportView
+              ? 'ekasa-main-viewport flex-1 min-h-0 overflow-hidden flex flex-col p-3 sm:p-4 lg:p-5 pb-16 lg:pb-4 w-full'
+              : 'ekasa-main-viewport flex-1 min-h-0 overflow-y-auto ek-scroll'
+          }
+        >
+          <div
+            className={
+              isFullHeightReportView
+                ? 'flex-1 min-h-0 flex flex-col max-w-[1440px] w-full mx-auto'
+                : 'p-4 sm:p-6 lg:p-8 pb-20 lg:pb-8 max-w-7xl w-full mx-auto'
+            }
+          >
           {authError && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700">
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700 shrink-0">
               {authError}
             </div>
           )}
@@ -911,6 +1469,7 @@ function EkasaWorkspace() {
             (hasPerm('onboarding_desk') || hasPerm('batch_upload') || hasPerm('it_workbench')) && (
               <DashboardView
                 assessments={assessments}
+                leads={leads}
                 loading={loadingAssessments}
                 currentUser={currentUser}
                 canOnboarding={hasPerm('onboarding_desk')}
@@ -919,27 +1478,64 @@ function EkasaWorkspace() {
                 canCounselling={hasPerm('counselling_portal')}
                 canClientFormPreview={hasPerm('client_portal_access')}
                 onRefreshAssessments={refreshAllStaffData}
-                onOpenBatchUpload={() => setActiveView('batch_intake')}
+                onOpenLeadsDesk={() => {
+                  setCrmFocusAssessmentId(null);
+                  setCrmDeskInitialMode('leads');
+                  setActiveView('employee_desk');
+                }}
+                onOpenBatchUpload={() => {
+                  setLeadConversionContext(null);
+                  setActiveView('batch_intake');
+                }}
                 onOpenClientFormPreview={() => setActiveView('client_portal')}
                 onOpenOnboardingDesk={(item) => {
+                  setCrmDeskInitialMode('onboarding');
                   if (item) setCrmFocusAssessmentId(item.id);
                   setActiveView('employee_desk');
                 }}
                 onOpenItWorkbench={(item) => void handleSelectAssessment(item, 'workbench')}
+                onOpenReportPreview={
+                  hasPerm('report_export_delivery')
+                    ? (item) => void handleSelectAssessment(item, 'report')
+                    : undefined
+                }
+                onOpenClient360={(item) => setClient360AssessmentId(item.id)}
                 onOpenCounselling={() => setActiveView('counselling')}
+                onOpenAlerts={
+                  hasPerm('notifications_birthdays')
+                    ? () => setActiveView('notifications')
+                    : undefined
+                }
               />
             )}
 
           {activeView === 'employee_desk' && hasPerm('onboarding_desk') && (
             <EmployeeOnboardingView
               assessments={assessments}
+              leads={leads}
               staffDirectory={staffDirectory}
               currentUser={currentUser}
               initialSelectedId={crmFocusAssessmentId}
+              initialDeskMode={crmDeskInitialMode}
               onRefreshAssessments={refreshAllStaffData}
               onOpenInItWorkbench={
                 hasPerm('it_workbench')
                   ? (item) => void handleSelectAssessment(item, 'workbench')
+                  : undefined
+              }
+              onConvertLeadToIntake={
+                hasPerm('batch_upload')
+                  ? (lead) => {
+                      setLeadConversionContext({
+                        leadId: lead.id,
+                        prefill: {
+                          clientName: lead.fullName,
+                          clientEmail: lead.email,
+                          birthPlace: lead.city,
+                        },
+                      });
+                      setActiveView('batch_intake');
+                    }
                   : undefined
               }
             />
@@ -949,29 +1545,39 @@ function EkasaWorkspace() {
             <AssessmentsListView
               assessments={assessments}
               loading={loadingAssessments}
+              currentUser={currentUser}
+              staffDirectory={staffDirectory}
               onSelectAssessment={(item) =>
                 void handleSelectAssessment(
                   item,
                   hasPerm('it_workbench') ? 'workbench' : 'employee_desk'
                 )
               }
+              onOpenReportPreview={
+                hasPerm('report_export_delivery')
+                  ? (item) => void handleSelectAssessment(item, 'report')
+                  : undefined
+              }
+              onOpenClient360={(item) => setClient360AssessmentId(item.id)}
               onOpenBatchOnboarding={() =>
                 setActiveView(hasPerm('batch_upload') ? 'batch_intake' : 'employee_desk')
               }
+              onRefreshAssessments={refreshAllStaffData}
             />
           )}
 
           {activeView === 'batch_intake' && hasPerm('batch_upload') && (
             <BatchIntakeView
               mode="staff"
-              initialPrefill={initialHandoff.prefill}
-              onCancel={() =>
+              initialPrefill={leadConversionContext?.prefill || initialHandoff.prefill}
+              onCancel={() => {
+                setLeadConversionContext(null);
                 setActiveView(
                   hasPerm('onboarding_desk') || hasPerm('it_workbench')
                     ? 'dashboard'
                     : 'profile'
-                )
-              }
+                );
+              }}
               onCompleteBatchOnboarding={handleCompleteStaffBatchOnboarding}
             />
           )}
@@ -986,6 +1592,7 @@ function EkasaWorkspace() {
               onLockCoreAndSave={handleLockCoreAndSave}
               onFinalizeReport={handleFinalizeReport}
               onOpenReportPreview={() => setActiveView('report')}
+              onOpenSkillModels={() => setActiveView('skills')}
             />
           )}
 
@@ -1004,12 +1611,18 @@ function EkasaWorkspace() {
             <ReportPreviewView
               assessment={selectedAssessment}
               report={lockedReport}
+              currentUser={currentUser}
               onBackToWorkbench={() =>
                 setActiveView(
                   hasPerm('it_workbench') ? 'workbench' : 'counselling'
                 )
               }
               onUpdateDeliveryStatus={handleUpdateDeliveryStatus}
+              onReportRestored={async () => {
+                const refreshed = await AssessmentRepository.getLockedReport(selectedAssessment.id);
+                setLockedReport(refreshed);
+                await refreshAllStaffData();
+              }}
             />
           )}
 
@@ -1017,6 +1630,7 @@ function EkasaWorkspace() {
             <NotificationsView
               assessments={assessments}
               currentUser={currentUser}
+              onRefreshAssessments={refreshAllStaffData}
               onSelectAssessment={(item) =>
                 void handleSelectAssessment(
                   item,
@@ -1036,6 +1650,8 @@ function EkasaWorkspace() {
                 currentUser={currentUser}
                 isCloudSignedIn={true}
                 canEditSkillsOverride={hasPerm('skills_zip_editor')}
+                initialSelectedSkillId={focusedSkillId}
+                onSkillDefinitionsChanged={setSkillDefs}
               />
             )}
 
@@ -1052,6 +1668,10 @@ function EkasaWorkspace() {
             />
           )}
 
+          {activeView === 'design_studio' && hasPerm('team_admin_panel') && (
+            <EkasaDesignStudioView />
+          )}
+
           {activeView === 'profile' && (
             <ProfileSettingsView
               currentUser={currentUser}
@@ -1066,7 +1686,76 @@ function EkasaWorkspace() {
               onSuperAdminResetPreview={() => setActiveView(defaultViewForMember(currentUser))}
             />
           )}
+          </div>
         </main>
+
+        {/* Mobile Bottom Navigation Bar */}
+        <nav className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--ek-surface)] border-t border-[var(--ek-border)] flex items-center justify-around h-14 px-1">
+          {visibleNavItems
+            .filter((item) => item.group === 'Daily')
+            .map((item) => {
+              const Icon = item.icon;
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveView(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
+                    active ? 'text-[var(--ek-primary)]' : 'text-[var(--ek-muted)]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="truncate max-w-[64px]">{item.shortLabel || item.label}</span>
+                  {item.id === 'notifications' && alertCount > 0 && (
+                    <span className="absolute top-1 right-[22%] text-[9px] font-mono font-bold text-[var(--ek-primary)]">
+                      {alertCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+        </nav>
+        {/* Slide-Over Client 360 Drawer */}
+        {activeClient360 && (
+          <Client360Drawer
+            assessment={activeClient360}
+            currentUser={currentUser}
+            staffDirectory={staffDirectory}
+            onClose={() => setClient360AssessmentId(null)}
+            onRefreshAssessments={refreshAllStaffData}
+            onOpenWorkbench={
+              hasPerm('it_workbench')
+                ? (item) => {
+                    setClient360AssessmentId(null);
+                    void handleSelectAssessment(item, 'workbench');
+                  }
+                : undefined
+            }
+            onOpenReport={
+              hasPerm('report_export_delivery')
+                ? (item) => {
+                    setClient360AssessmentId(null);
+                    void handleSelectAssessment(item, 'report');
+                  }
+                : undefined
+            }
+            onDeletedAssessment={(deletedId) => {
+              if (selectedAssessment?.id === deletedId) {
+                setSelectedAssessment(null);
+                setLockedReport(null);
+                setSkillsMap({});
+                if (activeView === 'workbench' || activeView === 'report') {
+                  setActiveView('assessments');
+                }
+              }
+              setClient360AssessmentId(null);
+            }}
+          />
+        )}
       </div>
     </div>
   );

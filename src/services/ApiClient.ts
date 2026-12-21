@@ -1,6 +1,8 @@
 import type {
   AstrologyData,
   ChakraData,
+  CustomSkillInputData,
+  CustomSkillParameter,
   FaceReadingData,
   HandwritingData,
   LockedCoreData,
@@ -19,6 +21,10 @@ export interface SkillDefinitionSummary {
   mandatoryChecks: string[];
   outputContract: string[];
   markdownRulebook: string;
+  isCustom?: boolean;
+  weight?: number;
+  reportSectionTitle?: string;
+  customFields?: CustomSkillParameter[];
 }
 
 export interface ResolvedGeoMatch {
@@ -53,8 +59,14 @@ export class ApiClient {
     version: string;
     title: string;
     methodology: string;
+    sourceFramework?: string;
     markdownRulebook: string;
     mandatoryChecks: string[];
+    outputContract?: string[];
+    isCustom?: boolean;
+    weight?: number;
+    reportSectionTitle?: string;
+    customFields?: CustomSkillParameter[];
   }): Promise<SkillDefinitionSummary> {
     const res = await fetch('/api/skills/override', {
       method: 'POST',
@@ -64,6 +76,14 @@ export class ApiClient {
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to sync runtime skill version.');
     return json.definition;
+  }
+
+  public static async deleteCustomSkillDefinition(skillId: string): Promise<void> {
+    const res = await fetch(`/api/skills/custom/${encodeURIComponent(skillId)}`, {
+      method: 'DELETE',
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to remove custom skill model.');
   }
 
   public static async resolveBirthPlace(
@@ -131,6 +151,14 @@ export class ApiClient {
     astrology: AstrologyData;
     voice: VoiceAcousticData;
     chakra: ChakraData;
+    customSkills?: Array<{
+      skillId: string;
+      title: string;
+      version: string;
+      weight: number;
+      reportSectionTitle?: string;
+      data: CustomSkillInputData;
+    }>;
   }): Promise<{ coreData: LockedCoreData; integrityHash: string }> {
     const res = await fetch('/api/engine/compile-core', {
       method: 'POST',
@@ -153,7 +181,7 @@ export class ApiClient {
       body: JSON.stringify(params),
     });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'Gemini phrasing failed.');
+    if (!res.ok) throw new Error(json.error || 'Narrative phrasing failed.');
     return json.phrasing;
   }
 
@@ -249,6 +277,50 @@ export class ApiClient {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to download external file URL.');
+    return json;
+  }
+
+  public static async proxyFetchExternalBlob(url: string): Promise<{
+    blob: Blob;
+    mimeType: string;
+    fileName: string;
+  }> {
+    const res = await fetch(`/api/media/proxy-binary?url=${encodeURIComponent(url)}`);
+    if (!res.ok) {
+      let msg = `Failed to download external file (${res.status}).`;
+      try {
+        const json = await res.json();
+        if (json?.error) msg = json.error;
+      } catch {
+        // Ignore JSON parse errors on error response
+      }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const mimeType = (res.headers.get('content-type') || blob.type || 'image/jpeg').split(';')[0].trim().toLowerCase();
+    const rawHeaderName = res.headers.get('x-ekasa-filename') || '';
+    let fileName = 'sheet-attachment.jpg';
+    if (rawHeaderName) {
+      try {
+        fileName = decodeURIComponent(rawHeaderName);
+      } catch {
+        fileName = rawHeaderName;
+      }
+    }
+    return { blob, mimeType, fileName };
+  }
+
+  public static async fetchPublicSheetCsv(url: string): Promise<{
+    csvText: string;
+    resolvedUrl: string;
+  }> {
+    const res = await fetch('/api/sheets/fetch-public-csv', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to fetch live Google Sheet CSV.');
     return json;
   }
 }

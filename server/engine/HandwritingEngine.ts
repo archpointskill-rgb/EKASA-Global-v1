@@ -46,13 +46,13 @@ export class HandwritingEngine {
       aqDelta += 3;
     }
 
-    // 2. Pen Pressure
+    // 2. Visible Stroke Weight / Pressure (Amend & Ruiz 1980 image-safe caveat)
     const pressureStyle =
       input.penPressure === 'heavy'
-        ? 'firm conviction and steady emotional stamina'
+        ? 'bold stroke depth suggesting firm conviction and sustained drive'
         : input.penPressure === 'light'
-          ? 'delicate emotional sensitivity and adaptable poise'
-          : 'measured resilience with balanced energy allocation';
+          ? 'delicate stroke flow reflecting nuanced sensitivity and adaptability'
+          : 'steady balanced stroke rhythm with sustainable energy allocation';
 
     if (input.penPressure === 'light') {
       traits.push('Sensitive emotional responsiveness');
@@ -73,7 +73,7 @@ export class HandwritingEngine {
       iqDelta += 2;
     }
 
-    // 3. Baseline Angle
+    // 3. Baseline Angle (Ego-Adjustment)
     if (input.baselineAngle === 'ascending') {
       traits.push('Constructive optimism');
       concept += 4;
@@ -92,7 +92,7 @@ export class HandwritingEngine {
       iqDelta += 2;
     }
 
-    // 4. Letter Size
+    // 4. Letter Size (Middle Zone Focus vs Expression)
     if (input.letterSize === 'small') {
       traits.push('Focused analytical concentration');
       object += 5;
@@ -110,7 +110,7 @@ export class HandwritingEngine {
       eqDelta += 3;
     }
 
-    // 5. Line Spacing
+    // 5. Line Spacing (Perspective & Clarity)
     if (input.lineSpacing === 'wide') {
       traits.push('Clear mental perspective and boundary clarity');
       concept += 4;
@@ -125,7 +125,7 @@ export class HandwritingEngine {
       task += 3;
     }
 
-    // 6. Word Spacing
+    // 6. Word Spacing (Social Proximity)
     const socialSpacing =
       input.wordSpacing === 'close'
         ? 'warm closeness and natural affinity for collaborative trust'
@@ -148,7 +148,7 @@ export class HandwritingEngine {
       eqDelta += 3;
     }
 
-    // 7. Slant Angle
+    // 7. Slant Angle (Amend & Ruiz: Horizontal Social/Emotional Expression)
     const emotionalOrientation =
       input.slantAngle === 'right_inclined'
         ? 'empathetic outward warmth and heartfelt responsiveness'
@@ -172,7 +172,24 @@ export class HandwritingEngine {
       iqDelta += 3;
     }
 
-    const combinedTraits = Array.from(new Set([...input.graphologyTraits, ...traits])).slice(0, 8);
+    // Amend & Ruiz (1980) Master Yardstick: Holistic Rhythm & Form Quality Balance Bonus
+    const balancedSignals = [
+      input.topMargin === 'balanced',
+      input.baselineAngle === 'level' || input.baselineAngle === 'ascending',
+      input.lineSpacing === 'balanced',
+      input.wordSpacing === 'balanced',
+    ].filter(Boolean).length;
+    if (balancedSignals >= 3) {
+      traits.push('Harmonious rhythmic poise');
+      eqDelta += 3;
+      iqDelta += 2;
+      aqDelta += 2;
+      relationship += 3;
+      task += 2;
+    }
+
+    const safeTraits = Array.isArray(input.graphologyTraits) ? input.graphologyTraits : [];
+    const combinedTraits = Array.from(new Set([...safeTraits, ...traits])).slice(0, 8);
 
     const maxAxis = Math.max(relationship, concept, task, object);
     let signalBird: BirdType = input.primaryTemperamentSignal;

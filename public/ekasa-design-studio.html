@@ -1,0 +1,3069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EKASA Global — Design Studio &amp; Complete UI/UX Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================================
+       EKASA GLOBAL — CENTRALIZED GLOBAL DESIGN TOKENS
+       Changing any variable below cascades across every page & component.
+       ========================================================================= */
+    :root {
+      /* Brand & Surface Palette (Restored Original EKASA Navy & Teal) */
+      --ek-primary: #1E3A5F;
+      --ek-primary-dark: #162C49;
+      --ek-primary-soft: #EEF3F8;
+      --ek-ivory: #F8FAFC;
+      --ek-gold: #0F766E;
+      --ek-gold-soft: #F0FDFA;
+      --ek-cream: #F1F5F9;
+      --ek-surface: #FFFFFF;
+      --ek-charcoal: #0F172A;
+      --ek-muted: #64748B;
+      --ek-border: #E2E8F0;
+      --ek-border-strong: #CBD5E1;
+
+      /* Semantic Status Tokens */
+      --ek-success: #047857;
+      --ek-success-bg: #ECFDF5;
+      --ek-warning: #B45309;
+      --ek-warning-bg: #FFFBEB;
+      --ek-error: #B91C1C;
+      --ek-error-bg: #FEF2F2;
+      --ek-info: #1E3A5F;
+      --ek-info-bg: #EEF3F8;
+
+      /* Typography */
+      --ek-font-display: 'Cormorant Garamond', Georgia, serif;
+      --ek-font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --ek-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+      /* Scale & Spacing */
+      --ek-radius-sm: 6px;
+      --ek-radius-md: 10px;
+      --ek-radius-lg: 14px;
+      --ek-space-card: 20px;
+      --ek-space-gap: 16px;
+      --ek-sidebar-w: 256px;
+
+      /* Elevation & Motion */
+      --ek-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --ek-shadow-md: 0 6px 20px -6px rgba(30, 58, 95, 0.10), 0 2px 6px rgba(15, 23, 42, 0.04);
+      --ek-shadow-lg: 0 18px 42px -12px rgba(30, 58, 95, 0.16);
+      --ek-transition: 160ms cubic-bezier(0.16, 1, 0.3, 1);
+
+      /* Sidebar Theme (Clean White Original Default) */
+      --ek-nav-bg: #FFFFFF;
+      --ek-nav-bg-deep: #F8FAFC;
+      --ek-nav-text: #0F172A;
+      --ek-nav-muted: #64748B;
+      --ek-nav-active-bg: #EEF3F8;
+      --ek-nav-active-border: var(--ek-primary);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: #1B1515;
+      color: var(--ek-charcoal);
+      font-family: var(--ek-font-body);
+      -webkit-font-smoothing: antialiased;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button { cursor: pointer; }
+    .tabular { font-variant-numeric: tabular-nums; font-family: var(--ek-font-mono); }
+    .serif { font-family: var(--ek-font-display); }
+
+    /* =========================================================================
+       STUDIO SHELL BAR (Top-Level Meta Switcher)
+       ========================================================================= */
+    .studio-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .studio-topbar {
+      height: 54px;
+      background: #1D1214;
+      border-bottom: 1px solid rgba(201, 163, 78, 0.28);
+      color: #FFF8E9;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+      z-index: 40;
+    }
+
+    .studio-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .studio-brand-title {
+      font-family: var(--ek-font-display);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #FFF8E9;
+    }
+
+    .studio-brand-sep {
+      color: rgba(201, 163, 78, 0.6);
+      font-size: 12px;
+    }
+
+    .studio-brand-sub {
+      font-size: 12px;
+      color: #D7C6A5;
+      font-weight: 500;
+    }
+
+    .studio-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 248, 233, 0.07);
+      padding: 4px;
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+
+    .studio-tab {
+      background: transparent;
+      border: none;
+      color: #D7C6A5;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: background var(--ek-transition), color var(--ek-transition);
+    }
+
+    .studio-tab:hover { color: #FFF8E9; background: rgba(255, 248, 233, 0.08); }
+    .studio-tab.active {
+      background: var(--ek-gold);
+      color: #291B12;
+    }
+
+    .studio-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .viewport-group {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      background: rgba(255, 248, 233, 0.07);
+      padding: 3px;
+      border-radius: 7px;
+    }
+
+    .vp-btn {
+      background: transparent;
+      border: none;
+      color: #D7C6A5;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 5px;
+      white-space: nowrap;
+      transition: all var(--ek-transition);
+    }
+    .vp-btn.active { background: #FFF8E9; color: #292323; }
+
+    .studio-action-btn {
+      background: rgba(201, 163, 78, 0.16);
+      border: 1px solid rgba(201, 163, 78, 0.45);
+      color: #FFF8E9;
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: all var(--ek-transition);
+    }
+    .studio-action-btn:hover { background: var(--ek-gold); color: #291B12; }
+
+    .studio-stage {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      justify-content: center;
+      background: #231B1B;
+      padding: 0;
+    }
+
+    .studio-stage.framed {
+      padding: 20px;
+      align-items: flex-start;
+    }
+
+    .viewport-frame {
+      width: 100%;
+      height: 100%;
+      background: var(--ek-ivory);
+      transition: width 220ms ease;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .studio-stage.framed .viewport-frame {
+      height: calc(100vh - 94px);
+      border-radius: 14px;
+      border: 1px solid rgba(201, 163, 78, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+    }
+
+    /* =========================================================================
+       SHARED EKASA DESIGN SYSTEM PRIMITIVES
+       ========================================================================= */
+    .ek-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 16px;
+      border-radius: var(--ek-radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: transform var(--ek-transition), background var(--ek-transition), border-color var(--ek-transition), color var(--ek-transition);
+    }
+    .ek-btn:active { transform: scale(0.985); }
+    .ek-btn-sm { padding: 6px 12px; font-size: 12px; }
+    .ek-btn-primary {
+      background: var(--ek-primary);
+      color: #FFF8E9;
+      border-color: var(--ek-primary);
+    }
+    .ek-btn-primary:hover { background: var(--ek-primary-dark); border-color: var(--ek-primary-dark); }
+    .ek-btn-gold {
+      background: var(--ek-gold);
+      color: #291B12;
+      border-color: var(--ek-gold);
+    }
+    .ek-btn-gold:hover { filter: brightness(0.94); }
+    .ek-btn-secondary {
+      background: var(--ek-surface);
+      color: var(--ek-charcoal);
+      border-color: var(--ek-border-strong);
+    }
+    .ek-btn-secondary:hover { background: var(--ek-cream); border-color: var(--ek-gold); }
+    .ek-btn-ghost {
+      background: transparent;
+      color: var(--ek-primary);
+      border-color: transparent;
+    }
+    .ek-btn-ghost:hover { background: var(--ek-primary-soft); }
+    .ek-btn-icon {
+      padding: 7px;
+      width: 34px;
+      height: 34px;
+      border-radius: var(--ek-radius-sm);
+      background: var(--ek-surface);
+      border: 1px solid var(--ek-border);
+      color: var(--ek-charcoal);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ek-btn-icon:hover { border-color: var(--ek-gold); background: var(--ek-cream); }
+
+    .ek-card {
+      background: var(--ek-surface);
+      border: 1px solid var(--ek-border);
+      border-radius: var(--ek-radius-md);
+      box-shadow: var(--ek-shadow-sm);
+      padding: var(--ek-space-card);
+    }
+
+    .ek-card-highlight {
+      background: linear-gradient(180deg, #FFFFFF 0%, var(--ek-ivory) 100%);
+      border: 1px solid var(--ek-gold);
+      border-radius: var(--ek-radius-md);
+      box-shadow: var(--ek-shadow-md);
+      padding: var(--ek-space-card);
+    }
+
+    .ek-ornament-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .ek-ornament-divider::before,
+    .ek-ornament-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--ek-gold), transparent);
+    }
+
+    .ek-input, .ek-select, .ek-textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--ek-border-strong);
+      border-radius: var(--ek-radius-sm);
+      background: var(--ek-surface);
+      color: var(--ek-charcoal);
+      font-size: 13px;
+      transition: border-color var(--ek-transition), box-shadow var(--ek-transition);
+    }
+    .ek-input:focus, .ek-select:focus, .ek-textarea:focus {
+      outline: none;
+      border-color: var(--ek-primary);
+      box-shadow: 0 0 0 3px rgba(128, 15, 25, 0.12);
+    }
+    .ek-input.error {
+      border-color: var(--ek-error);
+      background: var(--ek-error-bg);
+    }
+    .ek-input:disabled {
+      background: var(--ek-cream);
+      color: var(--ek-muted);
+      cursor: not-allowed;
+    }
+
+    .ek-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ek-charcoal);
+      margin-bottom: 5px;
+    }
+
+    .ek-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .ek-status-success { background: var(--ek-success-bg); color: var(--ek-success); }
+    .ek-status-warning { background: var(--ek-warning-bg); color: var(--ek-warning); }
+    .ek-status-error   { background: var(--ek-error-bg);   color: var(--ek-error); }
+    .ek-status-info    { background: var(--ek-info-bg);    color: var(--ek-info); }
+    .ek-status-gold    { background: var(--ek-gold-soft);  color: #7D5C13; }
+
+    .ek-tabs {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      border-bottom: 1px solid var(--ek-border);
+      overflow-x: auto;
+    }
+    .ek-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 9px 2px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ek-muted);
+      white-space: nowrap;
+      transition: color var(--ek-transition), border-color var(--ek-transition);
+    }
+    .ek-tab:hover { color: var(--ek-charcoal); }
+    .ek-tab.active { color: var(--ek-primary); border-bottom-color: var(--ek-primary); }
+
+    .ek-segmented {
+      display: inline-flex;
+      gap: 3px;
+      padding: 3px;
+      background: var(--ek-cream);
+      border: 1px solid var(--ek-border);
+      border-radius: var(--ek-radius-sm);
+    }
+    .ek-seg-btn {
+      background: transparent;
+      border: none;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ek-muted);
+      border-radius: 4px;
+      white-space: nowrap;
+      transition: all var(--ek-transition);
+    }
+    .ek-seg-btn.active {
+      background: var(--ek-surface);
+      color: var(--ek-primary);
+      box-shadow: var(--ek-shadow-sm);
+    }
+
+    .ek-table-wrap { overflow-x: auto; }
+    .ek-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+    .ek-table th {
+      background: var(--ek-cream);
+      color: #5C4E42;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--ek-border);
+      white-space: nowrap;
+    }
+    .ek-table td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--ek-border);
+      vertical-align: middle;
+    }
+    .ek-table tbody tr {
+      transition: background var(--ek-transition);
+    }
+    .ek-table tbody tr:hover {
+      background: var(--ek-ivory);
+    }
+    .ek-table tbody tr:last-child td { border-bottom: none; }
+
+    /* =========================================================================
+       APP PROTOTYPE SHELL (Burgundy Sidebar + Ivory Canvas)
+       ========================================================================= */
+    .app-shell {
+      display: flex;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--ek-ivory);
+      position: relative;
+    }
+
+    .app-sidebar {
+      width: var(--ek-sidebar-w);
+      background: linear-gradient(180deg, var(--ek-nav-bg) 0%, var(--ek-nav-bg-deep) 100%);
+      color: var(--ek-nav-text);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      border-right: 1px solid rgba(201, 163, 78, 0.25);
+      position: relative;
+      z-index: 20;
+    }
+
+    .app-sidebar::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.06;
+      background-image: radial-gradient(var(--ek-gold) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+
+    .sidebar-brand {
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid rgba(201, 163, 78, 0.22);
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .sidebar-brand-name {
+      font-family: var(--ek-font-display);
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.05;
+      color: #FFF8E9;
+      letter-spacing: 0.02em;
+    }
+
+    .sidebar-brand-org {
+      font-size: 10.5px;
+      color: var(--ek-gold);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .nav-group-title {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: rgba(201, 163, 78, 0.82);
+      padding: 0 10px 4px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .nav-item {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--ek-nav-muted);
+      padding: 8px 11px;
+      border-radius: var(--ek-radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 9px;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      transition: all var(--ek-transition);
+    }
+
+    .nav-item:hover {
+      background: rgba(255, 248, 233, 0.09);
+      color: #FFF8E9;
+    }
+
+    .nav-item.active {
+      background: var(--ek-nav-active-bg);
+      border-color: rgba(201, 163, 78, 0.55);
+      color: #FFF8E9;
+      font-weight: 600;
+    }
+
+    .nav-item-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .nav-count {
+      font-family: var(--ek-font-mono);
+      font-size: 11px;
+      color: var(--ek-gold);
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      padding: 14px;
+      border-top: 1px solid rgba(201, 163, 78, 0.22);
+      position: relative;
+      z-index: 1;
+    }
+
+    .sidebar-user {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .avatar-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--ek-gold);
+      color: #291B12;
+      font-family: var(--ek-font-display);
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .app-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .app-header {
+      height: 58px;
+      background: var(--ek-surface);
+      border-bottom: 1px solid var(--ek-border);
+      padding: 0 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ek-muted);
+      min-width: 0;
+    }
+    .breadcrumb strong {
+      font-family: var(--ek-font-display);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ek-primary);
+      white-space: nowrap;
+    }
+
+    .header-search {
+      position: relative;
+      flex: 1;
+      max-width: 390px;
+    }
+
+    .header-search input {
+      width: 100%;
+      padding: 7px 34px 7px 34px;
+      background: var(--ek-ivory);
+      border: 1px solid var(--ek-border);
+      border-radius: var(--ek-radius-sm);
+      font-size: 12.5px;
+    }
+    .header-search input:focus {
+      outline: none;
+      background: var(--ek-surface);
+      border-color: var(--ek-primary);
+    }
+
+    .search-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      background: var(--ek-surface);
+      border: 1px solid var(--ek-border-strong);
+      border-radius: var(--ek-radius-md);
+      box-shadow: var(--ek-shadow-lg);
+      z-index: 50;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    .app-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 26px 40px;
+    }
+
+    .page-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .page-title {
+      font-family: var(--ek-font-display);
+      font-size: 30px;
+      font-weight: 700;
+      color: var(--ek-primary);
+      line-height: 1.1;
+      letter-spacing: -0.01em;
+    }
+
+    .page-subtitle {
+      font-size: 13px;
+      color: var(--ek-muted);
+      margin-top: 4px;
+    }
+
+    /* Grid Utilities */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ek-space-gap); }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ek-space-gap); }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ek-space-gap); }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .split-12 { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; }
+    .stack { display: flex; flex-direction: column; gap: 18px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .row-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* Responsive adjustments inside prototype viewport */
+    .vp-tablet .app-sidebar { width: 214px; }
+    .vp-tablet .grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .vp-tablet .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .vp-tablet .split-12 { grid-template-columns: 1fr; }
+
+    .vp-mobile .app-sidebar {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      transform: translateX(-100%);
+      transition: transform 200ms ease;
+      box-shadow: var(--ek-shadow-lg);
+    }
+    .vp-mobile .app-sidebar.mobile-open { transform: translateX(0); }
+    .vp-mobile .mobile-menu-btn { display: inline-flex !important; }
+    .vp-mobile .header-search { display: none; }
+    .vp-mobile .app-content { padding: 14px; }
+    .vp-mobile .grid-5,
+    .vp-mobile .grid-4,
+    .vp-mobile .grid-3,
+    .vp-mobile .grid-2,
+    .vp-mobile .split-12 { grid-template-columns: 1fr; }
+    .mobile-menu-btn { display: none !important; }
+
+    /* Pipeline Step Card */
+    .pipe-card {
+      background: var(--ek-surface);
+      border: 1px solid var(--ek-border);
+      border-radius: var(--ek-radius-sm);
+      padding: 13px 14px;
+      text-align: left;
+      transition: all var(--ek-transition);
+    }
+    .pipe-card:hover { border-color: var(--ek-gold); background: var(--ek-ivory); }
+    .pipe-card.active {
+      border-color: var(--ek-primary);
+      background: var(--ek-primary-soft);
+      box-shadow: 0 0 0 1px var(--ek-primary);
+    }
+
+    /* Progress Bar */
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--ek-cream);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--ek-primary);
+      border-radius: 3px;
+      transition: width 260ms ease;
+    }
+
+    /* Modals & Toasts */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(34, 15, 17, 0.56);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 520px;
+      background: var(--ek-surface);
+      border: 1px solid var(--ek-gold);
+      border-radius: var(--ek-radius-lg);
+      box-shadow: var(--ek-shadow-lg);
+      overflow: hidden;
+    }
+    .modal-head {
+      background: var(--ek-ivory);
+      border-bottom: 1px solid var(--ek-border);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-body { padding: 20px; }
+    .modal-foot {
+      padding: 14px 20px;
+      background: var(--ek-ivory);
+      border-top: 1px solid var(--ek-border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .toast-stack {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 120;
+    }
+    .toast {
+      background: var(--ek-charcoal);
+      color: #FFF8E9;
+      border: 1px solid var(--ek-gold);
+      padding: 11px 16px;
+      border-radius: var(--ek-radius-md);
+      font-size: 12.5px;
+      box-shadow: var(--ek-shadow-lg);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Design Studio Panels */
+    .studio-doc {
+      height: 100%;
+      overflow-y: auto;
+      padding: 28px 34px 60px;
+      background: var(--ek-ivory);
+    }
+    .studio-doc-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+    .swatch-card {
+      background: var(--ek-surface);
+      border: 1px solid var(--ek-border);
+      border-radius: var(--ek-radius-md);
+      overflow: hidden;
+    }
+    .swatch-preview {
+      height: 76px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 8px 12px;
+      font-family: var(--ek-font-mono);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .swatch-meta {
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Report A4 Mini Sheet */
+    .a4-sheet {
+      background: #FDF8EC;
+      border: 2px solid var(--ek-gold);
+      border-radius: 6px;
+      padding: 28px;
+      box-shadow: var(--ek-shadow-md);
+      position: relative;
+    }
+    .a4-sheet-inner {
+      border: 1px solid rgba(201, 163, 78, 0.55);
+      padding: 24px;
+    }
+
+    /* Skeleton loader */
+    .skeleton {
+      height: 36px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--ek-cream) 25%, #FBF5E8 50%, var(--ek-cream) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite linear;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    @media (max-width: 980px) {
+      .studio-brand-sub, .studio-brand-sep { display: none; }
+      .viewport-group { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- ===================================================================== -->
+    <!-- CENTRALIZED DESIGN STUDIO TOP BAR                                     -->
+    <!-- ===================================================================== -->
+    <header class="studio-topbar">
+      <div class="studio-brand">
+        <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <circle cx="16" cy="16" r="14.5" stroke="#C9A34E" stroke-width="1.3" />
+          <path d="M16 6C13.5 11 13.5 16 16 21C18.5 16 18.5 11 16 6Z" fill="#C9A34E" />
+          <path d="M16 21C11.5 18.5 8.5 15 7.5 11.5C11.5 12.2 14.2 15.2 16 21Z" fill="#C9A34E" fill-opacity="0.72" />
+          <path d="M16 21C20.5 18.5 23.5 15 24.5 11.5C20.5 12.2 17.8 15.2 16 21Z" fill="#C9A34E" fill-opacity="0.72" />
+          <path d="M10 24H22" stroke="#C9A34E" stroke-width="1.3" stroke-linecap="round" />
+        </svg>
+        <span class="studio-brand-title">EKASA Design Studio</span>
+        <span class="studio-brand-sep">·</span>
+        <span class="studio-brand-sub">Phase 1 &amp; 2 Artifact (Existing Code Untouched)</span>
+      </div>
+
+      <nav class="studio-tabs" id="studioTabs">
+        <button class="studio-tab active" data-studio="prototype">Interactive Prototype (18 Views)</button>
+        <button class="studio-tab" data-studio="theme">A. Global Theme</button>
+        <button class="studio-tab" data-studio="typography">B. Typography</button>
+        <button class="studio-tab" data-studio="components">C. Components</button>
+        <button class="studio-tab" data-studio="layouts">D. Layout Studio</button>
+        <button class="studio-tab" data-studio="architecture">E. App Audit &amp; Cascade</button>
+      </nav>
+
+      <div class="studio-controls">
+        <div class="viewport-group" id="viewportGroup" title="Test responsive breakpoints live">
+          <button class="vp-btn active" data-vp="desktop">Desktop 1440</button>
+          <button class="vp-btn" data-vp="laptop">Laptop 1280</button>
+          <button class="vp-btn" data-vp="tablet">Tablet 768</button>
+          <button class="vp-btn" data-vp="mobile">Mobile 390</button>
+        </div>
+        <button class="studio-action-btn" id="openTokenDrawerBtn">Live Theme Drawer</button>
+      </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- MAIN STAGE                                                            -->
+    <!-- ===================================================================== -->
+    <div class="studio-stage" id="studioStage">
+      <div class="viewport-frame vp-desktop" id="viewportFrame"></div>
+    </div>
+  </div>
+
+  <!-- Live Floating Theme Drawer (adjust tokens while browsing ANY prototype page!) -->
+  <div id="themeDrawer" style="display:none; position:fixed; top:64px; right:16px; width:310px; max-height:calc(100vh - 82px); overflow-y:auto; background:#FFFFFF; border:1px solid #C9A34E; border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,0.38); z-index:90; padding:16px;">
+    <div class="row-between" style="margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid var(--ek-border);">
+      <div>
+        <div class="serif" style="font-size:19px; font-weight:700; color:var(--ek-primary);">Live Global Tokens</div>
+        <div style="font-size:11.5px; color:var(--ek-muted);">Updates every screen immediately</div>
+      </div>
+      <button class="ek-btn-icon" id="closeThemeDrawerBtn" aria-label="Close">✕</button>
+    </div>
+    <div id="drawerControls" class="stack" style="gap:11px;"></div>
+  </div>
+
+  <!-- Modal & Toast Containers -->
+  <div id="modalRoot"></div>
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script>
+    /* =========================================================================
+       EKASA DESIGN STUDIO — CENTRALIZED STATE, TOKENS & INTERACTIVE PROTOTYPE
+       ========================================================================= */
+
+    const DEFAULT_TOKENS = {
+      primary: '#1E3A5F',
+      primaryDark: '#162C49',
+      ivory: '#F8FAFC',
+      gold: '#0F766E',
+      cream: '#F1F5F9',
+      charcoal: '#0F172A',
+      muted: '#64748B',
+      surface: '#FFFFFF',
+      displayFont: "'Cormorant Garamond', Georgia, serif",
+      bodyFont: "'Plus Jakarta Sans', -apple-system, sans-serif",
+      radiusMd: 10,
+      cardPadding: 20,
+      sidebarStyle: 'ivory' // 'ivory' (Clean White Original) | 'burgundy' (Deep Brand Fill)
+    };
+
+    const state = {
+      studioTab: 'prototype',
+      viewport: 'desktop',
+      appPage: 'overview',
+      dashboardTab: 'operations',
+      hubTab: 'sheet',
+      pipelineFilter: 'all',
+      clientFilter: 'all',
+      searchQuery: '',
+      globalSearchOpen: false,
+      selectedClientId: 'c1',
+      activeSkillId: 'face',
+      skillStudioTab: 'rulebooks',
+      authPortalMode: 'staff',
+      authStateView: 'login', // 'login' | 'pending' | 'forgot'
+      prototypeDataState: 'populated', // 'populated' | 'loading' | 'empty'
+      mobileSidebarOpen: false,
+      includeBrandPages: true,
+      tokens: { ...DEFAULT_TOKENS }
+    };
+
+    const CLIENTS = [
+      {
+        id: 'c1',
+        code: 'APW-EKS-2026-84102',
+        name: 'Pratap Singh Rathore',
+        email: 'pratap.rathore@example.com',
+        phone: '+91 98290 44120',
+        dob: '1988-08-14',
+        tob: '09:42',
+        pob: 'Jaipur, Rajasthan',
+        stage: 'finalized',
+        stageLabel: '4. Report Ready',
+        bucket: 'report_ready',
+        payment: 'verified',
+        paymentRef: 'UPI-421988310',
+        delivery: 'counselled',
+        modelsDone: 6,
+        innerBird: 'Eagle',
+        outerBird: 'Owl',
+        leftBrain: 62,
+        rightBrain: 38,
+        vak: { visual: 46, auditory: 24, kinesthetic: 30 },
+        leadership: { rel: 36, task: 64, obj: 58, concept: 42 },
+        iaceq: { iq: 88, eq: 76, aq: 84, cq: 79 },
+        counsellor: 'Dr. Kavita Sharma',
+        meetDate: '2026-12-22 16:00',
+        overdue48h: false
+      },
+      {
+        id: 'c2',
+        code: 'APW-EKS-2026-84119',
+        name: 'Harshvardhan Singh',
+        email: 'harshvardhan.s@example.com',
+        phone: '+91 98291 77201',
+        dob: '1994-12-24',
+        tob: '14:15',
+        pob: 'Udaipur, Rajasthan',
+        stage: 'skill_verification',
+        stageLabel: '3. Skill Analysis',
+        bucket: 'analysis',
+        payment: 'verified',
+        paymentRef: 'NEFT-881209',
+        delivery: 'not_sent',
+        modelsDone: 4,
+        innerBird: 'Peacock',
+        outerBird: 'Eagle',
+        leftBrain: 44,
+        rightBrain: 56,
+        vak: { visual: 41, auditory: 35, kinesthetic: 24 },
+        leadership: { rel: 61, task: 39, obj: 41, concept: 59 },
+        iaceq: { iq: 81, eq: 89, aq: 77, cq: 91 },
+        counsellor: 'Dr. Kavita Sharma',
+        meetDate: null,
+        overdue48h: true
+      },
+      {
+        id: 'c3',
+        code: 'APW-EKS-2026-84134',
+        name: 'Meera Deshmukh',
+        email: 'meera.deshmukh@example.com',
+        phone: '+91 97654 11890',
+        dob: '1991-05-03',
+        tob: '06:20',
+        pob: 'Pune, Maharashtra',
+        stage: 'onboarding_verified',
+        stageLabel: '2. Verified',
+        bucket: 'verified',
+        payment: 'paid',
+        paymentRef: 'UPI-9120445',
+        delivery: 'not_sent',
+        modelsDone: 2,
+        innerBird: 'Dove',
+        outerBird: 'Owl',
+        leftBrain: 49,
+        rightBrain: 51,
+        vak: { visual: 34, auditory: 38, kinesthetic: 28 },
+        leadership: { rel: 68, task: 32, obj: 45, concept: 55 },
+        iaceq: { iq: 80, eq: 92, aq: 75, cq: 83 },
+        counsellor: 'Ananya Verma',
+        meetDate: null,
+        overdue48h: false
+      },
+      {
+        id: 'c4',
+        code: 'APW-EKS-2026-84148',
+        name: 'Raghavendra Kulkarni',
+        email: 'raghav.k@example.com',
+        phone: '+91 98110 50321',
+        dob: '1984-12-27',
+        tob: '18:05',
+        pob: 'Bengaluru, Karnataka',
+        stage: 'client_submitted',
+        stageLabel: '1. New Intake',
+        bucket: 'intake',
+        payment: 'pending',
+        paymentRef: '—',
+        delivery: 'not_sent',
+        modelsDone: 0,
+        innerBird: 'Owl',
+        outerBird: 'Dove',
+        leftBrain: 67,
+        rightBrain: 33,
+        vak: { visual: 48, auditory: 31, kinesthetic: 21 },
+        leadership: { rel: 42, task: 58, obj: 38, concept: 62 },
+        iaceq: { iq: 93, eq: 74, aq: 80, cq: 85 },
+        counsellor: 'Unassigned',
+        meetDate: null,
+        overdue48h: true
+      },
+      {
+        id: 'c5',
+        code: 'APW-EKS-2026-84077',
+        name: 'Anjali Mehra',
+        email: 'anjali.mehra@example.com',
+        phone: '+91 99104 66219',
+        dob: '1996-02-19',
+        tob: '11:30',
+        pob: 'New Delhi, India',
+        stage: 'finalized',
+        stageLabel: '5. Delivered',
+        bucket: 'delivered',
+        payment: 'verified',
+        paymentRef: 'RAZOR-99102',
+        delivery: 'emailed',
+        modelsDone: 6,
+        innerBird: 'Dove',
+        outerBird: 'Peacock',
+        leftBrain: 41,
+        rightBrain: 59,
+        vak: { visual: 36, auditory: 39, kinesthetic: 25 },
+        leadership: { rel: 71, task: 29, obj: 39, concept: 61 },
+        iaceq: { iq: 82, eq: 94, aq: 79, cq: 88 },
+        counsellor: 'Ananya Verma',
+        meetDate: '2026-12-21 11:00',
+        overdue48h: false
+      }
+    ];
+
+    const SKILLS = [
+      { id: 'face', title: '01. Face Physiognomy', ver: 'v3.2', weight: 18, method: 'Mianxiang 3-Zone Proportions', status: 'confirmed', bird: 'Eagle', score: 88 },
+      { id: 'palm', title: '02. Palm Chiromancy', ver: 'v3.1', weight: 18, method: 'Hand Element, 4 Lines & Mounts', status: 'confirmed', bird: 'Eagle', score: 84 },
+      { id: 'handwriting', title: '03. Handwriting Graphology', ver: 'v3.0', weight: 18, method: '7-Feature Structural Extraction', status: 'confirmed', bird: 'Owl', score: 86 },
+      { id: 'astrology', title: '04. Vedic Astrology & Numerology', ver: 'v4.0', weight: 22, method: 'Sidereal Lahiri + 0–80 Yr Dasha', status: 'confirmed', bird: 'Eagle', score: 91 },
+      { id: 'voice', title: '05. Voice Acoustics', ver: 'v2.4', weight: 14, method: 'Pitch Hz, RMS & Cadence Ratios', status: 'confirmed', bird: 'Owl', score: 82 },
+      { id: 'chakra', title: '06. Chakra Bio-Scan', ver: 'v2.1', weight: 10, method: '7-Center Harmony Matrix', status: 'confirmed', bird: 'Dove', score: 79 },
+      { id: 'eq_addon', title: '07. Executive Presence (Add-On)', ver: 'v1.0', weight: 12, method: 'Custom Quantitative Behavioral Model', status: 'draft', bird: 'Eagle', score: 87, isCustom: true }
+    ];
+
+    const TEAM = [
+      { name: 'Archana Jain', email: 'archpointskill@gmail.com', role: 'Super Admin', status: 'active', perms: 9, specialty: 'Founder & Lead Architect' },
+      { name: 'Dr. Kavita Sharma', email: 'kavita@archpointwellness.in', role: 'Counsellor', status: 'active', perms: 3, specialty: 'Executive & Career Counselling' },
+      { name: 'Rohan Malhotra', email: 'rohan.it@archpointwellness.in', role: 'IT Processor', status: 'active', perms: 5, specialty: 'Multi-Modal Skill Verification' },
+      { name: 'Ananya Verma', email: 'ananya@archpointwellness.in', role: 'Employee', status: 'active', perms: 3, specialty: 'Client Onboarding & Payments' },
+      { name: 'Siddharth Joshi', email: 'siddharth.j@archpointwellness.in', role: 'Counsellor', status: 'pending', perms: 3, specialty: 'Student & Family Advisory' }
+    ];
+
+    const NAV_GROUPS = [
+      {
+        title: 'Daily Workspace',
+        items: [
+          { id: 'overview', label: 'Overview', icon: 'dashboard' },
+          { id: 'clients', label: 'Clients', icon: 'users', count: 5 },
+          { id: 'pipeline', label: 'Client Pipeline', icon: 'pipeline' },
+          { id: 'sessions', label: 'Sessions', icon: 'video', count: 2 },
+          { id: 'reminders', label: 'Reminders', icon: 'bell', count: 4 }
+        ]
+      },
+      {
+        title: 'Active Assessment',
+        items: [
+          { id: 'workbench', label: 'Assessment', icon: 'sliders' },
+          { id: 'report', label: 'Final Report', icon: 'book' }
+        ]
+      },
+      {
+        title: 'Tools & Administration',
+        items: [
+          { id: 'skills', label: 'Skill Models', icon: 'layers' },
+          { id: 'add_client', label: 'Add Client', icon: 'upload' },
+          { id: 'team', label: 'Team & Admin', icon: 'shield' },
+          { id: 'profile', label: 'My Profile', icon: 'user' }
+        ]
+      },
+      {
+        title: 'External & Auth Views',
+        items: [
+          { id: 'client_portal', label: 'Client Intake Form', icon: 'form' },
+          { id: 'client_tracker', label: 'Progress Tracker', icon: 'track' },
+          { id: 'auth_gate', label: 'Sign In & Recovery', icon: 'lock' }
+        ]
+      }
+    ];
+
+    /* =========================================================================
+       ICON HELPER (Crisp inline SVGs — zero external icon library dependency)
+       ========================================================================= */
+    function iconSvg(name, size = 16) {
+      const paths = {
+        dashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+        users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+        pipeline: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/>',
+        video: '<path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2"/>',
+        bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+        sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><circle cx="12" cy="4" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="14" cy="20" r="2"/>',
+        book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+        layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+        upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+        shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+        user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+        form: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/>',
+        track: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+        lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+        search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+        menu: '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
+        lotus: '<path d="M12 3C9.8 8 9.8 13 12 18C14.2 13 14.2 8 12 3Z"/><path d="M12 18C7.8 15.8 5 12.5 4 9C7.8 9.8 10.3 12.6 12 18Z"/><path d="M12 18C16.2 15.8 19 12.5 20 9C16.2 9.8 13.7 12.6 12 18Z"/><path d="M7 21H17"/>'
+      };
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0">${paths[name] || ''}</svg>`;
+    }
+
+    function lotusDividerHtml() {
+      return `<div class="ek-ornament-divider"><span style="color:var(--ek-gold); display:inline-flex;">${iconSvg('lotus', 15)}</span></div>`;
+    }
+
+    function showToast(msg) {
+      const stack = document.getElementById('toastStack');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.innerHTML = `<span style="color:var(--ek-gold)">✦</span><span>${msg}</span>`;
+      stack.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function openModal(title, bodyHtml, confirmLabel = 'Confirm', onConfirm = null) {
+      const root = document.getElementById('modalRoot');
+      root.innerHTML = `
+        <div class="modal-backdrop" id="activeModalBackdrop">
+          <div class="modal-box" role="dialog" aria-modal="true">
+            <div class="modal-head">
+              <div class="serif" style="font-size:22px; font-weight:700; color:var(--ek-primary);">${title}</div>
+              <button class="ek-btn-icon" id="closeModalX">✕</button>
+            </div>
+            <div class="modal-body">${bodyHtml}</div>
+            <div class="modal-foot">
+              <button class="ek-btn ek-btn-secondary ek-btn-sm" id="cancelModalBtn">Cancel</button>
+              <button class="ek-btn ek-btn-primary ek-btn-sm" id="confirmModalBtn">${confirmLabel}</button>
+            </div>
+          </div>
+        </div>
+      `;
+      const close = () => { root.innerHTML = ''; };
+      document.getElementById('closeModalX').onclick = close;
+      document.getElementById('cancelModalBtn').onclick = close;
+      document.getElementById('activeModalBackdrop').onclick = (e) => { if (e.target.id === 'activeModalBackdrop') close(); };
+      document.getElementById('confirmModalBtn').onclick = () => {
+        if (onConfirm) onConfirm();
+        close();
+      };
+    }
+
+    /* =========================================================================
+       LIVE CSS TOKEN ENGINE
+       ========================================================================= */
+    function applyTokens() {
+      const r = document.documentElement.style;
+      const t = state.tokens;
+      r.setProperty('--ek-primary', t.primary);
+      r.setProperty('--ek-primary-dark', t.primaryDark);
+      r.setProperty('--ek-ivory', t.ivory);
+      r.setProperty('--ek-gold', t.gold);
+      r.setProperty('--ek-cream', t.cream);
+      r.setProperty('--ek-charcoal', t.charcoal);
+      r.setProperty('--ek-muted', t.muted);
+      r.setProperty('--ek-surface', t.surface);
+      r.setProperty('--ek-font-display', t.displayFont);
+      r.setProperty('--ek-font-body', t.bodyFont);
+      r.setProperty('--ek-radius-md', t.radiusMd + 'px');
+      r.setProperty('--ek-radius-sm', Math.max(4, t.radiusMd - 4) + 'px');
+      r.setProperty('--ek-radius-lg', (t.radiusMd + 4) + 'px');
+      r.setProperty('--ek-space-card', t.cardPadding + 'px');
+
+      if (t.sidebarStyle === 'ivory') {
+        r.setProperty('--ek-nav-bg', t.surface);
+        r.setProperty('--ek-nav-bg-deep', t.ivory);
+        r.setProperty('--ek-nav-text', t.charcoal);
+        r.setProperty('--ek-nav-muted', t.muted);
+        r.setProperty('--ek-nav-active-bg', '#EEF3F8');
+        r.setProperty('--ek-nav-active-border', t.primary);
+      } else {
+        r.setProperty('--ek-nav-bg', t.primary);
+        r.setProperty('--ek-nav-bg-deep', t.primaryDark);
+        r.setProperty('--ek-nav-text', '#F8FAFC');
+        r.setProperty('--ek-nav-muted', 'rgba(248, 250, 252, 0.72)');
+        r.setProperty('--ek-nav-active-bg', 'rgba(255, 255, 255, 0.14)');
+        r.setProperty('--ek-nav-active-border', t.gold);
+      }
+    }
+
+    function renderDrawerControls() {
+      const t = state.tokens;
+      document.getElementById('drawerControls').innerHTML = `
+        <div class="grid-2" style="gap:8px;">
+          <div>
+            <label class="ek-label">Primary Navy</label>
+            <input type="color" value="${t.primary}" data-token="primary" style="width:100%; height:34px; border:1px solid var(--ek-border); border-radius:6px; cursor:pointer;" />
+          </div>
+          <div>
+            <label class="ek-label">Dark Navy</label>
+            <input type="color" value="${t.primaryDark}" data-token="primaryDark" style="width:100%; height:34px; border:1px solid var(--ek-border); border-radius:6px; cursor:pointer;" />
+          </div>
+          <div>
+            <label class="ek-label">Secondary Teal</label>
+            <input type="color" value="${t.gold}" data-token="gold" style="width:100%; height:34px; border:1px solid var(--ek-border); border-radius:6px; cursor:pointer;" />
+          </div>
+          <div>
+            <label class="ek-label">Canvas Slate</label>
+            <input type="color" value="${t.ivory}" data-token="ivory" style="width:100%; height:34px; border:1px solid var(--ek-border); border-radius:6px; cursor:pointer;" />
+          </div>
+          <div>
+            <label class="ek-label">Soft Surface</label>
+            <input type="color" value="${t.cream}" data-token="cream" style="width:100%; height:34px; border:1px solid var(--ek-border); border-radius:6px; cursor:pointer;" />
+          </div>
+          <div>
+            <label class="ek-label">Slate Ink</label>
+            <input type="color" value="${t.charcoal}" data-token="charcoal" style="width:100%; height:34px; border:1px solid var(--ek-border); border-radius:6px; cursor:pointer;" />
+          </div>
+        </div>
+
+        <div>
+          <label class="ek-label">Display Serif Font</label>
+          <select class="ek-select" data-token="displayFont">
+            <option value="'Cormorant Garamond', Georgia, serif" ${t.displayFont.includes('Cormorant') ? 'selected' : ''}>Cormorant Garamond (Approved Default)</option>
+            <option value="'Playfair Display', Georgia, serif" ${t.displayFont.includes('Playfair') ? 'selected' : ''}>Playfair Display (Editorial)</option>
+            <option value="'Cinzel', Georgia, serif" ${t.displayFont.includes('Cinzel') ? 'selected' : ''}>Cinzel (Ceremonial Cover)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="ek-label">Body Sans Font</label>
+          <select class="ek-select" data-token="bodyFont">
+            <option value="'Plus Jakarta Sans', -apple-system, sans-serif" ${t.bodyFont.includes('Jakarta') ? 'selected' : ''}>Plus Jakarta Sans (Approved Default)</option>
+            <option value="'DM Sans', -apple-system, sans-serif" ${t.bodyFont.includes('DM Sans') ? 'selected' : ''}>DM Sans (Compact SaaS)</option>
+            <option value="'Manrope', -apple-system, sans-serif" ${t.bodyFont.includes('Manrope') ? 'selected' : ''}>Manrope (Modern Executive)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="ek-label">Sidebar Variant</label>
+          <select class="ek-select" data-token="sidebarStyle">
+            <option value="ivory" ${t.sidebarStyle === 'ivory' ? 'selected' : ''}>Clean White (Original Default)</option>
+            <option value="burgundy" ${t.sidebarStyle === 'burgundy' ? 'selected' : ''}>Deep Brand Fill</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="ek-label">Card Corner Radius: <span class="tabular">${t.radiusMd}px</span></label>
+          <input type="range" min="4" max="18" value="${t.radiusMd}" data-token="radiusMd" style="width:100%;" />
+        </div>
+
+        <div>
+          <label class="ek-label">Card Padding Density: <span class="tabular">${t.cardPadding}px</span></label>
+          <input type="range" min="14" max="28" value="${t.cardPadding}" data-token="cardPadding" style="width:100%;" />
+        </div>
+
+        <div class="row-wrap" style="padding-top:6px;">
+          <button class="ek-btn ek-btn-secondary ek-btn-sm" id="resetTokensBtn" style="flex:1;">Reset EKASA Default</button>
+          <button class="ek-btn ek-btn-primary ek-btn-sm" id="copyCssTokensBtn" style="flex:1;">Copy CSS Tokens</button>
+        </div>
+      `;
+
+      document.querySelectorAll('#drawerControls [data-token]').forEach((el) => {
+        el.addEventListener('input', (e) => {
+          const key = e.target.dataset.token;
+          state.tokens[key] = e.target.type === 'range' ? Number(e.target.value) : e.target.value;
+          applyTokens();
+          if (state.studioTab === 'theme' || state.studioTab === 'typography') render();
+          if (e.target.type === 'range') renderDrawerControls();
+        });
+      });
+
+      document.getElementById('resetTokensBtn').onclick = () => {
+        state.tokens = { ...DEFAULT_TOKENS };
+        applyTokens();
+        renderDrawerControls();
+        render();
+        showToast('Restored approved EKASA Global palette & typography.');
+      };
+
+      document.getElementById('copyCssTokensBtn').onclick = () => {
+        const css = `:root {\n  --ek-primary: ${state.tokens.primary};\n  --ek-primary-dark: ${state.tokens.primaryDark};\n  --ek-ivory: ${state.tokens.ivory};\n  --ek-gold: ${state.tokens.gold};\n  --ek-cream: ${state.tokens.cream};\n  --ek-charcoal: ${state.tokens.charcoal};\n  --ek-muted: ${state.tokens.muted};\n  --ek-font-display: ${state.tokens.displayFont};\n  --ek-font-body: ${state.tokens.bodyFont};\n  --ek-radius-md: ${state.tokens.radiusMd}px;\n}`;
+        navigator.clipboard?.writeText(css);
+        showToast('Copied EKASA CSS custom properties to clipboard.');
+      };
+    }
+
+    function getSelectedClient() {
+      return CLIENTS.find(c => c.id === state.selectedClientId) || CLIENTS[0];
+    }
+
+    function paymentBadge(status) {
+      if (status === 'verified') return '<span class="ek-status ek-status-success">Verified</span>';
+      if (status === 'paid') return '<span class="ek-status ek-status-info">Paid</span>';
+      return '<span class="ek-status ek-status-warning">Pending</span>';
+    }
+
+    function stageBadge(c) {
+      if (c.bucket === 'delivered') return '<span class="ek-status ek-status-success">5. Delivered</span>';
+      if (c.bucket === 'report_ready') return '<span class="ek-status ek-status-gold">4. Report Ready</span>';
+      if (c.bucket === 'analysis') return '<span class="ek-status ek-status-info">3. Skill Analysis</span>';
+      if (c.bucket === 'verified') return '<span class="ek-status ek-status-info">2. Verified</span>';
+      return '<span class="ek-status ek-status-warning">1. New Intake</span>';
+    }
+
+    /* =========================================================================
+       PROTOTYPE PAGE RENDERERS (ALL 18 APPLICATION VIEWS)
+       ========================================================================= */
+    function renderOverviewPage() {
+      const stages = [
+        { id: 'intake', step: '01', label: 'New Intake', count: CLIENTS.filter(c => c.bucket === 'intake').length },
+        { id: 'verified', step: '02', label: 'Verified', count: CLIENTS.filter(c => c.bucket === 'verified').length },
+        { id: 'analysis', step: '03', label: 'Skill Analysis', count: CLIENTS.filter(c => c.bucket === 'analysis').length },
+        { id: 'report_ready', step: '04', label: 'Report Ready', count: CLIENTS.filter(c => c.bucket === 'report_ready').length },
+        { id: 'delivered', step: '05', label: 'Delivered', count: CLIENTS.filter(c => c.bucket === 'delivered').length }
+      ];
+
+      const visibleClients = CLIENTS.filter(c =>
+        (state.pipelineFilter === 'all' || c.bucket === state.pipelineFilter) &&
+        (!state.searchQuery || c.name.toLowerCase().includes(state.searchQuery.toLowerCase()) || c.code.toLowerCase().includes(state.searchQuery.toLowerCase()))
+      );
+
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Practice Overview</h1>
+              <p class="page-subtitle">Unified daily operations across the 5-stage EKASA pipeline, live intake sheets, and turnaround metrics.</p>
+            </div>
+            <div class="row-wrap">
+              <div class="ek-segmented" title="Preview data states">
+                <button class="ek-seg-btn ${state.prototypeDataState === 'populated' ? 'active' : ''}" data-dstate="populated">Populated</button>
+                <button class="ek-seg-btn ${state.prototypeDataState === 'loading' ? 'active' : ''}" data-dstate="loading">Loading</button>
+                <button class="ek-seg-btn ${state.prototypeDataState === 'empty' ? 'active' : ''}" data-dstate="empty">Empty</button>
+              </div>
+              <button class="ek-btn ek-btn-secondary ek-btn-sm" data-goto="client_portal">Intake Form</button>
+              <button class="ek-btn ek-btn-primary ek-btn-sm" data-goto="add_client">+ Add Client</button>
+            </div>
+          </div>
+
+          <!-- 5-Stage Pipeline Strip -->
+          <div class="ek-card">
+            <div class="row-between" style="margin-bottom:12px;">
+              <div style="font-weight:700; font-size:13.5px;">Live Client Pipeline · <span class="tabular">${CLIENTS.length}</span> Total Clients</div>
+              ${state.pipelineFilter !== 'all'
+                ? `<button class="ek-btn ek-btn-ghost ek-btn-sm" id="clearPipeFilter">Clear Stage Filter</button>`
+                : `<span style="font-size:12px; color:var(--ek-muted);">Select any stage to filter records below</span>`}
+            </div>
+            <div class="grid-5">
+              ${stages.map(s => {
+                const pct = Math.round((s.count / CLIENTS.length) * 100);
+                return `
+                  <button class="pipe-card ${state.pipelineFilter === s.id ? 'active' : ''}" data-pipe="${s.id}">
+                    <div class="row-between" style="font-size:11px; color:var(--ek-muted); margin-bottom:6px;">
+                      <span class="tabular">STEP ${s.step}</span>
+                      <span class="tabular">${pct}%</span>
+                    </div>
+                    <div class="row-between" style="margin-bottom:8px;">
+                      <span style="font-size:12.5px; font-weight:600; color:var(--ek-charcoal);">${s.label}</span>
+                      <span class="tabular" style="font-size:20px; font-weight:700; color:var(--ek-primary);">${s.count}</span>
+                    </div>
+                    <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Milestone & SLA Reminder Banner -->
+          <div class="ek-card" style="background:var(--ek-gold-soft); border-color:var(--ek-gold); padding:12px 18px;">
+            <div class="row-between">
+              <div style="font-size:13px; color:#523A09;">
+                <strong class="tabular">2</strong> upcoming client birthdays in the next 7 days · <strong class="tabular">2</strong> reports pending longer than 48 hours.
+              </div>
+              <button class="ek-btn ek-btn-ghost ek-btn-sm" data-goto="reminders">Open Reminders &amp; Wishes →</button>
+            </div>
+          </div>
+
+          <!-- Primary Dashboard Tabs: Daily Operations vs Reports & Stats -->
+          <div class="ek-tabs">
+            <button class="ek-tab ${state.dashboardTab === 'operations' ? 'active' : ''}" data-dtab="operations">Daily Operations</button>
+            <button class="ek-tab ${state.dashboardTab === 'analytics' ? 'active' : ''}" data-dtab="analytics">Reports &amp; Analytics</button>
+          </div>
+
+          ${state.dashboardTab === 'analytics' ? renderAnalyticsSubtab() : `
+            <!-- Sheet Sync & 10-Min Form Link Hub -->
+            <div class="ek-card">
+              <div class="row-between" style="margin-bottom:14px;">
+                <div class="ek-segmented">
+                  <button class="ek-seg-btn ${state.hubTab === 'sheet' ? 'active' : ''}" data-hub="sheet">Google Sheet Auto-Sync</button>
+                  <button class="ek-seg-btn ${state.hubTab === 'formlink' ? 'active' : ''}" data-hub="formlink">10-Min Client Form Link</button>
+                </div>
+                <span style="font-size:12px; color:var(--ek-muted);">Auto-Sync Enabled · Full Auto-Process Ready</span>
+              </div>
+
+              ${state.hubTab === 'sheet' ? `
+                <div class="grid-3" style="align-items:end;">
+                  <div style="grid-column: span 2;">
+                    <label class="ek-label">Connected Intake Sheet (Public URL or Google Workspace)</label>
+                    <input class="ek-input" value="https://docs.google.com/spreadsheets/d/EKASA_Global_Live_Intake" readonly />
+                  </div>
+                  <div class="row-wrap" style="justify-content:flex-end;">
+                    <button class="ek-btn ek-btn-secondary ek-btn-sm" id="syncPhotosBtn">Sync Missing Photos</button>
+                    <button class="ek-btn ek-btn-primary ek-btn-sm" id="syncSheetNowBtn">Sync Now</button>
+                  </div>
+                </div>
+              ` : `
+                <div class="grid-4" style="align-items:end;">
+                  <div>
+                    <label class="ek-label">Client Name</label>
+                    <input class="ek-input" placeholder="e.g. Vikramaditya Rao" />
+                  </div>
+                  <div>
+                    <label class="ek-label">WhatsApp Phone</label>
+                    <input class="ek-input" placeholder="+91 98290 XXXXX" />
+                  </div>
+                  <div>
+                    <label class="ek-label">Client Email</label>
+                    <input class="ek-input" placeholder="client@example.com" />
+                  </div>
+                  <button class="ek-btn ek-btn-primary ek-btn-sm" id="genInviteBtn">Generate 10-Min Link</button>
+                </div>
+              `}
+            </div>
+
+            <!-- Recent Client Pipeline Table -->
+            <div class="ek-card" style="padding:0; overflow:hidden;">
+              <div class="row-between" style="padding:16px 20px; border-bottom:1px solid var(--ek-border);">
+                <div>
+                  <div style="font-weight:700; font-size:14.5px;">Recent Client Records</div>
+                  <div style="font-size:12px; color:var(--ek-muted);">Click any row to open the client profile or jump straight to the EKASA SEED Report.</div>
+                </div>
+                <input class="ek-input" id="overviewTableSearch" style="max-width:260px;" value="${state.searchQuery}" placeholder="Filter name or Client ID..." />
+              </div>
+
+              ${state.prototypeDataState === 'loading' ? `
+                <div style="padding:20px;" class="stack">
+                  <div class="skeleton"></div>
+                  <div class="skeleton"></div>
+                  <div class="skeleton"></div>
+                </div>
+              ` : state.prototypeDataState === 'empty' || visibleClients.length === 0 ? `
+                <div style="padding:44px 20px; text-align:center;">
+                  <div class="serif" style="font-size:22px; font-weight:700; color:var(--ek-primary);">No Matching Client Records</div>
+                  <p style="font-size:13px; color:var(--ek-muted); margin:6px 0 16px;">Sync your intake sheet, generate a 10-minute link, or add a client manually.</p>
+                  <button class="ek-btn ek-btn-primary ek-btn-sm" data-goto="add_client">+ Add First Client</button>
+                </div>
+              ` : `
+                <div class="ek-table-wrap">
+                  <table class="ek-table">
+                    <thead>
+                      <tr>
+                        <th>Client ID</th>
+                        <th>Client</th>
+                        <th>Birth &amp; Location</th>
+                        <th>Payment</th>
+                        <th>Stage</th>
+                        <th style="text-align:right;">Quick Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${visibleClients.map(c => `
+                        <tr style="cursor:pointer;" data-open-client="${c.id}">
+                          <td class="tabular" style="font-size:12px; color:var(--ek-muted);">${c.code}</td>
+                          <td>
+                            <div style="font-weight:600;">${c.name}</div>
+                            <div style="font-size:11.5px; color:var(--ek-muted);">${c.phone} · ${c.email}</div>
+                          </td>
+                          <td class="tabular" style="font-size:12px; color:var(--ek-muted);">${c.dob} · ${c.tob} · ${c.pob}</td>
+                          <td>${paymentBadge(c.payment)}</td>
+                          <td>${stageBadge(c)}</td>
+                          <td style="text-align:right; white-space:nowrap;">
+                            ${c.stage === 'finalized' ? `<button class="ek-btn ek-btn-gold ek-btn-sm" data-open-report="${c.id}" style="margin-right:6px;">Final Report</button>` : ''}
+                            <button class="ek-btn ek-btn-secondary ek-btn-sm" data-open-workbench="${c.id}">Open</button>
+                          </td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderAnalyticsSubtab() {
+      return `
+        <div class="stack">
+          <div class="grid-4">
+            <div class="ek-card">
+              <div style="font-size:12px; color:var(--ek-muted);">Average Report Turnaround</div>
+              <div class="tabular" style="font-size:28px; font-weight:700; color:var(--ek-primary); margin:6px 0;">4h 18m</div>
+              <div style="font-size:12px; color:var(--ek-success);">Target SLA under 48 hours</div>
+            </div>
+            <div class="ek-card">
+              <div style="font-size:12px; color:var(--ek-muted);">Overdue (&gt; 48h Pending)</div>
+              <div class="tabular" style="font-size:28px; font-weight:700; color:var(--ek-error); margin:6px 0;">2</div>
+              <div style="font-size:12px; color:var(--ek-error);">Requires immediate review</div>
+            </div>
+            <div class="ek-card">
+              <div style="font-size:12px; color:var(--ek-muted);">Reports Finalized</div>
+              <div class="tabular" style="font-size:28px; font-weight:700; color:var(--ek-charcoal); margin:6px 0;">40%</div>
+              <div style="font-size:12px; color:var(--ek-muted);">2 of 5 active dossiers</div>
+            </div>
+            <div class="ek-card">
+              <div style="font-size:12px; color:var(--ek-muted);">Payment Verified Rate</div>
+              <div class="tabular" style="font-size:28px; font-weight:700; color:var(--ek-success); margin:6px 0;">80%</div>
+              <div style="font-size:12px; color:var(--ek-muted);">4 paid or verified</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ek-card">
+              <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:12px;">Turnaround Distribution</div>
+              ${[
+                { label: '< 2 hours', pct: 35 },
+                { label: '2–24 hours', pct: 45 },
+                { label: '1–3 days', pct: 15 },
+                { label: '> 3 days', pct: 5 }
+              ].map(b => `
+                <div style="margin-bottom:11px;">
+                  <div class="row-between" style="font-size:12.5px; margin-bottom:4px;">
+                    <span>${b.label}</span>
+                    <span class="tabular" style="font-weight:600;">${b.pct}%</span>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${b.pct}%"></div></div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="ek-card">
+              <div class="row-between" style="margin-bottom:12px;">
+                <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-error);">Overdue Attention Queue (&gt;48h)</div>
+                <button class="ek-btn ek-btn-secondary ek-btn-sm" id="exportAnalyticsCsv">Export CSV</button>
+              </div>
+              <div class="stack" style="gap:10px;">
+                ${CLIENTS.filter(c => c.overdue48h).map(c => `
+                  <div class="row-between" style="padding:10px 12px; background:var(--ek-error-bg); border:1px solid #E9B9BE; border-radius:var(--ek-radius-sm);">
+                    <div>
+                      <div style="font-weight:600; font-size:13px;">${c.name}</div>
+                      <div class="tabular" style="font-size:11.5px; color:var(--ek-error);">${c.code} · ${c.stageLabel} · 64h pending</div>
+                    </div>
+                    <button class="ek-btn ek-btn-primary ek-btn-sm" data-open-workbench="${c.id}">Resolve</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderClientsPage() {
+      const c = getSelectedClient();
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Clients &amp; Onboarding Desk</h1>
+              <p class="page-subtitle">Verify payments, issue official EKASA Client IDs, inspect uploaded documents, and assign counsellors.</p>
+            </div>
+            <button class="ek-btn ek-btn-primary ek-btn-sm" data-goto="add_client">+ New Client</button>
+          </div>
+
+          <div class="split-12">
+            <!-- Left Client Queue -->
+            <div class="ek-card" style="padding:14px;">
+              <div class="ek-segmented" style="width:100%; margin-bottom:12px;">
+                <button class="ek-seg-btn ${state.clientFilter === 'all' ? 'active' : ''}" data-cfilter="all" style="flex:1;">All (${CLIENTS.length})</button>
+                <button class="ek-seg-btn ${state.clientFilter === 'pending' ? 'active' : ''}" data-cfilter="pending" style="flex:1;">Pending</button>
+                <button class="ek-seg-btn ${state.clientFilter === 'verified' ? 'active' : ''}" data-cfilter="verified" style="flex:1;">Verified</button>
+              </div>
+              <div class="stack" style="gap:8px;">
+                ${CLIENTS.filter(x => state.clientFilter === 'all' || (state.clientFilter === 'pending' ? x.payment === 'pending' : x.payment !== 'pending')).map(item => `
+                  <button class="pipe-card ${item.id === c.id ? 'active' : ''}" data-select-client="${item.id}">
+                    <div class="row-between" style="margin-bottom:3px;">
+                      <strong style="font-size:13px;">${item.name}</strong>
+                      ${paymentBadge(item.payment)}
+                    </div>
+                    <div class="tabular" style="font-size:11px; color:var(--ek-muted);">${item.code}</div>
+                    <div style="font-size:11.5px; color:var(--ek-muted); margin-top:4px;">${item.pob} · ${item.stageLabel}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Right Client Profile, Payment, Photos & Timeline -->
+            <div class="stack">
+              <div class="ek-card">
+                <div class="row-between" style="margin-bottom:14px;">
+                  <div>
+                    <div class="serif" style="font-size:24px; font-weight:700; color:var(--ek-primary);">${c.name}</div>
+                    <div style="font-size:12.5px; color:var(--ek-muted);">${c.code} · Born ${c.dob} at ${c.tob} · ${c.pob}</div>
+                  </div>
+                  <div class="row-wrap">
+                    <button class="ek-btn ek-btn-secondary ek-btn-sm" id="copyTrackerBtn">Copy Status Link</button>
+                    <button class="ek-btn ek-btn-gold ek-btn-sm" data-open-workbench="${c.id}">Open Assessment →</button>
+                  </div>
+                </div>
+
+                <div class="grid-3">
+                  <div>
+                    <label class="ek-label">Official Client ID</label>
+                    <input class="ek-input tabular" value="${c.code}" />
+                  </div>
+                  <div>
+                    <label class="ek-label">Payment Status</label>
+                    <select class="ek-select">
+                      <option ${c.payment === 'pending' ? 'selected' : ''}>Pending</option>
+                      <option ${c.payment === 'paid' ? 'selected' : ''}>Paid (Awaiting Check)</option>
+                      <option ${c.payment === 'verified' ? 'selected' : ''}>Verified</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="ek-label">Assigned Counsellor</label>
+                    <select class="ek-select">
+                      <option>Dr. Kavita Sharma</option>
+                      <option>Ananya Verma</option>
+                      <option>Archana Jain</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="ek-label">Client Email</label>
+                    <input class="ek-input" value="${c.email}" />
+                  </div>
+                  <div>
+                    <label class="ek-label">WhatsApp Phone</label>
+                    <input class="ek-input" value="${c.phone}" />
+                  </div>
+                  <div>
+                    <label class="ek-label">Payment Reference</label>
+                    <input class="ek-input tabular" value="${c.paymentRef}" />
+                  </div>
+                </div>
+
+                <div class="row-between" style="margin-top:16px; padding-top:14px; border-top:1px solid var(--ek-border);">
+                  <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;">
+                    <input type="checkbox" checked /> Send confirmation email upon verification
+                  </label>
+                  <div class="row-wrap">
+                    <button class="ek-btn ek-btn-secondary ek-btn-sm" id="saveClientDraftBtn">Save Changes</button>
+                    <button class="ek-btn ek-btn-primary ek-btn-sm" id="verifyForwardBtn">Verify &amp; Forward to Assessment</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Client Documents & Uploaded Photos -->
+              <div class="ek-card">
+                <div class="row-between" style="margin-bottom:12px;">
+                  <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary);">Client Diagnostic Uploads</div>
+                  <span style="font-size:12px; color:var(--ek-muted);">Click any photo slot to zoom or replace</span>
+                </div>
+                <div class="grid-5">
+                  {Face Portrait,Right Palm,Left Palm,Handwriting,Genius Insights}.toString()}
+                  ${['Face Portrait', 'Right Palm', 'Left Palm', 'Handwriting', 'Genius Insights'].map((slot, idx) => `
+                    <button class="pipe-card" data-zoom-slot="${slot}" style="text-align:center; padding:16px 10px;">
+                      <div style="width:42px; height:42px; border-radius:50%; background:var(--ek-cream); border:1px solid var(--ek-gold); color:var(--ek-primary); display:flex; align-items:center; justify-content:center; margin:0 auto 8px; font-weight:700;">${idx + 1}</div>
+                      <div style="font-size:12px; font-weight:600;">${slot}</div>
+                      <div style="font-size:11px; color:var(--ek-success); margin-top:2px;">Synced · Zoom</div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- Client Activity Timeline -->
+              <div class="ek-card">
+                <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:12px;">Client Activity Timeline</div>
+                <div class="stack" style="gap:10px; font-size:12.5px;">
+                  <div class="row-between"><span><strong>Final EKASA SEED Report Generated</strong> · 6 models locked</span><span class="tabular" style="color:var(--ek-muted);">20 Dec · 14:22</span></div>
+                  <div class="row-between"><span><strong>Payment Verified</strong> · Ref ${c.paymentRef}</span><span class="tabular" style="color:var(--ek-muted);">20 Dec · 11:05</span></div>
+                  <div class="row-between"><span><strong>Intake Row Auto-Synced</strong> · 4 photos compressed &amp; attached</span><span class="tabular" style="color:var(--ek-muted);">20 Dec · 10:48</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `.replace('{Face Portrait,Right Palm,Left Palm,Handwriting,Genius Insights}.toString()}', '');
+    }
+
+    function renderPipelinePage() {
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Client Pipeline</h1>
+              <p class="page-subtitle">Stage-by-stage progression from intake verification through multi-skill synthesis to final report delivery.</p>
+            </div>
+            <button class="ek-btn ek-btn-primary ek-btn-sm" data-goto="add_client">+ Add Client</button>
+          </div>
+
+          <div class="ek-card" style="padding:0; overflow:hidden;">
+            <div class="ek-table-wrap">
+              <table class="ek-table">
+                <thead>
+                  <tr>
+                    <th>Client ID</th>
+                    <th>Client</th>
+                    <th>Primary Bird</th>
+                    <th style="text-align:right;">Models Done</th>
+                    <th>Stage</th>
+                    <th>Delivery</th>
+                    <th style="text-align:right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${CLIENTS.map(c => `
+                    <tr>
+                      <td class="tabular" style="font-size:12px; color:var(--ek-muted);">${c.code}</td>
+                      <td><strong>${c.name}</strong><div style="font-size:11.5px; color:var(--ek-muted);">${c.pob}</div></td>
+                      <td>${c.innerBird} · ${c.outerBird}</td>
+                      <td class="tabular" style="text-align:right; font-weight:600;">${c.modelsDone}/6</td>
+                      <td>${stageBadge(c)}</td>
+                      <td style="text-transform:capitalize;">${c.delivery.replace('_', ' ')}</td>
+                      <td style="text-align:right; white-space:nowrap;">
+                        ${c.stage === 'finalized' ? `<button class="ek-btn ek-btn-gold ek-btn-sm" data-open-report="${c.id}" style="margin-right:6px;">Report</button>` : ''}
+                        <button class="ek-btn ek-btn-secondary ek-btn-sm" data-open-workbench="${c.id}">Workbench</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderWorkbenchPage() {
+      const c = getSelectedClient();
+      const activeSkill = SKILLS.find(s => s.id === state.activeSkillId) || SKILLS[0];
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Assessment Workbench</h1>
+              <p class="page-subtitle">${c.name} · <span class="tabular">${c.code}</span> · Side-by-side diagnostic photo review &amp; quantitative skill scoring.</p>
+            </div>
+            <div class="row-wrap">
+              <button class="ek-btn ek-btn-secondary ek-btn-sm" data-goto="skills">Manage Skill Models</button>
+              <button class="ek-btn ek-btn-primary ek-btn-sm" id="buildReportBtn">Build Final EKASA Report</button>
+            </div>
+          </div>
+
+          <div class="split-12">
+            <!-- Left Skill Model Stepper -->
+            <div class="ek-card" style="padding:14px;">
+              <div style="font-size:12px; font-weight:700; color:var(--ek-muted); margin-bottom:10px; text-transform:uppercase; letter-spacing:0.05em;">Skill Models (${SKILLS.length})</div>
+              <div class="stack" style="gap:7px;">
+                ${SKILLS.map(s => `
+                  <button class="pipe-card ${s.id === activeSkill.id ? 'active' : ''}" data-select-skill="${s.id}">
+                    <div class="row-between">
+                      <span style="font-size:12.5px; font-weight:600;">${s.title}</span>
+                      <span class="ek-status ${s.status === 'confirmed' ? 'ek-status-success' : 'ek-status-warning'}">${s.status === 'confirmed' ? 'Confirmed' : 'Draft'}</span>
+                    </div>
+                    <div style="font-size:11.5px; color:var(--ek-muted); margin-top:4px;">Signal: ${s.bird} · Weight ${s.weight}% · Score ${s.score}/100</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Right Side-by-Side Photo Inspector + Model Parameters -->
+            <div class="stack">
+              <div class="grid-2">
+                <div class="ek-card" style="display:flex; flex-direction:column; justify-content:space-between;">
+                  <div class="row-between" style="margin-bottom:10px;">
+                    <strong>Diagnostic Media Viewer</strong>
+                    <div class="row-wrap">
+                      <button class="ek-btn ek-btn-secondary ek-btn-sm" id="zoomInBtn">Zoom 150%</button>
+                      <button class="ek-btn ek-btn-secondary ek-btn-sm" id="replaceMediaBtn">Replace</button>
+                    </div>
+                  </div>
+                  <div style="flex:1; min-height:210px; border-radius:var(--ek-radius-sm); background:var(--ek-cream); border:1px dashed var(--ek-gold); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:18px; text-align:center;">
+                    <div style="width:76px; height:76px; border-radius:50%; background:var(--ek-primary); color:#FFF8E9; font-family:var(--ek-font-display); font-size:30px; font-weight:700; display:flex; align-items:center; justify-content:center; border:3px solid var(--ek-gold); margin-bottom:10px;">
+                      ${c.name.slice(0,2).toUpperCase()}
+                    </div>
+                    <div style="font-weight:600; font-size:13px;">${activeSkill.title} — Reference Image</div>
+                    <div style="font-size:12px; color:var(--ek-muted); margin-top:3px;">Synced from intake sheet · Side-by-side zoom ready</div>
+                  </div>
+                </div>
+
+                <div class="ek-card">
+                  <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary); margin-bottom:10px;">${activeSkill.title} Parameters</div>
+                  <div class="stack" style="gap:11px;">
+                    <div>
+                      <label class="ek-label">Primary Four-Bird Signal</label>
+                      <select class="ek-select">
+                        <option ${activeSkill.bird === 'Eagle' ? 'selected' : ''}>Eagle — D (Dominance)</option>
+                        <option ${activeSkill.bird === 'Peacock' ? 'selected' : ''}>Peacock — I (Influence)</option>
+                        <option ${activeSkill.bird === 'Dove' ? 'selected' : ''}>Dove — S (Steadiness)</option>
+                        <option ${activeSkill.bird === 'Owl' ? 'selected' : ''}>Owl — C (Conscientiousness)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="ek-label">Deterministic Model Score (0–100)</label>
+                      <input class="ek-input tabular" type="number" value="${activeSkill.score}" />
+                    </div>
+                    <div>
+                      <label class="ek-label">Specialist Verified Notes</label>
+                      <textarea class="ek-textarea" rows="3">Consistent structural alignment confirmed with ${c.innerBird} primary archetype and ${c.leftBrain}% Left-Brain analytical dominance.</textarea>
+                    </div>
+                    <div class="row-between">
+                      <span style="font-size:11.5px; color:var(--ek-muted);">Rulebook ${activeSkill.ver}</span>
+                      <button class="ek-btn ek-btn-primary ek-btn-sm" id="confirmSkillBtn">Confirm Model Output</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Live Locked Core Quantitative Summary -->
+              <div class="ek-card-highlight">
+                <div class="row-between" style="margin-bottom:12px;">
+                  <div>
+                    <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary);">Synthesized Quantitative Core Preview</div>
+                    <div style="font-size:12px; color:var(--ek-muted);">100% deterministic weighted calculation across all confirmed skill models</div>
+                  </div>
+                  <button class="ek-btn ek-btn-gold ek-btn-sm" data-open-report="${c.id}">Preview 26-Page Report →</button>
+                </div>
+                <div class="grid-4">
+                  <div>
+                    <div style="font-size:11.5px; color:var(--ek-muted);">Primary / Secondary Bird</div>
+                    <div style="font-weight:700; font-size:16px; color:var(--ek-primary); margin-top:2px;">${c.innerBird} / ${c.outerBird}</div>
+                  </div>
+                  <div>
+                    <div style="font-size:11.5px; color:var(--ek-muted);">Brain Dominance (100%)</div>
+                    <div class="tabular" style="font-weight:700; font-size:15px; margin-top:2px;">${c.leftBrain}% L · ${c.rightBrain}% R</div>
+                  </div>
+                  <div>
+                    <div style="font-size:11.5px; color:var(--ek-muted);">VAK Acquiring (100%)</div>
+                    <div class="tabular" style="font-weight:700; font-size:14px; margin-top:2px;">V ${c.vak.visual}% · A ${c.vak.auditory}% · K ${c.vak.kinesthetic}%</div>
+                  </div>
+                  <div>
+                    <div style="font-size:11.5px; color:var(--ek-muted);">Leadership Paired (100%)</div>
+                    <div class="tabular" style="font-weight:700; font-size:14px; margin-top:2px;">Task ${c.leadership.task}% · Obj ${c.leadership.obj}%</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderReportPage() {
+      const c = getSelectedClient();
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Final EKASA SEED Report</h1>
+              <p class="page-subtitle">Official 26-page A4 book template with fixed brand pages, dynamic Primary Bird emblem, and client photography.</p>
+            </div>
+            <div class="row-wrap">
+              <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; background:var(--ek-surface); border:1px solid var(--ek-border); padding:6px 11px; border-radius:var(--ek-radius-sm); cursor:pointer;">
+                <input type="checkbox" id="toggleBrandPages" ${state.includeBrandPages ? 'checked' : ''} /> Brand Pages (1–9 &amp; Back)
+              </label>
+              <button class="ek-btn ek-btn-secondary ek-btn-sm" id="downloadHtmlBtn">Download A4 HTML</button>
+              <button class="ek-btn ek-btn-primary ek-btn-sm" id="printPdfBtn">Print / Save PDF</button>
+            </div>
+          </div>
+
+          <!-- Delivery Toolbar -->
+          <div class="ek-card" style="padding:14px 18px;">
+            <div class="row-between">
+              <div class="row-wrap" style="flex:1;">
+                <input class="ek-input" style="max-width:260px;" value="${c.email}" />
+                <button class="ek-btn ek-btn-primary ek-btn-sm" id="emailReportBtn">Email Report</button>
+                <button class="ek-btn ek-btn-secondary ek-btn-sm" id="whatsappReadyBtn">WhatsApp Ready</button>
+              </div>
+              <span class="ek-status ek-status-success">2/2 Report Photos Loaded</span>
+            </div>
+          </div>
+
+          <!-- Official EKASA SEED Page 10 Preview Card (Bird Left + Client Info Center + Portrait Right) -->
+          <div class="a4-sheet">
+            <div class="a4-sheet-inner">
+              <div style="text-align:center; font-size:12px; color:#6A5645; margin-bottom:16px;">
+                Date &amp; Place of Assessment: 20 December 2026 · Jaipur, India
+              </div>
+              ${lotusDividerHtml()}
+
+              <div class="grid-3" style="align-items:center; margin:24px 0; text-align:center;">
+                <!-- Left Dynamic Primary Bird Emblem -->
+                <div>
+                  <div style="width:130px; height:130px; border-radius:50%; margin:0 auto; border:3px solid var(--ek-gold); background:radial-gradient(circle, #FFF8E9 55%, #F2E2BA 100%); display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 0 0 4px #FDF8EC, 0 0 0 5px var(--ek-gold);">
+                    <div class="serif" style="font-size:24px; font-weight:700; color:var(--ek-primary);">${c.innerBird}</div>
+                    <div style="font-size:10.5px; color:#7A5A1C; font-weight:600; text-transform:uppercase;">Primary Archetype</div>
+                  </div>
+                  <div style="font-size:11.5px; color:var(--ek-muted); margin-top:10px;">Dynamic Bird Artwork</div>
+                </div>
+
+                <!-- Center Client Identity -->
+                <div>
+                  <div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--ek-gold); font-weight:700;">EKASA SEED Profile</div>
+                  <div class="serif" style="font-size:30px; font-weight:700; color:var(--ek-primary); margin:4px 0;">${c.name}</div>
+                  <div class="tabular" style="font-size:12.5px; color:var(--ek-charcoal);">${c.dob} · ${c.tob}</div>
+                  <div style="font-size:13px; color:var(--ek-muted); margin-top:2px;">${c.pob}</div>
+                  <div class="tabular" style="font-size:12px; font-weight:600; color:var(--ek-primary); margin-top:8px;">${c.code}</div>
+                </div>
+
+                <!-- Right Client Portrait Photo -->
+                <div>
+                  <div style="width:130px; height:130px; border-radius:50%; margin:0 auto; border:3px solid var(--ek-gold); background:linear-gradient(135deg, var(--ek-primary) 0%, var(--ek-primary-dark) 100%); color:#FFF8E9; display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 0 0 4px #FDF8EC, 0 0 0 5px var(--ek-gold);">
+                    <div class="serif" style="font-size:36px; font-weight:700;">${c.name.split(' ').map(w => w[0]).slice(0,2).join('')}</div>
+                    <div style="font-size:10px; opacity:0.85;">Client Portrait</div>
+                  </div>
+                  <div style="font-size:11.5px; color:var(--ek-muted); margin-top:10px;">Synced Face Photo</div>
+                </div>
+              </div>
+
+              ${lotusDividerHtml()}
+              <div style="text-align:center; font-size:13px; color:#4A3A2E; max-width:640px; margin:12px auto 0;">
+                <em>&ldquo;Sabka Apna Path, Sabki Apni Manzil&rdquo;</em> — Full 26-page A4 report includes fixed brand pages, Four-Bird distribution, Brain Dominance, Learning Type, VAK Podium, Leadership Axes, Hobby &amp; Subjective Skills, IEACQ, Handwriting, Vedic Astrology &amp; 0–80 Yr Dasha, and Add-On Skill Models.
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSessionsPage() {
+      const c = getSelectedClient();
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Counselling Sessions</h1>
+              <p class="page-subtitle">Schedule Google Meet sessions, review key client insights beside live notes, and send warm report emails.</p>
+            </div>
+          </div>
+
+          <div class="split-12">
+            <div class="ek-card" style="padding:14px;">
+              <div style="font-size:12px; font-weight:700; color:var(--ek-muted); margin-bottom:10px; text-transform:uppercase;">Ready for Counselling</div>
+              <div class="stack" style="gap:8px;">
+                ${CLIENTS.filter(x => x.stage === 'finalized').map(item => `
+                  <button class="pipe-card ${item.id === c.id ? 'active' : ''}" data-select-client="${item.id}">
+                    <strong style="font-size:13px;">${item.name}</strong>
+                    <div class="tabular" style="font-size:11px; color:var(--ek-muted); margin-top:2px;">${item.code}</div>
+                    <div style="font-size:11.5px; color:var(--ek-primary); margin-top:4px;">${item.meetDate || 'Not scheduled yet'}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="grid-2">
+                <div class="ek-card">
+                  <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary); margin-bottom:12px;">Schedule Google Meet</div>
+                  <div class="stack" style="gap:10px;">
+                    <div><label class="ek-label">Session Date</label><input class="ek-input" type="date" value="2026-12-22" /></div>
+                    <div class="grid-2">
+                      <div><label class="ek-label">Time</label><input class="ek-input" type="time" value="16:00" /></div>
+                      <div><label class="ek-label">Duration</label><select class="ek-select"><option>45 Minutes</option><option>60 Minutes</option></select></div>
+                    </div>
+                    <div class="row-wrap">
+                      <button class="ek-btn ek-btn-primary ek-btn-sm" id="scheduleMeetModalBtn">Schedule Google Meet</button>
+                      <button class="ek-btn ek-btn-secondary ek-btn-sm" id="whatsappMeetBtn">WhatsApp Meet Link</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ek-card-highlight">
+                  <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary); margin-bottom:10px;">Key Insights Beside Notes</div>
+                  <div class="stack" style="gap:8px; font-size:13px;">
+                    <div><strong>Archetype:</strong> ${c.innerBird} Primary · ${c.outerBird} Outer</div>
+                    <div><strong>Brain Dominance:</strong> <span class="tabular">${c.leftBrain}% Left / ${c.rightBrain}% Right</span></div>
+                    <div><strong>Primary VAK:</strong> Visual (<span class="tabular">${c.vak.visual}%</span>)</div>
+                    <div><strong>IEACQ Top:</strong> IQ <span class="tabular">${c.iaceq.iq}</span> · AQ <span class="tabular">${c.iaceq.aq}</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ek-card">
+                <div class="row-between" style="margin-bottom:10px;">
+                  <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary);">Counsellor Session Notes</div>
+                  <div class="row-wrap">
+                    <button class="ek-btn ek-btn-secondary ek-btn-sm" id="saveSessionNotesBtn">Save Notes</button>
+                    <button class="ek-btn ek-btn-gold ek-btn-sm" id="markCounselledBtn">Mark Counselling Done</button>
+                  </div>
+                </div>
+                <textarea class="ek-textarea" rows="4">Discussed executive transition window during upcoming Dasha period. Client resonated strongly with Eagle/Owl strategic balance and visual planning habits.</textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRemindersPage() {
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Reminders &amp; Notifications</h1>
+              <p class="page-subtitle">48-hour report alerts, upcoming client birthdays &amp; anniversaries, and scheduled counselling calendar.</p>
+            </div>
+            <button class="ek-btn ek-btn-primary ek-btn-sm" id="copyDailySummaryBtn">WhatsApp Daily Summary</button>
+          </div>
+
+          <div class="grid-2">
+            <div class="ek-card">
+              <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary); margin-bottom:12px;">Upcoming Birthdays &amp; Anniversaries</div>
+              <div class="stack" style="gap:10px;">
+                ${CLIENTS.slice(1, 4).map(c => `
+                  <div style="padding:12px; background:var(--ek-ivory); border:1px solid var(--ek-border); border-radius:var(--ek-radius-sm);">
+                    <div class="row-between" style="margin-bottom:6px;">
+                      <strong>${c.name}</strong>
+                      <span class="ek-status ek-status-gold">In 4 days · ${c.dob.slice(5)}</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--ek-muted); margin-bottom:8px;">Warmest Birthday Wishes from Arch Point Wellness Pvt. Ltd. (EKASA)...</p>
+                    <div class="row-wrap">
+                      <button class="ek-btn ek-btn-secondary ek-btn-sm" data-toast="Copied birthday greeting for ${c.name}.">Copy Wish</button>
+                      <button class="ek-btn ek-btn-primary ek-btn-sm" data-toast="Sent greeting email to ${c.email}.">Send Greeting</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="ek-card">
+              <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-error); margin-bottom:12px;">Pending &gt; 48 Hours Alerts</div>
+              <div class="stack" style="gap:10px;">
+                ${CLIENTS.filter(c => c.overdue48h).map(c => `
+                  <div style="padding:12px; background:var(--ek-error-bg); border:1px solid #E9B9BE; border-radius:var(--ek-radius-sm);">
+                    <div class="row-between">
+                      <div>
+                        <strong>${c.name}</strong>
+                        <div class="tabular" style="font-size:11.5px; color:var(--ek-error);">${c.code} · ${c.stageLabel}</div>
+                      </div>
+                      <button class="ek-btn ek-btn-primary ek-btn-sm" data-open-workbench="${c.id}">Open</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSkillsPage() {
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Skill Models &amp; Rulebooks</h1>
+              <p class="page-subtitle">Manage deterministic scoring models, add dynamic custom skills, and sync upgraded rulebooks from Drive or ZIP.</p>
+            </div>
+            <button class="ek-btn ek-btn-primary ek-btn-sm" id="addCustomSkillBtn">+ Create Add-On Skill Model</button>
+          </div>
+
+          <div class="ek-tabs">
+            <button class="ek-tab ${state.skillStudioTab === 'rulebooks' ? 'active' : ''}" data-stab="rulebooks">Skill Rulebooks</button>
+            <button class="ek-tab ${state.skillStudioTab === 'drive' ? 'active' : ''}" data-stab="drive">Drive / ZIP Import</button>
+            <button class="ek-tab ${state.skillStudioTab === 'sop' ? 'active' : ''}" data-stab="sop">M1–M9 Architecture &amp; SOP</button>
+          </div>
+
+          <div class="grid-3">
+            ${SKILLS.map(s => `
+              <div class="ek-card">
+                <div class="row-between" style="margin-bottom:6px;">
+                  <strong style="font-size:14px;">${s.title}</strong>
+                  <span class="ek-status ${s.isCustom ? 'ek-status-gold' : 'ek-status-info'}">${s.ver}</span>
+                </div>
+                <div style="font-size:12.5px; color:var(--ek-muted); margin-bottom:12px;">${s.method}</div>
+                <div class="row-between" style="font-size:12px; padding-top:10px; border-top:1px solid var(--ek-border);">
+                  <span class="tabular">Weight: <strong>${s.weight}%</strong></span>
+                  <button class="ek-btn ek-btn-ghost ek-btn-sm" data-toast="Opened rulebook editor for ${s.title}.">Edit Rulebook</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAddClientPage() {
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Add Client — Unified Batch Intake</h1>
+              <p class="page-subtitle">Capture birth details with automatic geocoding and upload all M6–M9 diagnostic photos and voice samples in one step.</p>
+            </div>
+          </div>
+
+          <div class="ek-card">
+            <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary); margin-bottom:14px;">1. Personal &amp; Birth Information (M1–M4)</div>
+            <div class="grid-3">
+              <div><label class="ek-label">Full Name *</label><input class="ek-input" placeholder="e.g. Devika Singhania" /></div>
+              <div><label class="ek-label">Email Address *</label><input class="ek-input" type="email" placeholder="devika@example.com" /></div>
+              <div><label class="ek-label">WhatsApp Phone *</label><input class="ek-input" placeholder="+91 98290 XXXXX" /></div>
+              <div><label class="ek-label">Date of Birth *</label><input class="ek-input" type="date" value="1994-06-15" /></div>
+              <div><label class="ek-label">Time of Birth *</label><input class="ek-input" type="time" value="08:30" /></div>
+              <div><label class="ek-label">Place of Birth (Auto-Geocoded) *</label><input class="ek-input" value="Jaipur, Rajasthan, India" /></div>
+            </div>
+          </div>
+
+          <div class="ek-card">
+            <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary); margin-bottom:14px;">2. Diagnostic Media Uploads (M6–M9)</div>
+            <div class="grid-3">
+              {Face,RightPalm,LeftPalm,Handwriting,Voice,Chakra}
+              ${['Face Portrait Photo', 'Right Palm Photo', 'Left Palm Photo', 'Handwriting Sample', 'Voice Sample (Record/Upload)', 'Genius Insights / Chakra'].map(slot => `
+                <div style="border:1.5px dashed var(--ek-border-strong); background:var(--ek-ivory); border-radius:var(--ek-radius-sm); padding:16px; text-align:center;">
+                  <div style="font-weight:600; font-size:13px; margin-bottom:4px;">${slot}</div>
+                  <div style="font-size:11.5px; color:var(--ek-muted); margin-bottom:10px;">JPG, PNG, or Audio · Auto-compressed</div>
+                  <button class="ek-btn ek-btn-secondary ek-btn-sm" data-toast="Selected file for ${slot}.">Choose File</button>
+                </div>
+              `).join('')}
+            </div>
+            <div class="row-between" style="margin-top:18px; padding-top:14px; border-top:1px solid var(--ek-border);">
+              <span style="font-size:12px; color:var(--ek-muted);">Automatic Vedic Astrology, Numerology &amp; Photo Compression run on submit.</span>
+              <button class="ek-btn ek-btn-primary" id="submitBatchIntakeBtn">Create Client &amp; Run Models</button>
+            </div>
+          </div>
+        </div>
+      `.replace('{Face,RightPalm,LeftPalm,Handwriting,Voice,Chakra}', '');
+    }
+
+    function renderTeamPage() {
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Team, Roles &amp; Administration</h1>
+              <p class="page-subtitle">Approve staff seats, configure granular module permissions, inspect practitioner CVs, and review audit trails.</p>
+            </div>
+          </div>
+
+          <div class="ek-card" style="padding:0; overflow:hidden;">
+            <div class="ek-table-wrap">
+              <table class="ek-table">
+                <thead>
+                  <tr>
+                    <th>Team Member</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Permissions</th>
+                    <th style="text-align:right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${TEAM.map(m => `
+                    <tr>
+                      <td>
+                        <strong>${m.name}</strong>
+                        <div style="font-size:11.5px; color:var(--ek-muted);">${m.email} · ${m.specialty}</div>
+                      </td>
+                      <td>${m.role}</td>
+                      <td><span class="ek-status ${m.status === 'active' ? 'ek-status-success' : 'ek-status-warning'}">${m.status === 'active' ? 'Active' : 'Pending Approval'}</span></td>
+                      <td class="tabular">${m.perms}/9 modules</td>
+                      <td style="text-align:right; white-space:nowrap;">
+                        <button class="ek-btn ek-btn-secondary ek-btn-sm" data-inspect-cv="${m.name}" style="margin-right:6px;">Inspect CV</button>
+                        <button class="ek-btn ek-btn-primary ek-btn-sm" data-toast="Updated access permissions for ${m.name}.">${m.status === 'pending' ? 'Approve' : 'Permissions'}</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ek-card">
+              <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:10px;">Granular Feature Permission Matrix</div>
+              <div class="stack" style="gap:8px; font-size:12.5px;">
+                ${['Onboarding & Payment Verification Desk', 'Batch Intake Upload', 'Assessment Workbench & Report Builder', 'Counselling Portal & Google Meet', 'Skill Studio & Rulebook Editor', 'Team & Role Administration'].map(p => `
+                  <label class="row-between" style="padding:7px 10px; background:var(--ek-ivory); border:1px solid var(--ek-border); border-radius:6px; cursor:pointer;">
+                    <span>${p}</span>
+                    <input type="checkbox" checked />
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="ek-card">
+              <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:10px;">Recent Activity Audit Log</div>
+              <div class="stack" style="gap:10px; font-size:12.5px;">
+                <div class="row-between"><span><strong>Finalized Report</strong> · APW-EKS-2026-84102</span><span class="tabular" style="color:var(--ek-muted);">Archana Jain</span></div>
+                <div class="row-between"><span><strong>Verified Payment</strong> · UPI-421988310</span><span class="tabular" style="color:var(--ek-muted);">Ananya Verma</span></div>
+                <div class="row-between"><span><strong>Scheduled Google Meet</strong> · 22 Dec 16:00</span><span class="tabular" style="color:var(--ek-muted);">Dr. Kavita Sharma</span></div>
+                <div class="row-between"><span><strong>Updated Astrology Rulebook</strong> · v4.0</span><span class="tabular" style="color:var(--ek-muted);">Rohan Malhotra</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProfilePage() {
+      return `
+        <div class="stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">My Practitioner Profile &amp; CV</h1>
+              <p class="page-subtitle">Maintain your display credentials, specialization, and practitioner biography used across reports and counselling.</p>
+            </div>
+            <button class="ek-btn ek-btn-primary ek-btn-sm" data-toast="Saved practitioner profile and CV.">Save Profile</button>
+          </div>
+          <div class="ek-card">
+            <div class="grid-2">
+              <div><label class="ek-label">Full Name</label><input class="ek-input" value="Archana Jain" /></div>
+              <div><label class="ek-label">Designation</label><input class="ek-input" value="Founder & Lead EKASA Architect" /></div>
+              <div><label class="ek-label">Phone</label><input class="ek-input" value="+91 98290 10001" /></div>
+              <div><label class="ek-label">Experience (Years)</label><input class="ek-input tabular" type="number" value="14" /></div>
+              <div style="grid-column:span 2;"><label class="ek-label">Qualifications &amp; Certifications</label><input class="ek-input" value="Multi-Modal Personality Assessment, Graphology, Vedic Jyotish & Executive Counselling" /></div>
+              <div style="grid-column:span 2;"><label class="ek-label">Practitioner CV Summary</label><textarea class="ek-textarea" rows="4">Over 14 years leading structured human potential assessments at Arch Point Wellness Pvt. Ltd., Jaipur.</textarea></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderClientPortalPage() {
+      return `
+        <div style="max-width:780px; margin:0 auto;" class="stack">
+          <div class="ek-card-highlight" style="text-align:center;">
+            <div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--ek-gold); font-weight:700;">Arch Point Wellness Pvt. Ltd. · Private 10-Minute Link</div>
+            <h1 class="page-title" style="margin-top:6px;">EKASA Global Client Registration</h1>
+            <p class="page-subtitle">Isolated client intake form — time remaining: <strong class="tabular" style="color:var(--ek-primary);">09:42</strong></p>
+          </div>
+          ${renderAddClientPage()}
+        </div>
+      `;
+    }
+
+    function renderClientTrackerPage() {
+      const steps = [
+        { label: 'Details Submitted', desc: 'Your intake details and photos are safely received.', state: 'done' },
+        { label: 'Onboarding & Payment Verified', desc: 'Official EKASA Client ID issued and payment confirmed.', state: 'done' },
+        { label: 'EKASA Multi-Skill Analysis', desc: 'All deterministic personality & Vedic models verified.', state: 'done' },
+        { label: 'EKASA SEED Report Finalized', desc: 'Your personalized 26-page A4 report is ready.', state: 'current' },
+        { label: 'Delivered & Counselled', desc: 'Report delivered with 1-on-1 Google Meet counselling.', state: 'pending' }
+      ];
+      return `
+        <div style="max-width:620px; margin:0 auto;" class="stack">
+          <div class="ek-card-highlight">
+            <div style="font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--ek-gold); font-weight:700;">Arch Point Wellness Pvt. Ltd.</div>
+            <h1 class="page-title" style="margin-top:4px;">EKASA Report Progress Tracker</h1>
+            <div class="row-between" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--ek-border); font-size:13px;">
+              <strong>Pratap Singh Rathore</strong>
+              <span class="tabular" style="color:var(--ek-primary); font-weight:600;">APW-EKS-2026-84102</span>
+            </div>
+          </div>
+
+          <div class="ek-card">
+            <div class="stack" style="gap:16px;">
+              ${steps.map((s, i) => `
+                <div style="display:flex; gap:14px; align-items:flex-start;">
+                  <div style="width:28px; height:28px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; ${
+                    s.state === 'done'
+                      ? 'background:var(--ek-success); color:#fff;'
+                      : s.state === 'current'
+                        ? 'background:var(--ek-primary); color:#FFF8E9; box-shadow:0 0 0 3px rgba(201,163,78,0.45);'
+                        : 'background:var(--ek-cream); color:var(--ek-muted); border:1px solid var(--ek-border-strong);'
+                  }">${s.state === 'done' ? '✓' : i + 1}</div>
+                  <div>
+                    <div style="font-weight:700; font-size:14px; color:${s.state === 'pending' ? 'var(--ek-muted)' : 'var(--ek-charcoal)'};">${s.label}</div>
+                    <div style="font-size:12.5px; color:var(--ek-muted);">${s.desc}</div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAuthGatePage() {
+      return `
+        <div style="max-width:520px; margin:20px auto;" class="stack">
+          <div class="row-wrap" style="justify-content:center;">
+            <div class="ek-segmented">
+              <button class="ek-seg-btn ${state.authStateView === 'login' ? 'active' : ''}" data-authv="login">Sign In</button>
+              <button class="ek-seg-btn ${state.authStateView === 'pending' ? 'active' : ''}" data-authv="pending">Pending Approval</button>
+              <button class="ek-seg-btn ${state.authStateView === 'forgot' ? 'active' : ''}" data-authv="forgot">Account Recovery</button>
+            </div>
+          </div>
+
+          <div class="ek-card-highlight" style="padding:30px;">
+            <div style="text-align:center; margin-bottom:20px;">
+              <div style="width:52px; height:52px; border-radius:50%; background:var(--ek-primary); color:var(--ek-gold); display:flex; align-items:center; justify-content:center; margin:0 auto 12px; border:2px solid var(--ek-gold);">
+                ${iconSvg('lotus', 26)}
+              </div>
+              <div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--ek-gold); font-weight:700;">Arch Point Wellness Pvt. Ltd.</div>
+              <h1 class="serif" style="font-size:28px; font-weight:700; color:var(--ek-primary); margin-top:4px;">EKASA Global Portal</h1>
+            </div>
+
+            ${state.authStateView === 'login' ? `
+              <div class="ek-segmented" style="width:100%; margin-bottom:16px;">
+                <button class="ek-seg-btn ${state.authPortalMode === 'client' ? 'active' : ''}" data-amode="client" style="flex:1;">Client Portal</button>
+                <button class="ek-seg-btn ${state.authPortalMode === 'staff' ? 'active' : ''}" data-amode="staff" style="flex:1;">Company &amp; Team</button>
+              </div>
+              ${state.authPortalMode === 'staff' ? `
+                <div style="margin-bottom:14px;">
+                  <label class="ek-label">Department Seat (New Team Members)</label>
+                  <select class="ek-select">
+                    <option>Employee · Onboarding &amp; Payment Desk</option>
+                    <option>IT Person · Multi-Modal Assessment Workbench</option>
+                    <option selected>Counsellor · Google Meet &amp; Report Delivery</option>
+                  </select>
+                </div>
+              ` : `<p style="font-size:13px; color:var(--ek-muted); margin-bottom:14px;">Sign in with your Google account to complete your EKASA intake and securely upload your assessment photos.</p>`}
+              <button class="ek-btn ek-btn-primary" style="width:100%;" data-goto="overview">Continue with Google Account</button>
+            ` : state.authStateView === 'pending' ? `
+              <div style="text-align:center;" class="stack">
+                <span class="ek-status ek-status-warning" style="margin:0 auto;">Seat Approval Pending</span>
+                <p style="font-size:13px; color:var(--ek-muted);">Your verified Google account is registered in the Arch Point Wellness directory. An Administrator will activate your staff seat shortly.</p>
+                <button class="ek-btn ek-btn-secondary" data-authv="login">Back to Sign In</button>
+              </div>
+            ` : `
+              <div class="stack" style="gap:12px;">
+                <p style="font-size:13px; color:var(--ek-muted);">EKASA uses verified Google Workspace authentication. Enter your registered company email to request an Admin access reset or recovery link.</p>
+                <div><label class="ek-label">Registered Email</label><input class="ek-input" type="email" placeholder="name@archpointwellness.in" /></div>
+                <button class="ek-btn ek-btn-primary" data-toast="Recovery instructions dispatched to practice administrator.">Request Access Recovery</button>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPrototypeShell() {
+      const pageTitles = {
+        overview: 'Practice Overview',
+        clients: 'Clients & Onboarding',
+        pipeline: 'Client Pipeline',
+        sessions: 'Counselling Sessions',
+        reminders: 'Reminders & Alerts',
+        workbench: 'Assessment Workbench',
+        report: 'Final EKASA SEED Report',
+        skills: 'Skill Models',
+        add_client: 'Add Client',
+        team: 'Team & Administration',
+        profile: 'My Profile',
+        client_portal: 'Client Intake Form',
+        client_tracker: 'Progress Tracker',
+        auth_gate: 'Authentication Gate'
+      };
+
+      const renderers = {
+        overview: renderOverviewPage,
+        clients: renderClientsPage,
+        pipeline: renderPipelinePage,
+        sessions: renderSessionsPage,
+        reminders: renderRemindersPage,
+        workbench: renderWorkbenchPage,
+        report: renderReportPage,
+        skills: renderSkillsPage,
+        add_client: renderAddClientPage,
+        team: renderTeamPage,
+        profile: renderProfilePage,
+        client_portal: renderClientPortalPage,
+        client_tracker: renderClientTrackerPage,
+        auth_gate: renderAuthGatePage
+      };
+
+      const activeClient = getSelectedClient();
+
+      return `
+        <div class="app-shell">
+          <aside class="app-sidebar ${state.mobileSidebarOpen ? 'mobile-open' : ''}">
+            <div class="sidebar-brand">
+              <div style="width:36px; height:36px; border-radius:50%; border:1.5px solid var(--ek-gold); display:flex; align-items:center; justify-content:center; color:var(--ek-gold); flex-shrink:0;">
+                ${iconSvg('lotus', 20)}
+              </div>
+              <div style="min-width:0;">
+                <div class="sidebar-brand-org">Arch Point Wellness</div>
+                <div class="sidebar-brand-name">EKASA Global</div>
+              </div>
+            </div>
+
+            <nav class="sidebar-nav">
+              ${NAV_GROUPS.map(g => `
+                <div>
+                  <div class="nav-group-title">${g.title}</div>
+                  ${g.items.map(item => `
+                    <button class="nav-item ${state.appPage === item.id ? 'active' : ''}" data-goto="${item.id}">
+                      <span class="nav-item-left">${iconSvg(item.icon, 15)}<span>${item.label}</span></span>
+                      ${item.count ? `<span class="nav-count">${item.count}</span>` : ''}
+                    </button>
+                  `).join('')}
+                </div>
+              `).join('')}
+            </nav>
+
+            <div class="sidebar-footer">
+              <div class="sidebar-user">
+                <div class="avatar-circle">AJ</div>
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px; font-weight:600; color:var(--ek-nav-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Archana Jain</div>
+                  <div style="font-size:10.5px; color:var(--ek-gold); text-transform:uppercase;">Super Admin</div>
+                </div>
+              </div>
+              <button class="ek-btn ek-btn-sm" style="width:100%; background:rgba(255,248,233,0.12); border:1px solid rgba(201,163,78,0.38); color:var(--ek-nav-text);" data-goto="auth_gate">Sign Out</button>
+            </div>
+          </aside>
+
+          <div class="app-main">
+            <header class="app-header">
+              <div class="breadcrumb">
+                <button class="ek-btn-icon mobile-menu-btn" id="mobileMenuToggle" aria-label="Menu">${iconSvg('menu', 16)}</button>
+                <strong>${pageTitles[state.appPage] || 'EKASA Global'}</strong>
+                ${(state.appPage === 'workbench' || state.appPage === 'report')
+                  ? `<span>/</span><span class="tabular" style="font-size:12px;">${activeClient.code} · ${activeClient.name}</span>`
+                  : ''}
+              </div>
+
+              <div class="header-search">
+                <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--ek-muted); pointer-events:none;">${iconSvg('search', 14)}</span>
+                <input id="globalSearchInput" value="${state.searchQuery}" placeholder="Search clients, pages, or skill models... (/)" />
+                ${state.globalSearchOpen ? `
+                  <div class="search-dropdown">
+                    <div style="padding:8px 12px; font-size:10.5px; font-weight:700; text-transform:uppercase; color:var(--ek-muted); background:var(--ek-ivory);">Matching Clients</div>
+                    ${CLIENTS.filter(c => !state.searchQuery || c.name.toLowerCase().includes(state.searchQuery.toLowerCase())).slice(0,4).map(c => `
+                      <div style="padding:9px 12px; cursor:pointer; border-bottom:1px solid var(--ek-border);" class="row-between" data-open-workbench="${c.id}">
+                        <div><strong style="font-size:12.5px;">${c.name}</strong><div class="tabular" style="font-size:11px; color:var(--ek-muted);">${c.code}</div></div>
+                        <span style="font-size:11.5px; color:var(--ek-primary); font-weight:600;">Open →</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="row-wrap">
+                <button class="ek-btn-icon" data-goto="reminders" title="Reminders">${iconSvg('bell', 15)}</button>
+                <button class="ek-btn-icon" data-goto="profile" title="Profile">${iconSvg('user', 15)}</button>
+              </div>
+            </header>
+
+            <main class="app-content">
+              ${(renderers[state.appPage] || renderOverviewPage)()}
+            </main>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       DESIGN STUDIO PANELS (A. Theme, B. Typography, C. Components, D. Layouts, E. Audit)
+       ========================================================================= */
+    function renderThemeStudio() {
+      const t = state.tokens;
+      const swatches = [
+        { name: 'Primary Burgundy', token: '--ek-primary', hex: t.primary, lightText: true, role: 'Primary navigation, headings, primary CTAs' },
+        { name: 'Dark Burgundy', token: '--ek-primary-dark', hex: t.primaryDark, lightText: true, role: 'Button hover states, deep sidebar gradient' },
+        { name: 'Warm Ivory', token: '--ek-ivory', hex: t.ivory, lightText: false, role: 'Primary application canvas (60% budget)' },
+        { name: 'Antique Gold', token: '--ek-gold', hex: t.gold, lightText: false, role: 'Active nav accents, dividers, report borders (10%)' },
+        { name: 'Soft Cream', token: '--ek-cream', hex: t.cream, lightText: false, role: 'Table headers, segmented controls, hover fills' },
+        { name: 'Charcoal', token: '--ek-charcoal', hex: t.charcoal, lightText: true, role: 'Primary body typography & high-legibility labels' },
+        { name: 'Muted Grey', token: '--ek-muted', hex: t.muted, lightText: true, role: 'Secondary metadata, timestamps, placeholders' },
+        { name: 'Pure White', token: '--ek-surface', hex: t.surface, lightText: false, role: 'Elevated content cards, form inputs, modals' }
+      ];
+
+      return `
+        <div class="studio-doc"><div class="studio-doc-inner stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">A. Global Theme Management</h1>
+              <p class="page-subtitle">Centralized CSS custom property tokens governing the entire EKASA Global software. Use the Live Theme Drawer to test real-time cascade.</p>
+            </div>
+            <button class="ek-btn ek-btn-primary ek-btn-sm" id="openDrawerFromTheme">Edit Tokens Live</button>
+          </div>
+
+          <div class="grid-4">
+            ${swatches.map(s => `
+              <div class="swatch-card">
+                <div class="swatch-preview" style="background:${s.hex}; color:${s.lightText ? '#FFF8E9' : '#292323'}; border-bottom:1px solid var(--ek-border);">
+                  <span>${s.token}</span>
+                  <span>${s.hex.toUpperCase()}</span>
+                </div>
+                <div class="swatch-meta">
+                  <div>
+                    <div style="font-weight:700; font-size:13px;">${s.name}</div>
+                    <div style="font-size:11.5px; color:var(--ek-muted);">${s.role}</div>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="grid-3">
+            <div class="ek-card">
+              <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:10px;">Semantic Status Tokens</div>
+              <div class="stack" style="gap:8px;">
+                <div class="row-between"><span class="ek-status ek-status-success">Success / Verified</span><span class="tabular" style="font-size:11.5px;">#1E6B45 / #EAF6EF</span></div>
+                <div class="row-between"><span class="ek-status ek-status-warning">Warning / Pending</span><span class="tabular" style="font-size:11.5px;">#9A5B13 / #FDF3E3</span></div>
+                <div class="row-between"><span class="ek-status ek-status-error">Error / Overdue &gt;48h</span><span class="tabular" style="font-size:11.5px;">#9E1C28 / #FCECEE</span></div>
+                <div class="row-between"><span class="ek-status ek-status-info">Informational / Active</span><span class="tabular" style="font-size:11.5px;">#2D4E73 / #ECF2F8</span></div>
+              </div>
+            </div>
+
+            <div class="ek-card">
+              <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:10px;">Spacing &amp; Radius Scale</div>
+              <div class="stack" style="gap:8px; font-size:12.5px;">
+                <div class="row-between"><span>Base Grid Unit</span><span class="tabular">4px / 8px</span></div>
+                <div class="row-between"><span>Card Padding (--ek-space-card)</span><span class="tabular">${t.cardPadding}px</span></div>
+                <div class="row-between"><span>Small Radius (Inputs, Buttons)</span><span class="tabular">${Math.max(4, t.radiusMd - 4)}px</span></div>
+                <div class="row-between"><span>Medium Radius (Cards, Tables)</span><span class="tabular">${t.radiusMd}px</span></div>
+                <div class="row-between"><span>Large Radius (Modals)</span><span class="tabular">${t.radiusMd + 4}px</span></div>
+              </div>
+            </div>
+
+            <div class="ek-card">
+              <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:10px;">Elevation &amp; Transitions</div>
+              <div class="stack" style="gap:10px; font-size:12.5px;">
+                <div style="padding:10px; border-radius:6px; background:#fff; box-shadow:var(--ek-shadow-sm); border:1px solid var(--ek-border);">Level 1 · Flat Card Hairline</div>
+                <div style="padding:10px; border-radius:6px; background:#fff; box-shadow:var(--ek-shadow-md); border:1px solid var(--ek-gold);">Level 2 · Highlighted / Popover</div>
+                <div style="font-size:11.5px; color:var(--ek-muted);">Motion curve: <span class="tabular">160ms cubic-bezier(0.16, 1, 0.3, 1)</span></div>
+              </div>
+            </div>
+          </div>
+        </div></div>
+      `;
+    }
+
+    function renderTypographyStudio() {
+      const specs = [
+        { role: 'Main Display Heading', sample: 'EKASA Global Advisory Suite', meta: '30px · Bold 700 · Serif', style: 'font-family:var(--ek-font-display); font-size:30px; font-weight:700; color:var(--ek-primary);' },
+        { role: 'Section Heading', sample: 'Live Client Pipeline & Skill Verification', meta: '22px · Bold 700 · Serif', style: 'font-family:var(--ek-font-display); font-size:22px; font-weight:700; color:var(--ek-primary);' },
+        { role: 'Card Subheading', sample: 'Four-Bird Archetype Synthesis', meta: '15px · SemiBold 600 · Sans', style: 'font-size:15px; font-weight:600; color:var(--ek-charcoal);' },
+        { role: 'Body Copy', sample: 'Every client assessment combines deterministic face, palm, handwriting, astrology, voice, and optional add-on models into one structured A4 report.', meta: '14px · Regular 400 · Line-height 1.55', style: 'font-size:14px; color:var(--ek-charcoal);' },
+        { role: 'Secondary Description', sample: 'Synced automatically from EKASA Global intake sheet · Last checked 2 minutes ago.', meta: '12.5px · Regular 400 · Muted Grey', style: 'font-size:12.5px; color:var(--ek-muted);' },
+        { role: 'Form Label & Table Header', sample: 'Official Client ID / Payment Verification Status', meta: '12px · SemiBold 600', style: 'font-size:12px; font-weight:600; color:#5C4E42;' },
+        { role: 'Tabular Metrics & Codes', sample: 'APW-EKS-2026-84102  ·  62% Left / 38% Right  ·  4h 18m', meta: '13px · Mono Tabular Numerals', style: 'font-family:var(--ek-font-mono); font-variant-numeric:tabular-nums; font-size:13px; color:var(--ek-primary);' }
+      ];
+
+      return `
+        <div class="studio-doc"><div class="studio-doc-inner stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">B. Typography Studio</h1>
+              <p class="page-subtitle">Strict 2+1 typography pairing: refined serif authority for headings, clean sans-serif legibility for workflows, and monospace tabular figures for data.</p>
+            </div>
+            <button class="ek-btn ek-btn-primary ek-btn-sm" id="openDrawerFromType">Switch Font Pair Live</button>
+          </div>
+          <div class="ek-card stack" style="gap:0; padding:0;">
+            ${specs.map(s => `
+              <div class="row-between" style="padding:18px 22px; border-bottom:1px solid var(--ek-border);">
+                <div style="flex:1; min-width:260px;">
+                  <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--ek-gold); margin-bottom:4px;">${s.role}</div>
+                  <div style="${s.style}">${s.sample}</div>
+                </div>
+                <div class="tabular" style="font-size:11.5px; color:var(--ek-muted);">${s.meta}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div></div>
+      `;
+    }
+
+    function renderComponentStudio() {
+      return `
+        <div class="studio-doc"><div class="studio-doc-inner stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">C. Reusable Component Studio</h1>
+              <p class="page-subtitle">Single source of truth for all interactive controls, form states, status semantics, data displays, modals, and alerts.</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ek-card stack" style="gap:14px;">
+              <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary);">Buttons &amp; Actions</div>
+              <div class="row-wrap">
+                <button class="ek-btn ek-btn-primary" data-toast="Primary Burgundy button clicked.">Primary Action</button>
+                <button class="ek-btn ek-btn-gold" data-toast="Antique Gold accent button clicked.">Gold Highlight</button>
+                <button class="ek-btn ek-btn-secondary" data-toast="Secondary ivory button clicked.">Secondary</button>
+                <button class="ek-btn ek-btn-ghost" data-toast="Ghost text button clicked.">Ghost Link</button>
+                <button class="ek-btn-icon" data-toast="Icon affordance triggered.">${iconSvg('bell', 15)}</button>
+              </div>
+              <div class="row-wrap">
+                <button class="ek-btn ek-btn-secondary ek-btn-sm" id="demoModalBtn">Open Confirmation Modal</button>
+                <button class="ek-btn ek-btn-secondary ek-btn-sm" data-toast="EKASA toast notification triggered cleanly.">Trigger Toast</button>
+              </div>
+            </div>
+
+            <div class="ek-card stack" style="gap:14px;">
+              <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary);">Status Badges &amp; Segmented Filters</div>
+              <div class="row-wrap">
+                <span class="ek-status ek-status-success">Verified / Completed</span>
+                <span class="ek-status ek-status-gold">Report Ready</span>
+                <span class="ek-status ek-status-info">In Analysis</span>
+                <span class="ek-status ek-status-warning">Pending Review</span>
+                <span class="ek-status ek-status-error">Overdue &gt; 48h</span>
+              </div>
+              <div class="ek-segmented">
+                <button class="ek-seg-btn active">All Clients</button>
+                <button class="ek-seg-btn">Pending</button>
+                <button class="ek-seg-btn">Report Ready</button>
+                <button class="ek-seg-btn">Delivered</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ek-card">
+            <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary); margin-bottom:14px;">Form Field States (Default · Focused · Disabled · Error)</div>
+            <div class="grid-4">
+              <div>
+                <label class="ek-label">Default Input</label>
+                <input class="ek-input" placeholder="Enter client name..." />
+              </div>
+              <div>
+                <label class="ek-label">Select Dropdown</label>
+                <select class="ek-select"><option>Eagle — Dominance</option><option>Peacock — Influence</option><option>Dove — Steadiness</option><option>Owl — Conscientiousness</option></select>
+              </div>
+              <div>
+                <label class="ek-label">Disabled Field</label>
+                <input class="ek-input" value="APW-EKS-2026-84102" disabled />
+              </div>
+              <div>
+                <label class="ek-label" style="color:var(--ek-error);">Validation Error State</label>
+                <input class="ek-input error" value="invalid-email@" />
+                <div style="font-size:11px; color:var(--ek-error); margin-top:4px;">Enter a valid client email address.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ek-card">
+              <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:8px;">Default Card Surface</div>
+              <p style="font-size:13px; color:var(--ek-muted);">Single-elevation white surface with 1px warm border, balanced padding, and crisp hierarchy.</p>
+            </div>
+            <div class="ek-card-highlight">
+              <div class="serif" style="font-size:20px; font-weight:700; color:var(--ek-primary); margin-bottom:8px;">Highlighted Gold-Trimmed Card</div>
+              <p style="font-size:13px; color:var(--ek-muted);">Reserved for focal anchors such as Synthesized Core Previews, Progress Trackers, and Key Counselling Insights.</p>
+            </div>
+          </div>
+        </div></div>
+      `;
+    }
+
+    function renderLayoutStudio() {
+      const layouts = [
+        { name: '01. Main Dashboard Layout', pages: 'Practice Overview, Analytics Tab', desc: 'Burgundy sidebar + Topbar with instant search + 5-Stage Pipeline Strip + Tabbed Operational Hub + Live Table.', target: 'overview' },
+        { name: '02. Listing & Filter Layout', pages: 'Client Pipeline, Team Directory', desc: 'Page header with 1 primary CTA + Search & Segmented Filter bar + High-density tabular grid with quick actions.', target: 'pipeline' },
+        { name: '03. Split Master-Detail Layout', pages: 'Clients Onboarding Desk, Counselling Sessions', desc: '320px scrollable client queue on left + Structured multi-section profile, photo gallery & timeline on right.', target: 'clients' },
+        { name: '04. Multi-Step Form Layout', pages: 'Add Client Batch Intake, Profile & CV', desc: 'Numbered ivory form sections, auto-geocoded birth fields, and 6-slot drag/upload diagnostic media grid.', target: 'add_client' },
+        { name: '05. Side-by-Side Assessment Layout', pages: 'IT Skill Workbench', desc: 'Skill model stepper on left + Live zoomable diagnostic photo viewer paired side-by-side with scoring parameters.', target: 'workbench' },
+        { name: '06. A4 Publication Report Layout', pages: 'Final EKASA SEED Report Preview', desc: 'Fixed utility & delivery bar above centered 210mm × 297mm parchment pages with gold borders and exact print parity.', target: 'report' },
+        { name: '07. Governance & Admin Layout', pages: 'Team Governance, Skill Models Studio', desc: 'Tabbed administration bar + Permission matrix + Audit trail & dynamic add-on model builder.', target: 'team' },
+        { name: '08. Centered Portal & Auth Layout', pages: 'Login Gate, 10-Min Intake, Progress Tracker', desc: 'Clean distraction-free warm ivory canvas with centered gold-bordered brand card and clear progress steps.', target: 'auth_gate' }
+      ];
+
+      return `
+        <div class="studio-doc"><div class="studio-doc-inner stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">D. Layout Studio (8 Standard Templates)</h1>
+              <p class="page-subtitle">Every single existing EKASA page maps cleanly onto one of these 8 reusable structural layouts. Click any card to inspect it live in the prototype.</p>
+            </div>
+          </div>
+          <div class="grid-2">
+            ${layouts.map(l => `
+              <div class="ek-card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+                <div>
+                  <div class="serif" style="font-size:21px; font-weight:700; color:var(--ek-primary);">${l.name}</div>
+                  <div style="font-size:12px; color:var(--ek-gold); font-weight:600; margin:2px 0 8px;">Used by: ${l.pages}</div>
+                  <p style="font-size:13px; color:var(--ek-muted);">${l.desc}</p>
+                </div>
+                <div>
+                  <button class="ek-btn ek-btn-secondary ek-btn-sm" data-jump-proto="${l.target}">Open Live Layout →</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div></div>
+      `;
+    }
+
+    function renderArchitectureAudit() {
+      const mapping = [
+        ['App.tsx (Shell & Global Search)', 'Burgundy Sidebar + Topbar Shell', 'Zero routing/state changes — presentation classes only'],
+        ['AuthGate.tsx', '08. Centered Portal & Auth Layout', 'Preserves Firebase Google & Workspace OAuth handlers'],
+        ['DashboardView.tsx + ClientAnalyticsPanel.tsx', '01. Main Dashboard Layout', 'Preserves live auto-sync, 5-stage filters, 48h SLA math'],
+        ['GoogleSheetSyncCard.tsx + FormLinkGeneratorCard.tsx', 'Shared Card & Form Primitives', 'Preserves Tally/Drive 25MB proxy & 10-min invites'],
+        ['EmployeeOnboardingView.tsx', '03. Split Master-Detail Layout', 'Preserves Firestore media zoom & payment verification'],
+        ['AssessmentsListView.tsx', '02. Listing & Filter Layout', 'Preserves stage buckets & search filtering'],
+        ['BatchIntakeView.tsx + BirthPlacePicker.tsx', '04. Multi-Step Form Layout', 'Preserves geocoding, audio analysis & compression'],
+        ['SkillWorkbench.tsx', '05. Side-by-Side Assessment Layout', 'Preserves M2–M9 & dynamic add-on deterministic engines'],
+        ['ReportPreviewView.tsx + EkasaSeedReportBook.tsx', '06. A4 Publication Report Layout', 'Preserves 26-page EKASA SEED book & HTML/PDF export'],
+        ['CounsellingPortalView.tsx', '03. Split Master-Detail Layout', 'Preserves Google Calendar/Meet, Gmail & WhatsApp links'],
+        ['NotificationsView.tsx', '02. Listing & Reminder Panels', 'Preserves 30-day milestone & 48h overdue calculations'],
+        ['SkillsReferenceView.tsx', '07. Governance & Admin Layout', 'Preserves Drive/ZIP skill upgrades & custom model CRUD'],
+        ['TeamGovernanceView.tsx', '07. Governance & Admin Layout', 'Preserves RBAC feature permissions, CV & audit logs'],
+        ['ProfileSettingsView.tsx', '04. Multi-Step Form Layout', 'Preserves practitioner profile & CV Firestore save'],
+        ['ClientPortalView.tsx + ClientStatusView.tsx', '08. Centered Portal & Auth Layout', 'Preserves ?intakeToken= & ?track= zero-login isolation']
+      ];
+
+      return `
+        <div class="studio-doc"><div class="studio-doc-inner stack">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">E. Complete App Audit &amp; Token Cascade Map</h1>
+              <p class="page-subtitle">100% coverage of existing EKASA Global modules — ready for surgical Phase 4 presentation implementation after your approval.</p>
+            </div>
+          </div>
+          <div class="ek-card" style="padding:0; overflow:hidden;">
+            <div class="ek-table-wrap">
+              <table class="ek-table">
+                <thead>
+                  <tr>
+                    <th>Existing EKASA Module</th>
+                    <th>Mapped Design Studio Layout</th>
+                    <th>Protection Guarantee (Phase 4)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${mapping.map(row => `
+                    <tr>
+                      <td class="tabular" style="font-size:12px; font-weight:600; color:var(--ek-primary);">${row[0]}</td>
+                      <td style="font-weight:600;">${row[1]}</td>
+                      <td style="font-size:12.5px; color:var(--ek-muted);">${row[2]}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div></div>
+      `;
+    }
+
+    /* =========================================================================
+       MASTER RENDER & EVENT BINDING
+       ========================================================================= */
+    function render() {
+      const frame = document.getElementById('viewportFrame');
+      const stage = document.getElementById('studioStage');
+
+      frame.className = 'viewport-frame vp-' + state.viewport;
+      if (state.viewport === 'desktop') {
+        stage.classList.remove('framed');
+        frame.style.width = '100%';
+      } else {
+        stage.classList.add('framed');
+        frame.style.width = state.viewport === 'laptop' ? '1280px' : state.viewport === 'tablet' ? '768px' : '390px';
+      }
+
+      if (state.studioTab === 'prototype') frame.innerHTML = renderPrototypeShell();
+      else if (state.studioTab === 'theme') frame.innerHTML = renderThemeStudio();
+      else if (state.studioTab === 'typography') frame.innerHTML = renderTypographyStudio();
+      else if (state.studioTab === 'components') frame.innerHTML = renderComponentStudio();
+      else if (state.studioTab === 'layouts') frame.innerHTML = renderLayoutStudio();
+      else frame.innerHTML = renderArchitectureAudit();
+
+      bindFrameEvents();
+    }
+
+    function bindFrameEvents() {
+      document.querySelectorAll('[data-goto]').forEach(el => {
+        el.onclick = () => {
+          state.appPage = el.dataset.goto;
+          state.mobileSidebarOpen = false;
+          state.globalSearchOpen = false;
+          render();
+        };
+      });
+
+      document.querySelectorAll('[data-jump-proto]').forEach(el => {
+        el.onclick = () => {
+          state.studioTab = 'prototype';
+          state.appPage = el.dataset.jumpProto;
+          document.querySelectorAll('.studio-tab').forEach(b => b.classList.toggle('active', b.dataset.studio === 'prototype'));
+          render();
+        };
+      });
+
+      document.querySelectorAll('[data-pipe]').forEach(el => {
+        el.onclick = () => {
+          state.pipelineFilter = state.pipelineFilter === el.dataset.pipe ? 'all' : el.dataset.pipe;
+          state.dashboardTab = 'operations';
+          render();
+        };
+      });
+
+      const clearPipe = document.getElementById('clearPipeFilter');
+      if (clearPipe) clearPipe.onclick = () => { state.pipelineFilter = 'all'; render(); };
+
+      document.querySelectorAll('[data-dtab]').forEach(el => {
+        el.onclick = () => { state.dashboardTab = el.dataset.dtab; render(); };
+      });
+      document.querySelectorAll('[data-hub]').forEach(el => {
+        el.onclick = () => { state.hubTab = el.dataset.hub; render(); };
+      });
+      document.querySelectorAll('[data-dstate]').forEach(el => {
+        el.onclick = () => { state.prototypeDataState = el.dataset.dstate; render(); };
+      });
+      document.querySelectorAll('[data-cfilter]').forEach(el => {
+        el.onclick = () => { state.clientFilter = el.dataset.cfilter; render(); };
+      });
+      document.querySelectorAll('[data-select-client]').forEach(el => {
+        el.onclick = () => { state.selectedClientId = el.dataset.selectClient; render(); };
+      });
+      document.querySelectorAll('[data-open-client]').forEach(el => {
+        el.onclick = () => { state.selectedClientId = el.dataset.openClient; state.appPage = 'clients'; render(); };
+      });
+      document.querySelectorAll('[data-open-workbench]').forEach(el => {
+        el.onclick = (e) => { e.stopPropagation(); state.selectedClientId = el.dataset.openWorkbench; state.appPage = 'workbench'; state.globalSearchOpen = false; render(); };
+      });
+      document.querySelectorAll('[data-open-report]').forEach(el => {
+        el.onclick = (e) => { e.stopPropagation(); state.selectedClientId = el.dataset.openReport; state.appPage = 'report'; render(); };
+      });
+      document.querySelectorAll('[data-select-skill]').forEach(el => {
+        el.onclick = () => { state.activeSkillId = el.dataset.selectSkill; render(); };
+      });
+      document.querySelectorAll('[data-stab]').forEach(el => {
+        el.onclick = () => { state.skillStudioTab = el.dataset.stab; render(); };
+      });
+      document.querySelectorAll('[data-authv]').forEach(el => {
+        el.onclick = () => { state.authStateView = el.dataset.authv; render(); };
+      });
+      document.querySelectorAll('[data-amode]').forEach(el => {
+        el.onclick = () => { state.authPortalMode = el.dataset.amode; render(); };
+      });
+      document.querySelectorAll('[data-toast]').forEach(el => {
+        el.onclick = () => showToast(el.dataset.toast);
+      });
+
+      const mobileToggle = document.getElementById('mobileMenuToggle');
+      if (mobileToggle) mobileToggle.onclick = () => { state.mobileSidebarOpen = !state.mobileSidebarOpen; render(); };
+
+      const gSearch = document.getElementById('globalSearchInput');
+      if (gSearch) {
+        gSearch.onfocus = () => { if (!state.globalSearchOpen) { state.globalSearchOpen = true; render(); document.getElementById('globalSearchInput')?.focus(); } };
+        gSearch.oninput = (e) => { state.searchQuery = e.target.value; state.globalSearchOpen = true; render(); const inp = document.getElementById('globalSearchInput'); if (inp) { inp.focus(); inp.selectionStart = inp.selectionEnd = inp.value.length; } };
+      }
+
+      const tSearch = document.getElementById('overviewTableSearch');
+      if (tSearch) {
+        tSearch.oninput = (e) => { state.searchQuery = e.target.value; render(); const inp = document.getElementById('overviewTableSearch'); if (inp) { inp.focus(); inp.selectionStart = inp.selectionEnd = inp.value.length; } };
+      }
+
+      const toggleBrand = document.getElementById('toggleBrandPages');
+      if (toggleBrand) toggleBrand.onchange = (e) => { state.includeBrandPages = e.target.checked; showToast(state.includeBrandPages ? 'Included Brand Pages (1–9 & Back Cover).' : 'Showing personalized report pages only.'); };
+
+      // Interactive Modal Demos
+      const schedBtn = document.getElementById('scheduleMeetModalBtn');
+      if (schedBtn) schedBtn.onclick = () => openModal(
+        'Confirm Google Meet Session',
+        `<p style="font-size:13.5px; color:var(--ek-muted);">Schedule a 45-minute EKASA Global counselling session with <strong>${getSelectedClient().name}</strong> on 22 December 2026 at 16:00 and send a Google Calendar invite?</p>`,
+        'Create Meet & Send Invite',
+        () => showToast('Google Meet scheduled and calendar invite dispatched.')
+      );
+
+      document.querySelectorAll('[data-zoom-slot]').forEach(el => {
+        el.onclick = () => openModal(
+          `Diagnostic Photo Preview — ${el.dataset.zoomSlot}`,
+          `<div style="background:var(--ek-cream); border:1px solid var(--ek-gold); border-radius:8px; padding:42px 20px; text-align:center;">
+            <div class="serif" style="font-size:24px; font-weight:700; color:var(--ek-primary);">${el.dataset.zoomSlot}</div>
+            <p style="font-size:12.5px; color:var(--ek-muted); margin-top:6px;">High-resolution image preview synced from intake sheet for ${getSelectedClient().name}.</p>
+          </div>`,
+          'Replace Photo',
+          () => showToast(`Ready to replace ${el.dataset.zoomSlot} photo.`)
+        );
+      });
+
+      document.querySelectorAll('[data-inspect-cv]').forEach(el => {
+        el.onclick = () => openModal(
+          `Practitioner CV — ${el.dataset.inspectCv}`,
+          `<p style="font-size:13px; color:var(--ek-charcoal); line-height:1.65;"><strong>Specialization:</strong> EKASA Multi-Modal Assessment &amp; Executive Advisory<br/><strong>Experience:</strong> 10+ years at Arch Point Wellness Pvt. Ltd.<br/><strong>Status:</strong> Verified Practitioner Credentials on File</p>`,
+          'Download CV Summary',
+          () => showToast(`Downloaded CV summary for ${el.dataset.inspectCv}.`)
+        );
+      });
+
+      const demoModal = document.getElementById('demoModalBtn');
+      if (demoModal) demoModal.onclick = () => openModal(
+        'Confirm Action — EKASA Design System',
+        '<p style="font-size:13.5px; color:var(--ek-muted);">All confirmation dialogs across Counselling, Onboarding, Team Governance, and Skill Models share this single gold-trimmed modal primitive.</p>',
+        'Approve & Continue',
+        () => showToast('Modal confirmation action executed.')
+      );
+
+      const addCustomSkill = document.getElementById('addCustomSkillBtn');
+      if (addCustomSkill) addCustomSkill.onclick = () => openModal(
+        'Create Dynamic Add-On Skill Model',
+        `<div class="stack" style="gap:10px;">
+          <div><label class="ek-label">Skill Model Title</label><input class="ek-input" placeholder="e.g. Financial Risk Temperament" /></div>
+          <div><label class="ek-label">Synthesis Weight (%)</label><input class="ek-input tabular" type="number" value="12" /></div>
+          <div><label class="ek-label">Final Report Section Heading</label><input class="ek-input" placeholder="Financial Decision Profile" /></div>
+        </div>`,
+        'Create Skill Model',
+        () => showToast('New dynamic add-on skill model added to studio.')
+      );
+
+      // Action Toasts
+      [
+        ['syncSheetNowBtn', 'Synced live Google Sheet — all rows & photos up to date.'],
+        ['syncPhotosBtn', 'Backfilled missing photos across existing client records.'],
+        ['genInviteBtn', 'Generated 10-minute client intake link & copied to clipboard.'],
+        ['exportAnalyticsCsv', 'Exported turnaround analytics summary to CSV.'],
+        ['copyTrackerBtn', 'Copied zero-login client progress tracker link.'],
+        ['saveClientDraftBtn', 'Saved client onboarding details.'],
+        ['verifyForwardBtn', 'Client verified and forwarded to Assessment Workbench.'],
+        ['confirmSkillBtn', 'Confirmed deterministic skill model output.'],
+        ['buildReportBtn', 'Compiled locked core & finalized 26-page EKASA SEED Report.'],
+        ['downloadHtmlBtn', 'Exported self-contained A4 EKASA SEED HTML report.'],
+        ['printPdfBtn', 'Opened A4 print-to-PDF layout preview.'],
+        ['emailReportBtn', 'Dispatched EKASA SEED report email to client.'],
+        ['whatsappReadyBtn', 'Opened pre-filled WhatsApp Report Ready message.'],
+        ['whatsappMeetBtn', 'Opened pre-filled WhatsApp Google Meet invitation.'],
+        ['saveSessionNotesBtn', 'Saved counselling notes to client dossier.'],
+        ['markCounselledBtn', 'Marked client as Delivered & Counselled.'],
+        ['copyDailySummaryBtn', 'Copied daily WhatsApp summary for management.'],
+        ['submitBatchIntakeBtn', 'Created client record and triggered deterministic models.'],
+        ['zoomInBtn', 'Toggled 150% diagnostic photo zoom.'],
+        ['replaceMediaBtn', 'Ready to upload replacement diagnostic photo.']
+      ].forEach(([id, msg]) => {
+        const el = document.getElementById(id);
+        if (el) el.onclick = () => showToast(msg);
+      });
+
+      const openDrawer1 = document.getElementById('openDrawerFromTheme');
+      const openDrawer2 = document.getElementById('openDrawerFromType');
+      const openDrawer = () => { document.getElementById('themeDrawer').style.display = 'block'; renderDrawerControls(); };
+      if (openDrawer1) openDrawer1.onclick = openDrawer;
+      if (openDrawer2) openDrawer2.onclick = openDrawer;
+    }
+
+    // Top Studio Chrome Listeners
+    document.querySelectorAll('.studio-tab').forEach(btn => {
+      btn.onclick = () => {
+        state.studioTab = btn.dataset.studio;
+        document.querySelectorAll('.studio-tab').forEach(b => b.classList.toggle('active', b === btn));
+        render();
+      };
+    });
+
+    document.querySelectorAll('.vp-btn').forEach(btn => {
+      btn.onclick = () => {
+        state.viewport = btn.dataset.vp;
+        document.querySelectorAll('.vp-btn').forEach(b => b.classList.toggle('active', b === btn));
+        render();
+      };
+    });
+
+    document.getElementById('openTokenDrawerBtn').onclick = () => {
+      const d = document.getElementById('themeDrawer');
+      d.style.display = d.style.display === 'none' ? 'block' : 'none';
+      if (d.style.display === 'block') renderDrawerControls();
+    };
+    document.getElementById('closeThemeDrawerBtn').onclick = () => {
+      document.getElementById('themeDrawer').style.display = 'none';
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        state.globalSearchOpen = false;
+        document.getElementById('modalRoot').innerHTML = '';
+        render();
+      }
+    });
+
+    applyTokens();
+    render();
+  </script>
+</body>
+</html>

@@ -1,4 +1,6 @@
-import type { SkillId } from '../../src/types/ekasa.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { CoreSkillId, CustomSkillParameter, SkillId } from '../../src/types/ekasa.ts';
 
 export interface SkillRuleDefinition {
   id: SkillId;
@@ -9,34 +11,39 @@ export interface SkillRuleDefinition {
   mandatoryChecks: string[];
   outputContract: string[];
   markdownRulebook: string;
+  isCustom?: boolean;
+  weight?: number;
+  reportSectionTitle?: string;
+  customFields?: CustomSkillParameter[];
 }
 
-export function updateRuntimeSkillDefinition(
-  skillId: SkillId,
-  patch: Partial<SkillRuleDefinition>
-): SkillRuleDefinition {
-  const existing = EKASA_SKILL_DEFINITIONS[skillId];
-  const updated: SkillRuleDefinition = {
-    ...existing,
-    ...patch,
-    id: skillId,
-  };
-  EKASA_SKILL_DEFINITIONS[skillId] = updated;
-  return updated;
+function loadBundledSkillRule(fileName: string, fallback: string): string {
+  try {
+    const filePath = path.resolve(process.cwd(), 'server', 'skills', 'rules', fileName);
+    if (fs.existsSync(filePath)) {
+      const content = fs.readFileSync(filePath, 'utf8').trim();
+      if (content.length > 0) return content;
+    }
+  } catch {
+    // Fallback to embedded summary if rule file is unavailable
+  }
+  return fallback;
 }
 
-export const EKASA_SKILL_DEFINITIONS: Record<SkillId, SkillRuleDefinition> = {
+export const EKASA_SKILL_DEFINITIONS: Record<string, SkillRuleDefinition> = {
   face: {
     id: 'face',
-    title: 'Face Reading (Mianxiang)',
-    methodology: 'Traditional Chinese Physiognomy — Three-Zone Structural Mapping',
-    version: '2.0.0',
-    sourceFramework: 'EKASA Mianxiang Rulebook (Upper / Middle / Lower Zones)',
+    title: 'Face Reading & Physiognomy (Husen 1935)',
+    methodology: 'Constitutional Types (Mental/Motive/Vital), Eyes Priority & 15-Feature Harmony',
+    version: '3.0.0',
+    sourceFramework: 'Can You Read Him? — Mahfuze Husen (1935)',
+    isCustom: false,
+    weight: 25,
     mandatoryChecks: [
-      'Evaluate Upper Zone (forehead breadth & clarity) for analytical vs conceptual orientation.',
-      'Evaluate Middle Zone (cheekbone prominence, eye warmth, nose bridge) for interpersonal authority and empathy.',
-      'Evaluate Lower Zone (jawline structure & chin contour) for execution stamina and emotional grounding.',
-      'Map overall facial harmony to one primary Four-Bird temperament signal without inventing unsupported traits.'
+      'Never judge from a single feature: identify the predominant constitutional type (Mental/Triangle, Motive/Rectangle, or Vital/Circle) first.',
+      'Prioritize the Eyes ("windows of the soul"): evaluate spacing, depth/prominence, openness, eyelids, and expression with elevated weight.',
+      'Assess feature harmony/tension combinations (e.g., strong forehead/nose + square jawline = executive balance; mismatched features = tension/irritability).',
+      'Inner Bird weight: 25% · Outer Bird weight: 35% (Eyes carry highest sub-weight in Face deterministic scoring).',
     ],
     outputContract: [
       'upperZone',
@@ -44,30 +51,26 @@ export const EKASA_SKILL_DEFINITIONS: Record<SkillId, SkillRuleDefinition> = {
       'lowerZone',
       'eyeExpression',
       'foreheadClarity',
-      'primaryTemperamentSignal'
+      'primaryTemperamentSignal',
     ],
-    markdownRulebook: `# SKILL: Face Reading (Mianxiang Physiognomy)
-
-## Scope & Guardrails
-- Analyze only observable structural ratios across the Upper (early-life intellect), Middle (willpower & relational poise), and Lower (execution & resilience) facial zones.
-- Never extrapolate medical diagnoses or unverified biographical events.
-
-## Zone Mapping Rules
-1. **Upper Zone**: Broad/expansive -> Concept-Driven / Eagle-Owl clarity; Balanced/smooth -> Dove composure; Compact/focused -> Task discipline.
-2. **Middle Zone**: Harmonious/warm eyes -> Dove relational resonance; Prominent cheekbones -> Eagle/Peacock drive; Steady observant eyes -> Owl scrutiny.
-3. **Lower Zone**: Strong jawline -> Eagle/Task persistence; Rounded empathetic -> Dove nurturing; Tapered expressive -> Peacock communication.`
+    markdownRulebook: loadBundledSkillRule(
+      'face.md',
+      '# Face Reading & Physiognomy (Mahfuze Husen, 1935)\nIdentify Mental/Motive/Vital constitutional type, prioritize the eyes, and evaluate harmony across combined facial features.'
+    ),
   },
   palm: {
     id: 'palm',
-    title: 'Palm Reading (Chiromancy)',
-    methodology: 'Four-Element Hand Typing, Major Lines & Planetary Mounts',
-    version: '2.0.0',
-    sourceFramework: 'EKASA Chiromancy Full Ruleset (Hardened)',
+    title: 'Palm Reading (Cheiro 9th Edition)',
+    methodology: 'Cheirognomy Before Cheiromancy, Left vs. Right Hand & System of Seven',
+    version: '3.0.0',
+    sourceFramework: "Cheiro's Language of the Hand (9th Edition)",
+    isCustom: false,
+    weight: 30,
     mandatoryChecks: [
-      'Classify hand morphology into Earth, Air, Fire, or Water element.',
-      'Inspect Heart Line, Head Line, Life Line, and Fate Line curvature and continuity.',
-      'Identify the Dominant Planetary Mount (Jupiter, Saturn, Apollo, Mercury, Venus, or Luna).',
-      'Confirm both left (innate disposition) and right (active manifestation) hand consistency.'
+      'Apply Cheirognomy before Cheiromancy: establish hand type, thumb, fingers, nails, skin texture, and dominant mounts before reading lines.',
+      'Compare Left Hand (innate hereditary disposition) vs. Right Hand (acquired character and active trajectory; reversed for left-handed clients).',
+      'Corroborate across multiple lines (Life, Health, Head, Heart, Fate, Sun) and rely strictly on visible evidence.',
+      'Inner Bird weight: 30% · Outer Bird weight: 15% (Element/Type, Dominant Mount, and 4 Major Lines contribute deterministic deltas).',
     ],
     outputContract: [
       'handElement',
@@ -76,32 +79,26 @@ export const EKASA_SKILL_DEFINITIONS: Record<SkillId, SkillRuleDefinition> = {
       'lifeLine',
       'fateLine',
       'dominantMount',
-      'primaryTemperamentSignal'
+      'primaryTemperamentSignal',
     ],
-    markdownRulebook: `# SKILL: Palm Reading (Chiromancy Ruleset)
-
-## Elemental Hand Classification
-- **Earth** (Square palm, short fingers): Grounded, dependable, practical execution (Task/Object orientation).
-- **Air** (Square palm, long fingers): Analytical, communicative, structured curiosity (Owl/Peacock).
-- **Fire** (Rectangular palm, short fingers): Charismatic, decisive, visionary initiative (Eagle/Peacock).
-- **Water** (Rectangular palm, long fingers): Empathetic, intuitive, diplomatic harmony (Dove).
-
-## Major Line Rules
-- **Heart Line**: Deep/curved indicates relational warmth; straight/measured indicates boundary clarity.
-- **Head Line**: Long/sloping indicates imaginative synthesis; straight indicates concrete logic.
-- **Life Line**: Sweeping arc reflects steady vitality; close arc reflects cautious pacing.
-- **Fate Line**: Anchored line reflects linear career commitment; branching reflects multi-domain adaptability.`
+    markdownRulebook: loadBundledSkillRule(
+      'palm.md',
+      "# Palm Reading (Cheiro's Language of the Hand, 9th Edition)\nCheirognomy before Cheiromancy. Compare Left vs. Right hand, corroborate across major lines, and apply System of Seven only where clear."
+    ),
   },
   handwriting: {
     id: 'handwriting',
-    title: 'Handwriting Analysis (Graphology)',
-    methodology: '7-Feature Quantitative Graphology Extraction',
-    version: '2.0.0',
-    sourceFramework: 'EKASA 7-Feature Graphology Engine',
+    title: 'Handwriting Analysis (Amend & Ruiz 1980)',
+    methodology: 'Holistic Rhythm/Form Quality, 3 Dimensions of Movement & Self-Image Indicators',
+    version: '3.0.0',
+    sourceFramework: 'Handwriting Analysis: The Complete Basic Book — Amend & Ruiz (1980)',
+    isCustom: false,
+    weight: 30,
     mandatoryChecks: [
-      'Extract all 7 core features: Top Margin, Pen Pressure, Baseline Angle, Letter Size, Line Spacing, Word Spacing, Slant Angle.',
-      'Map 7 features deterministically to core behavioral traits.',
-      'STRICT REPORT RULE: Section 9 output must be a single cohesive paragraph blending Four-Bird traits with handwriting traits — never bulleted slant/margin breakdowns.'
+      'Evaluate overall Rhythm and Form Quality as the master yardstick before reading individual traits; ignore verbal content initially.',
+      'Analyze the Three Dimensions of Movement (Zones, Baselines, Slant ~90°/75°/105°-135°, and visible stroke width/shading with image pressure caveat).',
+      'Apply the Cluster Rule for caution signs and preserve Handwriting Summary strictly as one cohesive prose paragraph.',
+      'Inner Bird weight: 30% · Outer Bird weight: 20% (includes Rhythm & Form Quality balance bonus).',
     ],
     outputContract: [
       'topMargin',
@@ -112,32 +109,26 @@ export const EKASA_SKILL_DEFINITIONS: Record<SkillId, SkillRuleDefinition> = {
       'wordSpacing',
       'slantAngle',
       'graphologyTraits',
-      'primaryTemperamentSignal'
+      'primaryTemperamentSignal',
     ],
-    markdownRulebook: `# SKILL: Handwriting Analysis (7-Feature Graphology)
-
-## Mandatory 7 Features
-1. **Top Margin**: Narrow (immediacy), Balanced (protocol & respect), Wide (detachment/formality).
-2. **Pen Pressure**: Light (sensitivity/adaptability), Medium (balanced stamina), Heavy (intensity/conviction).
-3. **Baseline Angle**: Ascending (optimism/ambition), Level (emotional poise), Descending (fatigue/caution).
-4. **Letter Size**: Small (concentration/detail), Medium (adaptable focus), Large (expressiveness/confidence).
-5. **Line Spacing**: Tight (immersion), Balanced (clarity), Wide (need for mental breathing room).
-6. **Word Spacing**: Close (relational closeness), Balanced (measured boundaries), Wide (autonomy).
-7. **Slant Angle**: Left-reclined (reserved reflection), Vertical (objective control), Right-inclined (empathetic outreach).
-
-## Report Presentation Constraint
-Section 9 MUST merge the client's verified Four-Bird synthesis with these traits into ONE cohesive prose paragraph without listing raw technical labels.`
+    markdownRulebook: loadBundledSkillRule(
+      'handwriting.md',
+      '# Handwriting Analysis (Amend & Ruiz, 1980)\nHolistic synthesis anchored by Rhythm & Form Quality, Zones, Baselines, Slant, and visible stroke shading with image-pressure caveats.'
+    ),
   },
   astrology: {
     id: 'astrology',
-    title: 'Vedic Astrology & Numerology',
-    methodology: 'Deterministic Ephemeris, Vimshottari Dasha (0–80 yrs) & Numerology',
-    version: '2.0.0',
-    sourceFramework: 'EKASA Deterministic Ephemeris Engine',
+    title: 'Vedic Astrology & Numerology (BPHS Vol. I)',
+    methodology: 'Deterministic Ephemeris, Vimshottari Dasha Calendar & Birth/Life Path Numerology',
+    version: '3.0.0',
+    sourceFramework: 'Brihat Parāśara Horā Śāstra Vol. I (R. Santhanam)',
+    isCustom: false,
+    weight: 15,
     mandatoryChecks: [
-      'Compute Sun, Moon, Ascendant, and Nakshatra deterministically from Date, Time, Latitude, Longitude, and Timezone.',
-      'Never invent or guess planetary degrees; use deterministic Julian Day ephemeris math only.',
-      'Generate complete 0–80 year Vimshottari Dasha timeline and Birth/Life Path Numerology.'
+      'Validate birth date, exact time, timezone, birthplace, Ayanāṃśa, and planetary longitudes before interpretation.',
+      'Present planetary degrees, Nakshatra, Pada, 0–80 year Vimshottari Dasha calendar, and Numerology profiles cleanly with numbers.',
+      'Keep astrological symbolism calibrated to 15% Inner Bird context without inflating clinical IACEQ scores.',
+      'Maintain non-fatalistic, empowering advisory framing across all timing periods.',
     ],
     outputContract: [
       'sunSign',
@@ -146,29 +137,25 @@ Section 9 MUST merge the client's verified Four-Bird synthesis with these traits
       'nakshatra',
       'dashaTimeline',
       'numerology',
-      'primaryTemperamentSignal'
+      'primaryTemperamentSignal',
     ],
-    markdownRulebook: `# SKILL: Deterministic Astrology & Numerology
-
-## Non-Negotiable Ephemeris Rules
-- All planetary longitudes, Lahiri Ayanamsa adjustments, Nakshatra padas, and Vimshottari Dasha cycles (0–80 years) MUST be calculated mathematically from exact birth coordinates and timestamp.
-- LLMs are strictly prohibited from estimating zodiac signs or Dasha years.
-
-## Numerology Specification
-- **Birth Number**: Reduced day of birth (1–9).
-- **Life Path Number**: Reduced sum of YYYY + MM + DD (preserving master alignment notes where applicable).
-- Outputs deterministic Strengths, Challenges, Lucky Numbers, Lucky Alphabets, Lucky Colors, and Lucky Days.`
+    markdownRulebook: loadBundledSkillRule(
+      'astrology.md',
+      '# EKASA Parāśari Astrology (Brihat Parāśara Horā Śāstra Vol. I)\nNon-fatalistic, evidence-labeled traditional interpretation paired with deterministic ephemeris and numerology.'
+    ),
   },
   voice: {
     id: 'voice',
     title: 'Voice Acoustic Analysis',
     methodology: 'YIN Pitch Tracking, Energy RMS, Pause Ratio & Spectral Centroid',
     version: '2.0.0',
-    sourceFramework: 'EKASA Web Audio / Librosa-Compatible Acoustic Extractor',
+    sourceFramework: 'EKASA Web Audio Acoustic Feature Extractor',
+    isCustom: false,
+    weight: 20,
     mandatoryChecks: [
       'Measure pitch_hz (mean, std, min, max), energy_rms, pause_ratio, onset_rate_per_sec, and spectral_centroid_hz.',
-      'Record sustained speech or vowel sample (>= 5 seconds recommended) or verify imported acoustic JSON.',
-      'Derive vocal composure, articulation pacing, and emotional steadiness deterministically.'
+      'Record sustained speech sample (>= 5 seconds recommended) or verify imported acoustic metrics.',
+      'Outer Bird weight: 30% (drives vocal composure, auditory channel weight, and expressive range deterministically).',
     ],
     outputContract: [
       'durationSeconds',
@@ -178,7 +165,7 @@ Section 9 MUST merge the client's verified Four-Bird synthesis with these traits
       'pauseRatio',
       'onsetRatePerSec',
       'spectralCentroidHz',
-      'primaryTemperamentSignal'
+      'primaryTemperamentSignal',
     ],
     markdownRulebook: `# SKILL: Voice Acoustic Profiling
 
@@ -187,23 +174,68 @@ Section 9 MUST merge the client's verified Four-Bird synthesis with these traits
 - **energyRms**: Vocal projection and assertion amplitude.
 - **pauseRatio**: Reflective cadence vs rapid verbal momentum.
 - **onsetRatePerSec**: Syllabic pace and cognitive fluency.
-- **spectralCentroidHz**: Vocal brightness and tonal resonance.`
+- **spectralCentroidHz**: Vocal brightness and tonal resonance.`,
   },
   chakra: {
     id: 'chakra',
-    title: 'Chakra Analysis (Optional Module)',
+    title: 'Chakra Bio-Scan Analysis (Optional)',
     methodology: '7-Center Energetic Balance Matrix / Pending Placeholder Protocol',
     version: '1.0.0',
     sourceFramework: 'EKASA Wellness Chakra Integration',
+    isCustom: false,
+    weight: 10,
     mandatoryChecks: [
-      'If Chakra bio-scan data is not provided, explicitly preserve Section 10 as a clean practitioner placeholder.',
-      'Never fabricate Chakra balance percentages when no scan input is uploaded.'
+      'If Chakra bio-scan data is not provided, explicitly preserve the Chakra section as a clean practitioner placeholder.',
+      'Never fabricate Chakra balance percentages when no scan input is uploaded.',
     ],
     outputContract: ['provided', 'notes', 'centers'],
-    markdownRulebook: `# SKILL: Chakra Analysis (Section 10)
+    markdownRulebook: `# SKILL: Chakra Analysis
 
 ## Placeholder Protocol
-- When client Chakra scan measurements are unavailable, Section 10 displays an explicit clinical placeholder awaiting Chakra assessment data.
-- When Chakra center scores (Root through Crown, 0–100) are supplied and confirmed, Section 10 renders the verified energetic balance summary.`
-  }
+- When client Chakra scan measurements are unavailable, the report displays an explicit notice awaiting bio-scan measurements.
+- When Chakra center scores (Root through Crown, 0–100) are supplied and confirmed, the report displays the full 7-center balance matrix.`,
+  },
 };
+
+const CORE_IDS = new Set<CoreSkillId>(['face', 'palm', 'handwriting', 'astrology', 'voice', 'chakra']);
+
+export function isCoreSkillId(id: string): id is CoreSkillId {
+  return CORE_IDS.has(id as CoreSkillId);
+}
+
+export function updateRuntimeSkillDefinition(
+  skillId: SkillId,
+  patch: Partial<SkillRuleDefinition>
+): SkillRuleDefinition {
+  const existing = EKASA_SKILL_DEFINITIONS[skillId];
+  const updated: SkillRuleDefinition = {
+    id: skillId,
+    title: patch.title || existing?.title || skillId,
+    methodology: patch.methodology || existing?.methodology || 'Custom Deterministic Skill Model',
+    version: patch.version || existing?.version || '1.0.0',
+    sourceFramework: patch.sourceFramework || existing?.sourceFramework || 'EKASA Custom Skill Framework',
+    mandatoryChecks:
+      patch.mandatoryChecks && patch.mandatoryChecks.length > 0
+        ? patch.mandatoryChecks
+        : existing?.mandatoryChecks || ['Verify all quantitative inputs before locking this skill model.'],
+    outputContract:
+      patch.outputContract && patch.outputContract.length > 0
+        ? patch.outputContract
+        : existing?.outputContract || ['primaryTemperamentSignal', 'score', 'leftBrainBias', 'vakBias', 'learningBias', 'findings'],
+    markdownRulebook:
+      patch.markdownRulebook || existing?.markdownRulebook || `# ${patch.title || skillId}\nCustom deterministic scoring rulebook.`,
+    isCustom: existing ? existing.isCustom : (patch.isCustom ?? !isCoreSkillId(skillId)),
+    weight: typeof patch.weight === 'number' ? patch.weight : (existing?.weight ?? 15),
+    reportSectionTitle: patch.reportSectionTitle ?? existing?.reportSectionTitle,
+    customFields: patch.customFields ?? existing?.customFields,
+  };
+  EKASA_SKILL_DEFINITIONS[skillId] = updated;
+  return updated;
+}
+
+export function deleteRuntimeCustomSkill(skillId: string): boolean {
+  if (isCoreSkillId(skillId)) return false;
+  if (!(skillId in EKASA_SKILL_DEFINITIONS)) return false;
+  delete EKASA_SKILL_DEFINITIONS[skillId];
+  return true;
+}

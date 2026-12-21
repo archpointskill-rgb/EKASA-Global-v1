@@ -1,5 +1,49 @@
 export type BirdType = 'Eagle' | 'Owl' | 'Dove' | 'Peacock';
 
+export interface BirdArchetypeProfile {
+  bird: BirdType;
+  displayName: string;
+  discRole: string;
+  coreStrengths: string;
+  blindSpots: string;
+  bestFitAtWork: string;
+}
+
+export const BIRD_ARCHETYPE_PROFILES: Record<BirdType, BirdArchetypeProfile> = {
+  Eagle: {
+    bird: 'Eagle',
+    displayName: 'Eagle',
+    discRole: 'D (Dominance)',
+    coreStrengths: 'Decisive, direct, competitive, results-driven, pushes momentum',
+    blindSpots: 'Blunt, impatient, stubborn, can overlook feelings or nuance',
+    bestFitAtWork: 'Setting priorities, tough calls, unblocking stalled projects',
+  },
+  Peacock: {
+    bird: 'Peacock',
+    displayName: 'Peacock / Parrot',
+    discRole: 'I (Influence)',
+    coreStrengths: 'Enthusiastic, expressive, persuasive, optimistic, energizes rooms',
+    blindSpots: 'Talks too much, loses interest in follow-through, weak time-control',
+    bestFitAtWork: 'Brainstorming, pitches, stakeholder buy-in, workshops',
+  },
+  Dove: {
+    bird: 'Dove',
+    displayName: 'Dove',
+    discRole: 'S (Steadiness)',
+    coreStrengths: 'Empathetic, loyal, patient, collaborative, protects team trust',
+    blindSpots: 'Avoids conflict, resists sudden change, under-assertive',
+    bestFitAtWork: 'Onboarding, mediation, customer care, steady execution',
+  },
+  Owl: {
+    bird: 'Owl',
+    displayName: 'Owl',
+    discRole: 'C (Conscientiousness)',
+    coreStrengths: 'Analytical, methodical, accurate, risk-aware, loves systems',
+    blindSpots: 'Perfectionist, slow to decide, inflexible when rules shift',
+    bestFitAtWork: 'QA, architecture, research, financial/data review',
+  },
+};
+
 export type AssessmentStage =
   | 'client_submitted'
   | 'onboarding_verified'
@@ -8,13 +52,24 @@ export type AssessmentStage =
   | 'core_locked'
   | 'finalized';
 
-export type SkillId =
+export type CoreSkillId =
   | 'face'
   | 'palm'
   | 'handwriting'
   | 'astrology'
   | 'voice'
   | 'chakra';
+
+export const CORE_SKILL_IDS: readonly CoreSkillId[] = [
+  'face',
+  'palm',
+  'handwriting',
+  'astrology',
+  'voice',
+  'chakra',
+] as const;
+
+export type SkillId = CoreSkillId | (string & {});
 
 export type SkillStatus = 'pending' | 'draft' | 'confirmed';
 
@@ -65,13 +120,13 @@ export const FEATURE_PERMISSION_CATALOG: FeaturePermissionDescriptor[] = [
   {
     key: 'it_workbench',
     label: 'IT Workbench & Report Generation',
-    description: 'Access IT client dossiers, verify M2–M9 tests, run Gemini synthesis, and generate EKASA Global Reports.',
+    description: 'Access IT client dossiers, verify M2–M9 tests, run narrative synthesis, and generate EKASA Global Reports.',
     moduleGroup: 'Processing',
   },
   {
     key: 'skills_zip_editor',
     label: 'Skills Studio & ZIP Rulebook Upgrade',
-    description: 'Edit skill rulebook prompts, bump versions, and upload enhanced .ZIP skill bundles.',
+    description: 'Edit skill rulebook specifications, bump versions, and upload enhanced .ZIP skill bundles.',
     moduleGroup: 'Processing',
   },
   {
@@ -199,8 +254,40 @@ export interface TeamMember {
   bio?: string;
   experienceYears?: number;
   cvFileName?: string;
+  provisionedByInviteId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export type UserInvitationStatus = 'pending_claim' | 'claimed' | 'revoked';
+
+export interface UserInvitation {
+  inviteId: string;
+  displayName: string;
+  email: string;
+  emailLower: string;
+  role: TeamRole;
+  initialStatus: 'active' | 'pending';
+  featurePermissions: FeaturePermission[];
+  designation?: string;
+  specialty?: string;
+  phone?: string;
+  status: UserInvitationStatus;
+  createdByUid: string;
+  createdByName: string;
+  claimedByUid?: string;
+  claimedAt?: unknown;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AdminAuditLogEntry {
+  id?: string;
+  action: string;
+  detail: string;
+  actorUid: string;
+  actorName: string;
+  createdAt?: unknown;
 }
 
 export interface TeamMemberCV {
@@ -229,6 +316,115 @@ export interface CounsellingSessionInfo {
   scheduledByUid: string;
   scheduledByName: string;
   status: 'scheduled' | 'completed';
+}
+
+export type ClientLeadStatus =
+  | 'new_lead'
+  | 'contacted'
+  | 'link_sent'
+  | 'converted'
+  | 'lost';
+
+export type ClientLeadSource =
+  | 'referral'
+  | 'whatsapp'
+  | 'instagram'
+  | 'website'
+  | 'workshop'
+  | 'walk_in'
+  | 'corporate'
+  | 'other';
+
+export type PrRelationshipStatus =
+  | 'onboarding'
+  | 'active_nurture'
+  | 'testimonial_asked'
+  | 'vip_advocate'
+  | 'referral_partner'
+  | 'reactivate';
+
+export type NurtureStep =
+  | 'not_started'
+  | 'day_3_checkin'
+  | 'day_14_progress'
+  | 'day_30_review'
+  | 'day_90_referral'
+  | 'annual_care';
+
+export interface NurtureCadenceStepMeta {
+  step: NurtureStep;
+  shortLabel: string;
+  title: string;
+  dayOffset: number;
+  objective: string;
+  nextStep: NurtureStep;
+  nextOffsetDays: number;
+}
+
+export const NURTURE_CADENCE_STEPS: NurtureCadenceStepMeta[] = [
+  {
+    step: 'day_3_checkin',
+    shortLabel: 'Day 3',
+    title: 'Post-Report Warm Check-In',
+    dayOffset: 3,
+    objective: 'Confirm client received report cleanly and answer any initial questions.',
+    nextStep: 'day_14_progress',
+    nextOffsetDays: 11,
+  },
+  {
+    step: 'day_14_progress',
+    shortLabel: 'Day 14',
+    title: 'Habit & Action Plan Check',
+    dayOffset: 14,
+    objective: 'Support 30-day action implementation and reinforce strengths.',
+    nextStep: 'day_30_review',
+    nextOffsetDays: 16,
+  },
+  {
+    step: 'day_30_review',
+    shortLabel: 'Day 30',
+    title: '30-Day Progress & Feedback',
+    dayOffset: 30,
+    objective: 'Capture client experience, feedback, and written/video testimonial.',
+    nextStep: 'day_90_referral',
+    nextOffsetDays: 60,
+  },
+  {
+    step: 'day_90_referral',
+    shortLabel: 'Day 90',
+    title: 'Family & Referral Invitation',
+    dayOffset: 90,
+    objective: 'Invite family/colleague assessments and nurture brand advocacy.',
+    nextStep: 'annual_care',
+    nextOffsetDays: 275,
+  },
+  {
+    step: 'annual_care',
+    shortLabel: 'Annual',
+    title: 'Annual Cycle & Milestone Care',
+    dayOffset: 365,
+    objective: 'Stay top-of-mind on birthdays, anniversaries, and annual Dasha reviews.',
+    nextStep: 'annual_care',
+    nextOffsetDays: 365,
+  },
+];
+
+export interface ClientLead {
+  id: string;
+  fullName: string;
+  phone?: string;
+  email?: string;
+  city?: string;
+  source: ClientLeadSource;
+  interestPackage?: string;
+  status: ClientLeadStatus;
+  nextFollowUpDate?: string;
+  notes?: string;
+  assignedOwnerUid: string;
+  assignedOwnerName: string;
+  convertedAssessmentId?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface ClientAssessment {
@@ -261,6 +457,15 @@ export interface ClientAssessment {
   counsellingCompletedAt?: string;
   reportGeneratedAt?: string;
   inviteToken?: string;
+  statusToken?: string;
+  leadSource?: ClientLeadSource;
+  prStatus?: PrRelationshipStatus;
+  nurtureStep?: NurtureStep;
+  nextFollowUpDate?: string;
+  lastTouchpointAt?: string;
+  testimonialReceived?: boolean;
+  referralCount?: number;
+  prNotes?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -294,6 +499,19 @@ export interface ClientFormInvite {
   submittedAssessmentId?: string;
   submittedByUid?: string;
   submittedAt?: unknown;
+}
+
+export interface ClientStatusLink {
+  token: string;
+  clientCode: string;
+  clientName: string;
+  stage: AssessmentStage;
+  paymentStatus: PaymentStatus;
+  onboardingVerified: boolean;
+  deliveryStatus: DeliveryStatus;
+  meetScheduledLabel?: string;
+  clientDownloadEnabled?: boolean;
+  updatedAt?: unknown;
 }
 
 export interface FaceReadingData {
@@ -394,6 +612,24 @@ export interface ChakraData {
   }>;
 }
 
+export interface CustomSkillParameter {
+  key: string;
+  label: string;
+  type: 'scale' | 'select' | 'text';
+  options?: string[];
+  defaultValue?: string | number;
+}
+
+export interface CustomSkillInputData {
+  primaryTemperamentSignal: BirdType;
+  score: number; // 0-100 deterministic model index
+  leftBrainBias: number; // 0-100 (% Left-brain vs Right-brain)
+  vakBias: 'Visual' | 'Auditory' | 'Kinesthetic' | 'Balanced';
+  learningBias: 'Cognitive' | 'Affective' | 'Reflective' | 'Integrative';
+  findings: string;
+  fieldValues: Record<string, string | number>;
+}
+
 export interface SkillVerificationRecord<T = Record<string, unknown>> {
   skillId: SkillId;
   status: SkillStatus;
@@ -413,6 +649,10 @@ export interface SkillVersionRecord {
   mandatoryChecks: string[];
   outputContract: string[];
   markdownRulebook: string;
+  isCustom?: boolean;
+  weight?: number;
+  reportSectionTitle?: string;
+  customFields?: CustomSkillParameter[];
   updatedByUid: string;
   updatedByName: string;
   updatedAt?: unknown;
@@ -423,6 +663,73 @@ export interface LeadershipBreakdown {
   conceptDriven: number;
   taskOriented: number;
   objectDriven: number;
+}
+
+export interface LeadershipPairedBreakdown {
+  /** Relationship-Oriented % + Task-Oriented % = 100% */
+  relationshipPct: number;
+  taskPct: number;
+  /** Object-Driven % + Concept-Driven % = 100% */
+  objectDrivenPct: number;
+  conceptDrivenPct: number;
+  peopleVsTaskLabel: string;
+  objectVsConceptLabel: string;
+}
+
+export interface BrainDominanceProfile {
+  leftBrainPct: number;
+  rightBrainPct: number;
+  dominantSide: 'Left-Brain Dominant' | 'Right-Brain Dominant' | 'Whole-Brain Balanced';
+  leftBrainStrengths: string[];
+  rightBrainStrengths: string[];
+  summary: string;
+}
+
+export interface LearningTypeProfile {
+  cognitivePct: number;
+  affectivePct: number;
+  reflectivePct: number;
+  integrativePct: number;
+  primaryStyle: 'Cognitive Learner' | 'Affective Learner' | 'Reflective Learner' | 'Integrative Learner';
+  secondaryStyle: 'Cognitive Learner' | 'Affective Learner' | 'Reflective Learner' | 'Integrative Learner';
+  summary: string;
+}
+
+export interface KnowledgeAcquiringProfile {
+  visualPct: number;
+  auditoryPct: number;
+  kinestheticPct: number;
+  primaryChannel: 'Visual' | 'Auditory' | 'Kinesthetic';
+  secondaryChannel: 'Visual' | 'Auditory' | 'Kinesthetic';
+  recommendations: string[];
+}
+
+export interface SkillModelOutputSummary {
+  skillId: string;
+  skillTitle: string;
+  version: string;
+  isCustom: boolean;
+  signalBird: BirdType;
+  weightPct: number;
+  confidenceScore: number;
+  leftBrainPct: number;
+  rightBrainPct: number;
+  keyMetrics: Array<{ label: string; value: string }>;
+  outputSummary: string;
+  reportSectionTitle?: string;
+}
+
+export interface HobbySkillEntry {
+  skill: string;
+  fitPct: number;
+  category: string;
+}
+
+export interface SubjectiveSkillEntry {
+  skill: string;
+  scorePct: number;
+  category: string;
+  basis: string;
 }
 
 export interface IaceqScores {
@@ -438,12 +745,19 @@ export interface LockedCoreData {
   innerBird: BirdType;
   outerBird: BirdType;
   birdCombinationLabel: string;
+  birdDistribution?: Record<BirdType, number>;
   personalityTraits: string[];
+  brainDominance?: BrainDominanceProfile;
+  learningProfile?: LearningTypeProfile;
+  knowledgeAcquiring?: KnowledgeAcquiringProfile;
   leadership: LeadershipBreakdown;
+  leadershipPairs?: LeadershipPairedBreakdown;
   iaceq: IaceqScores;
   dashaTimeline: DashaPeriod[];
   numerology: NumerologyProfile;
   hobbySkills: string[];
+  hobbySkillScores?: HobbySkillEntry[];
+  subjectiveSkills?: SubjectiveSkillEntry[];
   careerDomains: Array<{
     domain: string;
     alignmentScore: number;
@@ -460,6 +774,12 @@ export interface LockedCoreData {
     moonSign: string;
     ascendantSign: string;
     nakshatra: string;
+    nakshatraPada?: number;
+    planetaryPositions?: Array<{
+      body: string;
+      sign: string;
+      degree: number;
+    }>;
   };
   voiceSummary: {
     vocalProfileLabel: string;
@@ -469,6 +789,7 @@ export interface LockedCoreData {
   };
   chakraProvided: boolean;
   chakraCenters?: ChakraData['centers'];
+  skillModelOutputs?: SkillModelOutputSummary[];
 }
 
 export interface PhrasedReportSections {
@@ -510,3 +831,98 @@ export interface AuditLogEntry {
   actorName: string;
   createdAt?: unknown;
 }
+
+export interface ReportVersionRecord {
+  versionId: string;
+  versionNumber: number;
+  label: string;
+  status: 'core_locked' | 'finalized';
+  integrityHash: string;
+  coreData: LockedCoreData;
+  phrasing: PhrasedReportSections;
+  lockedByUid: string;
+  lockedByName: string;
+  createdAt?: unknown;
+}
+
+export interface ReportBrandTestimonial {
+  quote: string;
+  author: string;
+  role: string;
+}
+
+export interface ReportBrandConfig {
+  settingId: 'reportBrand';
+  companyName: string;
+  reportSubtitle: string;
+  tagline: string;
+  logoDataUrl?: string;
+  founderName: string;
+  founderTitle: string;
+  founderMessage: string;
+  aboutParagraph: string;
+  testimonials: ReportBrandTestimonial[];
+  counsellorName: string;
+  counsellorTitle: string;
+  counsellorSignatureDataUrl?: string;
+  footerContact: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAt?: unknown;
+}
+
+export const DEFAULT_REPORT_BRAND_CONFIG: ReportBrandConfig = {
+  settingId: 'reportBrand',
+  companyName: 'Arch Point Wellness Pvt. Ltd.',
+  reportSubtitle: 'EKASA SEED · Personality & Life Potential Report',
+  tagline: 'Integrated Multi-Modal Personal Discovery & Strategic Counselling',
+  founderName: 'Founders & Advisory Board',
+  founderTitle: 'Arch Point Wellness Pvt. Ltd. · EKASA Global',
+  founderMessage:
+    'Every individual carries a distinct blueprint of innate potential, temperament, and timing. At Arch Point Wellness Pvt. Ltd., EKASA Global synthesizes time-tested observational sciences into clear, practical guidance so you can make confident decisions across education, career, leadership, and personal well-being.',
+  aboutParagraph:
+    'EKASA Global combines Face Physiognomy, Palm Chiromancy, Handwriting Graphology, Vedic Astrology & Numerology, Voice Acoustics, and Chakra insights through structured specialist verification to deliver an actionable lifelong companion report.',
+  testimonials: [
+    {
+      quote:
+        'The clarity on our leadership style and learning channels helped us align career decisions with complete confidence.',
+      author: 'R. Mehta',
+      role: 'Senior Operations Lead, Mumbai',
+    },
+    {
+      quote:
+        'Every section felt grounded, accurate, and immediately practical during our 1-on-1 EKASA counselling session.',
+      author: 'S. Kulkarni',
+      role: 'Parent & Educator, Pune',
+    },
+    {
+      quote:
+        'Seeing the four-bird temperament alongside the Dasha timeline gave me a calm roadmap for the next five years.',
+      author: 'A. Sharma',
+      role: 'Founder & Consultant, Jaipur',
+    },
+  ],
+  counsellorName: 'Senior EKASA Counsellor',
+  counsellorTitle: 'Certified EKASA Global Practitioner · Arch Point Wellness Pvt. Ltd.',
+  footerContact: 'Arch Point Wellness Pvt. Ltd. · EKASA Global · Confidential Client Report',
+};
+
+export interface ClientFinalReportSnapshot {
+  docId: 'current';
+  token: string;
+  clientSummary: {
+    id: string;
+    clientCode: string;
+    clientName: string;
+    gender: 'female' | 'male' | 'other';
+    birthDate: string;
+    birthTime: string;
+    birthPlace: string;
+    reportGeneratedAt?: string;
+  };
+  report: LockedReportDocument;
+  facePhotoDataUrl?: string;
+  handwritingPhotoDataUrl?: string;
+  updatedAt?: unknown;
+}
+

@@ -11,23 +11,35 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import {
   ALL_FEATURE_PERMISSIONS,
+  DEFAULT_REPORT_BRAND_CONFIG,
   DEFAULT_ROLE_PERMISSIONS,
   VOLUMETRIC_LIMITS,
+  type AdminAuditLogEntry,
   type AssessmentMediaId,
   type AssessmentMediaRecord,
   type AuditLogEntry,
   type ClientAssessment,
+  type ClientFinalReportSnapshot,
   type ClientFormInvite,
+  type ClientLead,
+  type ClientLeadSource,
+  type ClientLeadStatus,
+  type ClientStatusLink,
   type CounsellingSessionInfo,
   type DeliveryStatus,
   type FeaturePermission,
   type LockedReportDocument,
   type MemberStatus,
+  type NurtureStep,
   type PaymentStatus,
+  type PrRelationshipStatus,
+  type ReportBrandConfig,
+  type ReportVersionRecord,
   type SkillId,
   type SkillVerificationRecord,
   type SkillVersionRecord,
@@ -36,6 +48,7 @@ import {
   type TeamMember,
   type TeamMemberCV,
   type TeamRole,
+  type UserInvitation,
 } from '../types/ekasa';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
@@ -54,6 +67,7 @@ export class AssessmentRepository {
   public static async ensureCurrentUserProfile(options?: {
     portalChoice?: 'client' | 'staff';
     requestedStaffRole?: Extract<StaffRole, 'employee' | 'it_processor' | 'counsellor'>;
+    userInviteId?: string | null;
   }): Promise<TeamMember> {
     const user = auth.currentUser;
     if (!user || !user.email) {
@@ -144,6 +158,100 @@ export class AssessmentRepository {
         return newSuperAdmin;
       }
 
+      // Check for a Super-Admin-generated pre-provisioned UserInvitation matching this verified Google email
+      const emailLower = user.email.trim().toLowerCase();
+      let matchedInvite: UserInvitation | null = null;
+
+      if (options?.userInviteId && /^[a-zA-Z0-9_-]{8,128}$/.test(options.userInviteId)) {
+        try {
+          const directInviteSnap = await getDoc(doc(db, 'userInvitations', options.userInviteId));
+          if (directInviteSnap.exists()) {
+            const candidate = directInviteSnap.data() as UserInvitation;
+            if (candidate.status === 'pending_claim' && candidate.emailLower === emailLower) {
+              matchedInvite = candidate;
+            }
+          }
+        } catch {
+          // Ignore if direct invite belongs to a different email or does not exist
+        }
+      }
+
+      if (!matchedInvite) {
+        try {
+          const inviteQuery = query(
+            collection(db, 'userInvitations'),
+            where('emailLower', '==', emailLower),
+            limit(5)
+          );
+          const inviteSnap = await getDocs(inviteQuery);
+          for (const d of inviteSnap.docs) {
+            const candidate = d.data() as UserInvitation;
+            if (candidate.status === 'pending_claim') {
+              matchedInvite = candidate;
+              break;
+            }
+          }
+        } catch {
+          // Non-fatal; fall through to standard registration
+        }
+      }
+
+      if (matchedInvite) {
+        const invitedName = sanitizeString(
+          matchedInvite.displayName || displayName,
+          VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX
+        );
+        const invitedMember: TeamMember = {
+          uid: user.uid,
+          displayName: invitedName,
+          email: user.email,
+          role: matchedInvite.role,
+          status: matchedInvite.initialStatus,
+          featurePermissions: matchedInvite.featurePermissions,
+          provisionedByInviteId: matchedInvite.inviteId,
+          ...(matchedInvite.designation ? { designation: matchedInvite.designation } : {}),
+          ...(matchedInvite.specialty ? { specialty: matchedInvite.specialty } : {}),
+          ...(matchedInvite.phone ? { phone: matchedInvite.phone } : {}),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'teamMembers', user.uid), invitedMember);
+        batch.update(doc(db, 'userInvitations', matchedInvite.inviteId), {
+          status: 'claimed',
+          claimedByUid: user.uid,
+          claimedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        if (matchedInvite.role !== 'client') {
+          batch.set(doc(db, 'staffDirectory', user.uid), {
+            uid: user.uid,
+            displayName: invitedName,
+            role: matchedInvite.role,
+            status: matchedInvite.initialStatus,
+            ...(matchedInvite.specialty ? { specialty: matchedInvite.specialty } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        if (
+          (matchedInvite.role === 'admin' || matchedInvite.role === 'super_admin') &&
+          matchedInvite.initialStatus === 'active'
+        ) {
+          batch.set(doc(db, 'admins', user.uid), {
+            uid: user.uid,
+            email: user.email,
+            level: matchedInvite.role,
+            grantedAt: serverTimestamp(),
+          });
+        }
+
+        await batch.commit();
+        return invitedMember;
+      }
+
       const isClientRegistration = options?.portalChoice === 'client';
       const role: TeamRole = isClientRegistration
         ? 'client'
@@ -156,7 +264,9 @@ export class AssessmentRepository {
         email: user.email,
         role,
         status,
-        featurePermissions: DEFAULT_ROLE_PERMISSIONS[role],
+        featurePermissions: isClientRegistration
+          ? []
+          : DEFAULT_ROLE_PERMISSIONS[role].filter((p) => p !== 'team_admin_panel'),
         specialty: isClientRegistration
           ? 'EKASA Assessment Client'
           : role === 'employee'
@@ -200,7 +310,8 @@ export class AssessmentRepository {
   public static async updateTeamMemberRoleAndStatus(
     targetUid: string,
     role: TeamRole,
-    status: MemberStatus
+    status: MemberStatus,
+    actor?: TeamMember
   ): Promise<void> {
     const path = `teamMembers/${targetUid}`;
     try {
@@ -244,6 +355,24 @@ export class AssessmentRepository {
         });
       }
 
+      const actorUid = actor?.uid || auth.currentUser?.uid;
+      const actorName = sanitizeString(
+        actor?.displayName || auth.currentUser?.displayName || 'Super Admin',
+        VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX
+      );
+      if (actorUid) {
+        batch.set(doc(db, 'adminAuditLogs', createSafeId('adm')), {
+          action: 'ROLE_STATUS_UPDATED',
+          detail: sanitizeString(
+            `Updated ${member.displayName} (${member.email}) -> role: ${role}, status: ${status}`,
+            VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX
+          ),
+          actorUid,
+          actorName,
+          createdAt: serverTimestamp(),
+        });
+      }
+
       await batch.commit();
 
       if (role === 'client') {
@@ -266,7 +395,8 @@ export class AssessmentRepository {
 
   public static async updateMemberPermissions(
     targetUid: string,
-    featurePermissions: FeaturePermission[]
+    featurePermissions: FeaturePermission[],
+    actor?: TeamMember
   ): Promise<void> {
     const path = `teamMembers/${targetUid}`;
     try {
@@ -274,12 +404,215 @@ export class AssessmentRepository {
       const sanitized = Array.from(
         new Set(featurePermissions.filter((perm) => validSet.has(perm)))
       ).slice(0, 15);
-      await updateDoc(doc(db, 'teamMembers', targetUid), {
+      const memberSnap = await getDoc(doc(db, 'teamMembers', targetUid));
+      const member = memberSnap.exists() ? (memberSnap.data() as TeamMember) : null;
+
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'teamMembers', targetUid), {
         featurePermissions: sanitized,
         updatedAt: serverTimestamp(),
       });
+
+      const actorUid = actor?.uid || auth.currentUser?.uid;
+      const actorName = sanitizeString(
+        actor?.displayName || auth.currentUser?.displayName || 'Super Admin',
+        VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX
+      );
+      if (actorUid) {
+        batch.set(doc(db, 'adminAuditLogs', createSafeId('adm')), {
+          action: 'PERMISSIONS_UPDATED',
+          detail: sanitizeString(
+            `Assigned ${sanitized.length} feature permission(s) to ${member?.displayName || targetUid} (${member?.email || targetUid})`,
+            VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX
+          ),
+          actorUid,
+          actorName,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  public static async deleteTeamMember(
+    targetUid: string,
+    actor: TeamMember
+  ): Promise<void> {
+    const path = `teamMembers/${targetUid}`;
+    if (targetUid === actor.uid) {
+      throw new Error('Super Admin cannot delete their own active account.');
+    }
+    try {
+      const memberSnap = await getDoc(doc(db, 'teamMembers', targetUid));
+      if (!memberSnap.exists()) return;
+      const member = memberSnap.data() as TeamMember;
+      if (member.email === BOOTSTRAP_ADMIN_EMAIL) {
+        throw new Error('The primary bootstrap Super Admin account cannot be removed.');
+      }
+
+      const [dirSnap, adminSnap] = await Promise.all([
+        getDoc(doc(db, 'staffDirectory', targetUid)),
+        getDoc(doc(db, 'admins', targetUid)),
+      ]);
+
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'teamMembers', targetUid));
+      if (dirSnap.exists()) {
+        batch.delete(doc(db, 'staffDirectory', targetUid));
+      }
+      if (adminSnap.exists()) {
+        batch.delete(doc(db, 'admins', targetUid));
+      }
+      batch.set(doc(db, 'adminAuditLogs', createSafeId('adm')), {
+        action: 'USER_SEAT_DELETED',
+        detail: sanitizeString(
+          `Removed seat for ${member.displayName} (${member.email}, role: ${member.role})`,
+          VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX
+        ),
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  }
+
+  public static async createUserInvitation(
+    input: {
+      displayName: string;
+      email: string;
+      role: TeamRole;
+      initialStatus: 'active' | 'pending';
+      featurePermissions: FeaturePermission[];
+      designation?: string;
+      specialty?: string;
+      phone?: string;
+    },
+    actor: TeamMember
+  ): Promise<UserInvitation> {
+    const inviteId = `usr_${Date.now()}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const path = `userInvitations/${inviteId}`;
+    const trimmedEmail = sanitizeString(input.email, VOLUMETRIC_LIMITS.CLIENT_EMAIL_MAX);
+    const emailLower = trimmedEmail.toLowerCase();
+    const validSet = new Set<FeaturePermission>(ALL_FEATURE_PERMISSIONS);
+    const sanitizedPerms =
+      input.role === 'super_admin'
+        ? [...ALL_FEATURE_PERMISSIONS]
+        : Array.from(new Set(input.featurePermissions.filter((p) => validSet.has(p)))).slice(0, 15);
+
+    const record: UserInvitation = {
+      inviteId,
+      displayName: sanitizeString(input.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+      email: trimmedEmail,
+      emailLower,
+      role: input.role,
+      initialStatus: input.initialStatus,
+      featurePermissions: sanitizedPerms,
+      ...(input.designation?.trim()
+        ? { designation: sanitizeString(input.designation, VOLUMETRIC_LIMITS.DESIGNATION_MAX) }
+        : {}),
+      ...(input.specialty?.trim()
+        ? { specialty: sanitizeString(input.specialty, VOLUMETRIC_LIMITS.SPECIALTY_MAX) }
+        : {}),
+      ...(input.phone?.trim()
+        ? { phone: sanitizeString(input.phone, VOLUMETRIC_LIMITS.CLIENT_PHONE_MAX) }
+        : {}),
+      status: 'pending_claim',
+      createdByUid: actor.uid,
+      createdByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'userInvitations', inviteId), record);
+      batch.set(doc(db, 'adminAuditLogs', createSafeId('adm')), {
+        action: 'USER_GENERATED',
+        detail: sanitizeString(
+          `Generated ${record.role} seat for ${record.displayName} (${record.email}) · ${sanitizedPerms.length} permission(s) · initial: ${record.initialStatus}`,
+          VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX
+        ),
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return record;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+
+  public static async listUserInvitations(): Promise<UserInvitation[]> {
+    const path = 'userInvitations';
+    try {
+      const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => d.data() as UserInvitation);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+
+  public static async revokeUserInvitation(
+    inviteId: string,
+    actor: TeamMember
+  ): Promise<void> {
+    const path = `userInvitations/${inviteId}`;
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'userInvitations', inviteId), {
+        status: 'revoked',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'adminAuditLogs', createSafeId('adm')), {
+        action: 'USER_INVITE_REVOKED',
+        detail: sanitizeString(`Revoked pre-provisioned user invitation ${inviteId}`, VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX),
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  public static async deleteUserInvitation(
+    inviteId: string,
+    actor: TeamMember
+  ): Promise<void> {
+    const path = `userInvitations/${inviteId}`;
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'userInvitations', inviteId));
+      batch.set(doc(db, 'adminAuditLogs', createSafeId('adm')), {
+        action: 'USER_INVITE_DELETED',
+        detail: sanitizeString(`Deleted user invitation record ${inviteId}`, VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX),
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  }
+
+  public static async listAdminAuditLogs(): Promise<AdminAuditLogEntry[]> {
+    const path = 'adminAuditLogs';
+    try {
+      const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as AdminAuditLogEntry) }));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
     }
   }
 
@@ -902,6 +1235,31 @@ export class AssessmentRepository {
     }
   }
 
+  public static async updateReportPhrasingOnly(
+    assessmentId: string,
+    phrasing: LockedReportDocument['phrasing'],
+    actor: TeamMember
+  ): Promise<void> {
+    const path = `assessments/${assessmentId}/reports/current`;
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'assessments', assessmentId, 'reports', 'current'), {
+        phrasing,
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
+        action: 'REPORT_PROSE_RECOMPILED',
+        detail: 'Re-compiled structured narrative phrasing while preserving locked mathematical core & hash.',
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
   public static async finalizeReport(
     assessmentId: string,
     phrasing: LockedReportDocument['phrasing'],
@@ -936,7 +1294,7 @@ export class AssessmentRepository {
   public static async listSkillVersions(): Promise<Partial<Record<SkillId, SkillVersionRecord>>> {
     const path = 'skillDefinitions';
     try {
-      const snap = await getDocs(query(collection(db, path), limit(10)));
+      const snap = await getDocs(query(collection(db, path), limit(30)));
       const map: Partial<Record<SkillId, SkillVersionRecord>> = {};
       for (const d of snap.docs) {
         const rec = d.data() as SkillVersionRecord;
@@ -954,14 +1312,41 @@ export class AssessmentRepository {
   ): Promise<void> {
     const path = `skillDefinitions/${skillDef.id}`;
     try {
-      await setDoc(doc(db, 'skillDefinitions', skillDef.id), {
-        ...skillDef,
+      const payload: Record<string, unknown> = {
+        id: skillDef.id,
+        title: sanitizeString(skillDef.title, 120),
+        methodology: sanitizeString(skillDef.methodology, 200),
+        version: sanitizeString(skillDef.version, 32),
+        sourceFramework: sanitizeString(skillDef.sourceFramework, 160),
+        mandatoryChecks: skillDef.mandatoryChecks.slice(0, 25),
+        outputContract: skillDef.outputContract.slice(0, 30),
+        markdownRulebook: skillDef.markdownRulebook.slice(0, 25000),
         updatedByUid: actor.uid,
         updatedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (typeof skillDef.isCustom === 'boolean') payload.isCustom = skillDef.isCustom;
+      if (typeof skillDef.weight === 'number') {
+        payload.weight = Math.max(5, Math.min(30, Math.round(skillDef.weight)));
+      }
+      if (skillDef.reportSectionTitle && skillDef.reportSectionTitle.trim()) {
+        payload.reportSectionTitle = sanitizeString(skillDef.reportSectionTitle, 120);
+      }
+      if (Array.isArray(skillDef.customFields) && skillDef.customFields.length > 0) {
+        payload.customFields = skillDef.customFields.slice(0, 12);
+      }
+      await setDoc(doc(db, 'skillDefinitions', skillDef.id), payload);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  }
+
+  public static async deleteSkillVersion(skillId: string): Promise<void> {
+    const path = `skillDefinitions/${skillId}`;
+    try {
+      await deleteDoc(doc(db, 'skillDefinitions', skillId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
     }
   }
 
@@ -973,6 +1358,606 @@ export class AssessmentRepository {
       return snap.docs.map((d) => ({ id: d.id, ...(d.data() as AuditLogEntry) }));
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+
+  public static async ensureAndSyncClientStatusLink(
+    assessment: ClientAssessment
+  ): Promise<string> {
+    const token =
+      assessment.statusToken && assessment.statusToken.length >= 16
+        ? assessment.statusToken
+        : `trk_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    const linkPath = `clientStatusLinks/${token}`;
+    const meetLabel = assessment.counsellingSession?.scheduledStartIso
+      ? new Date(assessment.counsellingSession.scheduledStartIso).toLocaleString([], {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : undefined;
+
+    const payload: Record<string, unknown> = {
+      token,
+      clientCode: sanitizeString(assessment.clientCode || 'PENDING', VOLUMETRIC_LIMITS.CLIENT_CODE_MAX),
+      clientName: sanitizeString(assessment.clientName, VOLUMETRIC_LIMITS.CLIENT_NAME_MAX),
+      stage: assessment.stage,
+      paymentStatus: assessment.paymentStatus || 'pending',
+      onboardingVerified: Boolean(assessment.onboardingVerified),
+      deliveryStatus: assessment.deliveryStatus || 'not_sent',
+      updatedAt: serverTimestamp(),
+      ...(meetLabel ? { meetScheduledLabel: sanitizeString(meetLabel, 120) } : {}),
+    };
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'clientStatusLinks', token), payload);
+      if (assessment.statusToken !== token) {
+        batch.update(doc(db, 'assessments', assessment.id), {
+          statusToken: token,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      return token;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, linkPath);
+    }
+  }
+
+  public static async getClientStatusLink(token: string): Promise<ClientStatusLink | null> {
+    const path = `clientStatusLinks/${token}`;
+    try {
+      const snap = await getDoc(doc(db, 'clientStatusLinks', token));
+      return snap.exists() ? (snap.data() as ClientStatusLink) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  public static async deleteAssessmentMediaItem(
+    assessmentId: string,
+    mediaId: AssessmentMediaId,
+    actor: TeamMember
+  ): Promise<void> {
+    const path = `assessments/${assessmentId}/media/${mediaId}`;
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'assessments', assessmentId, 'media', mediaId));
+      batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
+        action: 'MEDIA_DELETED',
+        detail: `Removed uploaded file slot "${mediaId}" from client dossier`,
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  }
+
+  public static async updateClientBasicDetails(
+    assessmentId: string,
+    patch: {
+      clientName?: string;
+      clientEmail?: string;
+      clientPhone?: string;
+      anniversaryDate?: string;
+      paymentStatus?: PaymentStatus;
+      paymentRef?: string;
+      assignedCounsellorUid?: string;
+      deliveryStatus?: DeliveryStatus;
+    },
+    actor: TeamMember
+  ): Promise<void> {
+    const path = `assessments/${assessmentId}`;
+    try {
+      const updateFields: Record<string, unknown> = {
+        updatedAt: serverTimestamp(),
+      };
+      if (patch.clientName !== undefined && patch.clientName.trim()) {
+        updateFields.clientName = sanitizeString(patch.clientName, VOLUMETRIC_LIMITS.CLIENT_NAME_MAX);
+      }
+      if (patch.clientEmail !== undefined) {
+        updateFields.clientEmail = sanitizeString(patch.clientEmail, VOLUMETRIC_LIMITS.CLIENT_EMAIL_MAX);
+      }
+      if (patch.clientPhone !== undefined) {
+        updateFields.clientPhone = sanitizeString(patch.clientPhone, VOLUMETRIC_LIMITS.CLIENT_PHONE_MAX);
+      }
+      if (patch.anniversaryDate !== undefined) {
+        updateFields.anniversaryDate = patch.anniversaryDate.trim().slice(0, 10);
+      }
+      if (patch.paymentStatus !== undefined) {
+        updateFields.paymentStatus = patch.paymentStatus;
+      }
+      if (patch.paymentRef !== undefined) {
+        updateFields.paymentRef = sanitizeString(patch.paymentRef, VOLUMETRIC_LIMITS.PAYMENT_REF_MAX);
+      }
+      if (patch.assignedCounsellorUid !== undefined && patch.assignedCounsellorUid.trim()) {
+        updateFields.assignedCounsellorUid = patch.assignedCounsellorUid;
+      }
+      if (patch.deliveryStatus !== undefined) {
+        updateFields.deliveryStatus = patch.deliveryStatus;
+      }
+
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'assessments', assessmentId), updateFields);
+      batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
+        action: 'CLIENT_PROFILE_UPDATED',
+        detail: `Updated client dossier details from Client 360 drawer`,
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  public static async deleteAssessmentCascade(assessment: ClientAssessment): Promise<void> {
+    const path = `assessments/${assessment.id}`;
+    try {
+      const subcollections = ['media', 'skills', 'reports', 'reportVersions', 'auditLogs'] as const;
+      const refsToDelete = [];
+
+      for (const sub of subcollections) {
+        const snap = await getDocs(query(collection(db, 'assessments', assessment.id, sub), limit(100)));
+        for (const d of snap.docs) {
+          refsToDelete.push(d.ref);
+        }
+      }
+
+      if (assessment.statusToken && assessment.statusToken.length >= 16) {
+        refsToDelete.push(doc(db, 'clientStatusLinks', assessment.statusToken, 'finalReport', 'current'));
+        refsToDelete.push(doc(db, 'clientStatusLinks', assessment.statusToken));
+      }
+
+      refsToDelete.push(doc(db, 'assessments', assessment.id));
+
+      // Commit in batches of <= 400 operations
+      for (let i = 0; i < refsToDelete.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const ref of refsToDelete.slice(i, i + 400)) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  }
+
+  public static async bulkUpdateAssessments(
+    assessmentIds: string[],
+    patch: {
+      assignedCounsellorUid?: string;
+      paymentStatus?: PaymentStatus;
+      onboardingVerified?: boolean;
+      stage?: ClientAssessment['stage'];
+      deliveryStatus?: DeliveryStatus;
+    },
+    actor: TeamMember,
+    auditLabel: string
+  ): Promise<void> {
+    const path = 'assessments';
+    if (assessmentIds.length === 0) return;
+    try {
+      const batch = writeBatch(db);
+      for (const id of assessmentIds.slice(0, 50)) {
+        const fields: Record<string, unknown> = { updatedAt: serverTimestamp() };
+        if (patch.assignedCounsellorUid) fields.assignedCounsellorUid = patch.assignedCounsellorUid;
+        if (patch.paymentStatus) fields.paymentStatus = patch.paymentStatus;
+        if (typeof patch.onboardingVerified === 'boolean') fields.onboardingVerified = patch.onboardingVerified;
+        if (patch.stage) fields.stage = patch.stage;
+        if (patch.deliveryStatus) fields.deliveryStatus = patch.deliveryStatus;
+
+        batch.update(doc(db, 'assessments', id), fields);
+        batch.set(doc(db, 'assessments', id, 'auditLogs', createSafeId('log')), {
+          action: 'BULK_PIPELINE_ACTION',
+          detail: sanitizeString(auditLabel, VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX),
+          actorUid: actor.uid,
+          actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+          createdAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  public static async listReportVersions(assessmentId: string): Promise<ReportVersionRecord[]> {
+    const path = `assessments/${assessmentId}/reportVersions`;
+    try {
+      const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(20));
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => d.data() as ReportVersionRecord);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+
+  public static async saveReportVersionSnapshot(
+    assessmentId: string,
+    report: Pick<LockedReportDocument, 'status' | 'integrityHash' | 'coreData' | 'phrasing'>,
+    label: string,
+    actor: TeamMember
+  ): Promise<ReportVersionRecord> {
+    const existingVersions = await this.listReportVersions(assessmentId).catch(() => []);
+    const nextNum = existingVersions.reduce((max, v) => Math.max(max, v.versionNumber || 0), 0) + 1;
+    const versionId = createSafeId(`rv${nextNum}`);
+    const path = `assessments/${assessmentId}/reportVersions/${versionId}`;
+    const record: ReportVersionRecord = {
+      versionId,
+      versionNumber: nextNum,
+      label: sanitizeString(label || `Version ${nextNum}`, 120),
+      status: report.status,
+      integrityHash: report.integrityHash,
+      coreData: report.coreData,
+      phrasing: report.phrasing,
+      lockedByUid: actor.uid,
+      lockedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+      createdAt: serverTimestamp(),
+    };
+    try {
+      await setDoc(doc(db, 'assessments', assessmentId, 'reportVersions', versionId), record);
+      return { ...record, createdAt: new Date().toISOString() };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+
+  public static async restoreReportVersion(
+    assessmentId: string,
+    version: ReportVersionRecord,
+    actor: TeamMember
+  ): Promise<void> {
+    const path = `assessments/${assessmentId}/reports/current`;
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'assessments', assessmentId, 'reports', 'current'), {
+        coreData: version.coreData,
+        phrasing: version.phrasing,
+        integrityHash: version.integrityHash,
+        status: version.status,
+        lockedByUid: actor.uid,
+        lockedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
+        action: 'REPORT_VERSION_RESTORED',
+        detail: `Restored report snapshot v${version.versionNumber} (${version.label})`,
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  public static async deleteReportVersion(
+    assessmentId: string,
+    versionId: string
+  ): Promise<void> {
+    const path = `assessments/${assessmentId}/reportVersions/${versionId}`;
+    try {
+      await deleteDoc(doc(db, 'assessments', assessmentId, 'reportVersions', versionId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  }
+
+  public static async getReportBrandConfig(): Promise<ReportBrandConfig> {
+    const path = 'appSettings/reportBrand';
+    try {
+      const snap = await getDoc(doc(db, 'appSettings', 'reportBrand'));
+      if (!snap.exists()) return DEFAULT_REPORT_BRAND_CONFIG;
+      const data = snap.data() as Partial<ReportBrandConfig>;
+      return {
+        ...DEFAULT_REPORT_BRAND_CONFIG,
+        ...data,
+        settingId: 'reportBrand',
+        testimonials:
+          Array.isArray(data.testimonials) && data.testimonials.length > 0
+            ? data.testimonials.slice(0, 6)
+            : DEFAULT_REPORT_BRAND_CONFIG.testimonials,
+      };
+    } catch {
+      return DEFAULT_REPORT_BRAND_CONFIG;
+    }
+  }
+
+  public static async saveReportBrandConfig(
+    config: ReportBrandConfig,
+    actor: TeamMember
+  ): Promise<ReportBrandConfig> {
+    const path = 'appSettings/reportBrand';
+    const payload: Record<string, unknown> = {
+      settingId: 'reportBrand',
+      companyName: sanitizeString(config.companyName || DEFAULT_REPORT_BRAND_CONFIG.companyName, 120),
+      reportSubtitle: sanitizeString(config.reportSubtitle || '', 160),
+      tagline: sanitizeString(config.tagline || '', 240),
+      founderName: sanitizeString(config.founderName || '', 120),
+      founderTitle: sanitizeString(config.founderTitle || '', 160),
+      founderMessage: sanitizeString(config.founderMessage || '', 2400),
+      aboutParagraph: sanitizeString(config.aboutParagraph || '', 2000),
+      testimonials: (config.testimonials || []).slice(0, 6).map((t) => ({
+        quote: sanitizeString(t.quote || '', 400),
+        author: sanitizeString(t.author || '', 80),
+        role: sanitizeString(t.role || '', 100),
+      })),
+      counsellorName: sanitizeString(config.counsellorName || '', 120),
+      counsellorTitle: sanitizeString(config.counsellorTitle || '', 160),
+      footerContact: sanitizeString(config.footerContact || '', 240),
+      updatedByUid: actor.uid,
+      updatedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+      updatedAt: serverTimestamp(),
+    };
+    if (config.logoDataUrl && config.logoDataUrl.length <= 248000) {
+      payload.logoDataUrl = config.logoDataUrl;
+    }
+    if (config.counsellorSignatureDataUrl && config.counsellorSignatureDataUrl.length <= 198000) {
+      payload.counsellorSignatureDataUrl = config.counsellorSignatureDataUrl;
+    }
+    try {
+      await setDoc(doc(db, 'appSettings', 'reportBrand'), payload);
+      return {
+        ...config,
+        settingId: 'reportBrand',
+        updatedByUid: actor.uid,
+        updatedByName: actor.displayName,
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  }
+
+  public static async publishClientFinalReport(
+    assessment: ClientAssessment,
+    report: LockedReportDocument,
+    mediaMap: Partial<Record<AssessmentMediaId, AssessmentMediaRecord>>,
+    enabled: boolean,
+    actor: TeamMember
+  ): Promise<string> {
+    const token = await this.ensureAndSyncClientStatusLink(assessment);
+    const linkPath = `clientStatusLinks/${token}`;
+    try {
+      const batch = writeBatch(db);
+      batch.set(
+        doc(db, 'clientStatusLinks', token),
+        {
+          token,
+          clientCode: sanitizeString(assessment.clientCode || 'PENDING', VOLUMETRIC_LIMITS.CLIENT_CODE_MAX),
+          clientName: sanitizeString(assessment.clientName, VOLUMETRIC_LIMITS.CLIENT_NAME_MAX),
+          stage: assessment.stage,
+          paymentStatus: assessment.paymentStatus || 'pending',
+          onboardingVerified: Boolean(assessment.onboardingVerified),
+          deliveryStatus: assessment.deliveryStatus || 'not_sent',
+          clientDownloadEnabled: enabled,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      const snapshotRef = doc(db, 'clientStatusLinks', token, 'finalReport', 'current');
+      if (enabled) {
+        const snapshotPayload: Record<string, unknown> = {
+          docId: 'current',
+          token,
+          clientSummary: {
+            id: assessment.id,
+            clientCode: assessment.clientCode,
+            clientName: assessment.clientName,
+            gender: assessment.gender,
+            birthDate: assessment.birthDate,
+            birthTime: assessment.birthTime,
+            birthPlace: assessment.birthPlace,
+            ...(assessment.reportGeneratedAt ? { reportGeneratedAt: assessment.reportGeneratedAt } : {}),
+          },
+          report: {
+            reportId: 'current',
+            status: report.status,
+            integrityHash: report.integrityHash,
+            coreData: report.coreData,
+            phrasing: report.phrasing,
+            lockedByUid: report.lockedByUid,
+            lockedByName: report.lockedByName,
+          },
+          updatedAt: serverTimestamp(),
+        };
+        if (mediaMap.face?.dataUrl && mediaMap.face.dataUrl.length <= 345000) {
+          snapshotPayload.facePhotoDataUrl = mediaMap.face.dataUrl;
+        }
+        if (mediaMap.handwriting?.dataUrl && mediaMap.handwriting.dataUrl.length <= 345000) {
+          snapshotPayload.handwritingPhotoDataUrl = mediaMap.handwriting.dataUrl;
+        }
+        batch.set(snapshotRef, snapshotPayload);
+      } else {
+        batch.delete(snapshotRef);
+      }
+
+      batch.set(doc(db, 'assessments', assessment.id, 'auditLogs', createSafeId('log')), {
+        action: enabled ? 'CLIENT_PDF_PUBLISHED' : 'CLIENT_PDF_REVOKED',
+        detail: enabled
+          ? 'Enabled verified client PDF download on tracking link'
+          : 'Revoked client PDF download access from tracking link',
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+
+      await batch.commit();
+      return token;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, linkPath);
+    }
+  }
+
+  public static async getClientFinalReport(
+    statusToken: string
+  ): Promise<ClientFinalReportSnapshot | null> {
+    try {
+      const snap = await getDoc(doc(db, 'clientStatusLinks', statusToken, 'finalReport', 'current'));
+      return snap.exists() ? (snap.data() as ClientFinalReportSnapshot) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stage 01: Pre-Onboarding Client Leads Pipeline
+  // ---------------------------------------------------------------------------
+  public static async listClientLeads(): Promise<ClientLead[]> {
+    const path = 'clientLeads';
+    try {
+      const q = query(collection(db, path), orderBy('updatedAt', 'desc'), limit(100));
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => d.data() as ClientLead);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+
+  public static async createClientLead(
+    input: {
+      fullName: string;
+      phone?: string;
+      email?: string;
+      city?: string;
+      source: ClientLeadSource;
+      interestPackage?: string;
+      nextFollowUpDate?: string;
+      notes?: string;
+    },
+    actor: TeamMember
+  ): Promise<ClientLead> {
+    const id = createSafeId('lead');
+    const path = `clientLeads/${id}`;
+    const record: ClientLead = {
+      id,
+      fullName: sanitizeString(input.fullName, VOLUMETRIC_LIMITS.CLIENT_NAME_MAX),
+      ...(input.phone?.trim() ? { phone: sanitizeString(input.phone, VOLUMETRIC_LIMITS.CLIENT_PHONE_MAX) } : {}),
+      ...(input.email?.trim() ? { email: sanitizeString(input.email, VOLUMETRIC_LIMITS.CLIENT_EMAIL_MAX) } : {}),
+      ...(input.city?.trim() ? { city: sanitizeString(input.city, 100) } : {}),
+      source: input.source,
+      ...(input.interestPackage?.trim() ? { interestPackage: sanitizeString(input.interestPackage, 120) } : {}),
+      status: 'new_lead',
+      ...(input.nextFollowUpDate?.trim() ? { nextFollowUpDate: input.nextFollowUpDate.trim().slice(0, 10) } : {}),
+      ...(input.notes?.trim() ? { notes: sanitizeString(input.notes, 1000) } : {}),
+      assignedOwnerUid: actor.uid,
+      assignedOwnerName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      await setDoc(doc(db, 'clientLeads', id), record);
+      return record;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+
+  public static async updateClientLead(
+    leadId: string,
+    patch: {
+      fullName?: string;
+      phone?: string;
+      email?: string;
+      city?: string;
+      source?: ClientLeadSource;
+      interestPackage?: string;
+      status?: ClientLeadStatus;
+      nextFollowUpDate?: string;
+      notes?: string;
+      convertedAssessmentId?: string;
+    }
+  ): Promise<void> {
+    const path = `clientLeads/${leadId}`;
+    const updates: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (patch.fullName !== undefined && patch.fullName.trim()) {
+      updates.fullName = sanitizeString(patch.fullName, VOLUMETRIC_LIMITS.CLIENT_NAME_MAX);
+    }
+    if (patch.phone !== undefined) updates.phone = sanitizeString(patch.phone, VOLUMETRIC_LIMITS.CLIENT_PHONE_MAX);
+    if (patch.email !== undefined) updates.email = sanitizeString(patch.email, VOLUMETRIC_LIMITS.CLIENT_EMAIL_MAX);
+    if (patch.city !== undefined) updates.city = sanitizeString(patch.city, 100);
+    if (patch.source !== undefined) updates.source = patch.source;
+    if (patch.interestPackage !== undefined) updates.interestPackage = sanitizeString(patch.interestPackage, 120);
+    if (patch.status !== undefined) updates.status = patch.status;
+    if (patch.nextFollowUpDate !== undefined) updates.nextFollowUpDate = patch.nextFollowUpDate.trim().slice(0, 10);
+    if (patch.notes !== undefined) updates.notes = sanitizeString(patch.notes, 1000);
+    if (patch.convertedAssessmentId !== undefined && patch.convertedAssessmentId.trim()) {
+      updates.convertedAssessmentId = sanitizeString(patch.convertedAssessmentId, 128);
+    }
+    try {
+      await updateDoc(doc(db, 'clientLeads', leadId), updates);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  public static async deleteClientLead(leadId: string): Promise<void> {
+    const path = `clientLeads/${leadId}`;
+    try {
+      await deleteDoc(doc(db, 'clientLeads', leadId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stage 06: PR Management & Client Nurture Cadence
+  // ---------------------------------------------------------------------------
+  public static async updateClientPrNurture(
+    assessmentId: string,
+    patch: {
+      leadSource?: ClientLeadSource;
+      prStatus?: PrRelationshipStatus;
+      nurtureStep?: NurtureStep;
+      nextFollowUpDate?: string;
+      lastTouchpointAt?: string;
+      testimonialReceived?: boolean;
+      referralCount?: number;
+      prNotes?: string;
+    },
+    actor: TeamMember,
+    auditDetail: string
+  ): Promise<void> {
+    const path = `assessments/${assessmentId}`;
+    const updates: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (patch.leadSource !== undefined) updates.leadSource = patch.leadSource;
+    if (patch.prStatus !== undefined) updates.prStatus = patch.prStatus;
+    if (patch.nurtureStep !== undefined) updates.nurtureStep = patch.nurtureStep;
+    if (patch.nextFollowUpDate !== undefined) updates.nextFollowUpDate = patch.nextFollowUpDate.trim().slice(0, 10);
+    if (patch.lastTouchpointAt !== undefined) updates.lastTouchpointAt = patch.lastTouchpointAt.trim().slice(0, 64);
+    if (patch.testimonialReceived !== undefined) updates.testimonialReceived = Boolean(patch.testimonialReceived);
+    if (patch.referralCount !== undefined) {
+      updates.referralCount = Math.max(0, Math.min(500, Math.round(Number(patch.referralCount) || 0)));
+    }
+    if (patch.prNotes !== undefined) updates.prNotes = sanitizeString(patch.prNotes, 2000);
+
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'assessments', assessmentId), updates);
+      batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
+        action: 'PR_NURTURE_UPDATED',
+        detail: sanitizeString(auditDetail, VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX),
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
     }
   }
 }
