@@ -5,6 +5,7 @@ import {
   type ClientAssessment,
   type LockedReportDocument,
 } from '../types/ekasa';
+import { PAEI_ROLE_GUIDES, PAEI_ROLE_ORDER } from '../../shared/paeiPersonalityModel';
 
 function escapeHtml(text: string): string {
   return text
@@ -218,7 +219,34 @@ export class ReportExporter {
   </div>
 
   <div class="section">
-    <h2>01. Personality Type — Four-Bird Framework (DISC / DOPE)</h2>
+    <h2>01. Personality Type — Four-Bird Framework ${coreData.paeiProfile ? `(PAEI Code: ${escapeHtml(coreData.paeiProfile.letterCode)})` : '(DISC / DOPE)'}</h2>
+    ${coreData.paeiProfile ? `
+    <div class="box" style="margin-bottom:10px;background:#f8f4ed;border-color:#d8c3a5;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <div><strong>${escapeHtml(coreData.paeiProfile.combinationLabel)}</strong> · PAEI Code: <strong style="font-family:monospace;">${escapeHtml(coreData.paeiProfile.letterCode)}</strong></div>
+        <div style="font-size:10px;color:#475569;">Set: ${escapeHtml(coreData.paeiProfile.questionSetVersion)} · Consent: ${coreData.paeiProfile.consentObtained ? 'Verified' : 'Recorded'}</div>
+      </div>
+      <p style="margin:4px 0;"><strong>Strength:</strong> ${escapeHtml(coreData.paeiProfile.combinationStrength)} · <strong>Grows further by:</strong> ${escapeHtml(coreData.paeiProfile.combinationGrowsFurtherBy)}</p>
+      <p style="margin:4px 0;">${escapeHtml(coreData.paeiProfile.reportSummaryWording)}</p>
+    </div>
+    <table>
+      <thead><tr><th>Bird &amp; PAEI Role</th><th class="num">Raw Score (6–30)</th><th>Level</th><th>How to Work With (Do)</th><th>Avoid</th></tr></thead>
+      <tbody>
+        ${PAEI_ROLE_ORDER.map((b) => {
+          const g = PAEI_ROLE_GUIDES[b];
+          const sc = coreData.paeiProfile!.scores[b];
+          const tr = coreData.paeiProfile!.tiers[b];
+          return `<tr><td><strong>(${g.letter}) ${escapeHtml(g.displayName)} — ${escapeHtml(g.roleName)}</strong></td><td class="num"><strong>${sc} / 30</strong></td><td>${escapeHtml(tr)}</td><td>${escapeHtml(g.doTips)}</td><td>${escapeHtml(g.avoidTips)}</td></tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+    <table style="margin-top:8px;">
+      <thead><tr><th>Confirmed Trait</th><th>What You Should See (Behavioural Cue)</th></tr></thead>
+      <tbody>
+        ${coreData.paeiProfile.confirmedTraits.map((t) => `<tr><td><strong>${escapeHtml(t.trait)}</strong></td><td>${escapeHtml(t.cue)}</td></tr>`).join('')}
+      </tbody>
+    </table>
+    ` : `
     <table>
       <thead><tr><th>Bird</th><th>DISC / DOPE</th><th class="num">Score</th><th>Core Strengths</th><th>Blind Spots / Stress</th><th>Best Fit at Work</th></tr></thead>
       <tbody>
@@ -229,6 +257,7 @@ export class ReportExporter {
         }).join('')}
       </tbody>
     </table>
+    `}
   </div>
 
   <div class="section">
@@ -468,13 +497,34 @@ export class ReportExporter {
       `- **Primary (Inner)**: ${BIRD_ARCHETYPE_PROFILES[coreData.innerBird].displayName} — ${BIRD_ARCHETYPE_PROFILES[coreData.innerBird].discRole} (${m.birdDistribution[coreData.innerBird]}%)`,
       `- **Secondary (Outer)**: ${BIRD_ARCHETYPE_PROFILES[coreData.outerBird].displayName} — ${BIRD_ARCHETYPE_PROFILES[coreData.outerBird].discRole} (${m.birdDistribution[coreData.outerBird]}%)`,
       ``,
-      `| Bird | DISC / DOPE | Score | Core Strengths | Blind Spots | Best Fit at Work |`,
-      `| --- | --- | ---: | --- | --- | --- |`,
-      ...BIRD_ORDER.map((b) => {
-        const info = BIRD_ARCHETYPE_PROFILES[b];
-        return `| ${info.displayName} | ${info.discRole} | ${m.birdDistribution[b]}% | ${info.coreStrengths} | ${info.blindSpots} | ${info.bestFitAtWork} |`;
-      }),
-      ``,
+      ...(coreData.paeiProfile
+        ? [
+            `### Behavioural PAEI Scorecard (Raw Output)`,
+            `- **PAEI Letter Code**: \`${coreData.paeiProfile.letterCode}\` · **Combination**: ${coreData.paeiProfile.combinationLabel}`,
+            `- **Strength**: ${coreData.paeiProfile.combinationStrength}`,
+            `- **Grows Further By**: ${coreData.paeiProfile.combinationGrowsFurtherBy}`,
+            ``,
+            `| Bird & PAEI Role | Raw Score (6–30) | Tier | Do | Avoid |`,
+            `| --- | ---: | --- | --- | --- |`,
+            ...PAEI_ROLE_ORDER.map((b) => {
+              const g = PAEI_ROLE_GUIDES[b];
+              return `| (${g.letter}) ${g.displayName} — ${g.roleName} | ${coreData.paeiProfile!.scores[b]}/30 | ${coreData.paeiProfile!.tiers[b]} | ${g.doTips} | ${g.avoidTips} |`;
+            }),
+            ``,
+            `| Confirmed Trait | What You Should See |`,
+            `| --- | --- |`,
+            ...coreData.paeiProfile.confirmedTraits.map((t) => `| **${t.trait}** | ${t.cue} |`),
+            ``,
+          ]
+        : [
+            `| Bird | DISC / DOPE | Score | Core Strengths | Blind Spots | Best Fit at Work |`,
+            `| --- | --- | ---: | --- | --- | --- |`,
+            ...BIRD_ORDER.map((b) => {
+              const info = BIRD_ARCHETYPE_PROFILES[b];
+              return `| ${info.displayName} | ${info.discRole} | ${m.birdDistribution[b]}% | ${info.coreStrengths} | ${info.blindSpots} | ${info.bestFitAtWork} |`;
+            }),
+            ``,
+          ]),
       `## 02. Brain Dominance (Out of 100%)`,
       `- **Left Brain**: ${m.brainDominance.leftBrainPct}%`,
       `- **Right Brain**: ${m.brainDominance.rightBrainPct}%`,

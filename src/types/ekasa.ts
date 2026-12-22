@@ -60,6 +60,7 @@ export interface SkillWeightConfig {
     face: number;
     handwriting: number;
     astrology: number;
+    adizesPaei: number;
     palm: number;
     voice: number;
   };
@@ -74,25 +75,26 @@ export interface SkillWeightConfig {
 
 /**
  * EKASA Methodology Default Skill Weights:
- * - Personality Type prioritizes Face Photo (35%), Handwriting (30%), and Horoscope (25%)
- *   with Palm (5%) & Voice (5%) as supporting context.
- * - Brain Dominance prioritizes Palmistry (50%) supported by Handwriting (20%), Face (15%),
- *   Horoscope (10%), and Voice (5%).
+ * - Personality Type comes inclusively from Face Reading (35%), Handwriting (35%), and Horoscope (30%),
+ *   with Ichak Adizes (PAEI Add-On), Palmistry, and Voice fully editable via ratio sliders.
+ * - Brain Dominance comes from Palmistry (100% default), with Handwriting, Face, Horoscope, and Voice
+ *   all editable via ratio sliders so results dynamically reflect custom ratios.
  */
 export const DEFAULT_SKILL_WEIGHTS: SkillWeightConfig = {
   personality: {
     face: 35,
-    handwriting: 30,
-    astrology: 25,
-    palm: 5,
-    voice: 5,
+    handwriting: 35,
+    astrology: 30,
+    adizesPaei: 0,
+    palm: 0,
+    voice: 0,
   },
   brainDominance: {
-    palm: 50,
-    handwriting: 20,
-    face: 15,
-    astrology: 10,
-    voice: 5,
+    palm: 100,
+    handwriting: 0,
+    face: 0,
+    astrology: 0,
+    voice: 0,
   },
 };
 
@@ -105,6 +107,7 @@ export type AssessmentStage =
   | 'finalized';
 
 export type CoreSkillId =
+  | 'personality'
   | 'face'
   | 'palm'
   | 'handwriting'
@@ -113,6 +116,7 @@ export type CoreSkillId =
   | 'chakra';
 
 export const CORE_SKILL_IDS: readonly CoreSkillId[] = [
+  'personality',
   'face',
   'palm',
   'handwriting',
@@ -791,6 +795,79 @@ export interface IaceqScores {
   eq: number;
 }
 
+export interface PaeiProfileReportOutput {
+  ageGroup: 'adult' | 'student_under_18';
+  questionSetVersion: 'adults_v1' | 'students_v1';
+  consentObtained: boolean;
+  guardianConsentObtained: boolean;
+  assessedDate?: string;
+  counsellorName?: string;
+  scores: Record<BirdType, number>; // 6..30 each
+  letterCode: string; // e.g. PaE-
+  tiers: Record<BirdType, 'strong' | 'adequate' | 'gap'>;
+  primaryBird: BirdType;
+  secondaryBird: BirdType;
+  gap: number;
+  patternStatus:
+    | 'single'
+    | 'mixed'
+    | 'tie_breaker_needed'
+    | 'tie_breaker_resolved'
+    | 'no_clear_preference';
+  allHighWarning: boolean;
+  tieBreakerChoice?: BirdType | '';
+  combinationLabel: string;
+  combinationStrength: string;
+  combinationGrowsFurtherBy: string;
+  reportSummaryWording: string;
+  confirmedTraits: Array<{ trait: string; cue: string; bird: BirdType }>;
+  realLifeExamples?: {
+    eagle?: string;
+    kingfisher?: string;
+    peacock?: string;
+    dove?: string;
+    leastLikeMe?: string;
+  };
+  outerComparison?: {
+    raterRole: string;
+    scores: Record<BirdType, number>;
+    letterCode: string;
+    primaryBird: BirdType;
+    secondaryBird: BirdType;
+    combinationLabel: string;
+  };
+  reflectionTalkingPoint?: {
+    innerBird: BirdType;
+    outerBird: BirdType;
+    label: string;
+  };
+}
+
+export interface SkillAttributionRow {
+  skillId: string;
+  skillLabel: string;
+  isAddOn?: boolean;
+  active: boolean;
+  rawWeight: number;
+  ratioPct: number;
+  signalSummary: string;
+  detectedBird?: BirdType;
+  leftBrainPct?: number;
+  rightBrainPct?: number;
+}
+
+export interface ReportSectionAttribution {
+  resultArea: string;
+  primaryOutput: string;
+  sources: Array<{ skillLabel: string; ratioPct: number }>;
+}
+
+export interface SkillAttributionSummary {
+  personalitySources: SkillAttributionRow[];
+  brainSources: SkillAttributionRow[];
+  sectionMap: ReportSectionAttribution[];
+}
+
 export interface LockedCoreData {
   engineVersion: string;
   calculatedAtIso: string;
@@ -799,6 +876,8 @@ export interface LockedCoreData {
   birdCombinationLabel: string;
   birdDistribution?: Record<BirdType, number>;
   weightsUsed?: SkillWeightConfig;
+  paeiProfile?: PaeiProfileReportOutput;
+  skillAttribution?: SkillAttributionSummary;
   parameterAudit?: Array<{
     skill: string;
     parameter: string;

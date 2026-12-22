@@ -31,6 +31,56 @@ function loadBundledSkillRule(fileName: string, fallback: string): string {
 }
 
 export const EKASA_SKILL_DEFINITIONS: Record<string, SkillRuleDefinition> = {
+  personality: {
+    id: 'personality',
+    title: 'Ichak Adizes — PAEI Four-Bird Add-On',
+    methodology: '24-Question Behavioural PAEI Questionnaire (Ichak Adizes Four Roles Add-On)',
+    version: '2.1.0',
+    sourceFramework: 'Ichak Adizes PAEI Method · EKASA Four Birds Framework v2 (Add-On)',
+    isCustom: false,
+    weight: 25,
+    reportSectionTitle: 'Ichak Adizes PAEI Scorecard & Style Guide (Add-On)',
+    mandatoryChecks: [
+      'Obtain client consent before starting (verifiable parent or guardian consent required for Under-18 / EKASA Seed).',
+      'Administer all 24 shuffled behavioural questions (1 Never to 5 Always) with bird names hidden; sum 6 items per bird (6 to 30).',
+      'Apply PAEI cut-offs in P-A-E-I order: 23-30 = capital (Strong), 14-22 = small (Adequate), 6-13 = dash (Gap).',
+      'Pattern rules: gap >= 6 = Single Bird (12 traits); gap 2-5 = Mixed Bird (6 + 6 traits); gap 0-1 = Counsellor tie-breaker; max < 14 = No clear preference.',
+      'Confirm traits with real-life examples in counselling; keep Face, Handwriting, Palm, and Astrology strictly as reflection talking points.',
+    ],
+    outputContract: [
+      'ageGroup',
+      'questionSetVersion',
+      'consentObtained',
+      'guardianConsentObtained',
+      'answers',
+      'scores',
+      'letterCode',
+      'primaryBird',
+      'secondaryBird',
+      'confirmedTraits',
+      'realLifeExamples',
+    ],
+    markdownRulebook: `# SKILL: Personality & Four-Bird PAEI Analysis (v2.0)
+
+## Role Mapping
+- **Eagle = (P) Producer**: delivers results, effective in the short run (*What?*)
+- **Kingfisher = (A) Administrator**: brings order and systems, efficient in the short run (*How?*)
+- **Peacock = (E) Entrepreneur**: sees and creates the future, effective in the long run (*Why? When?*)
+- **Dove = (I) Integrator**: builds and unites the team, efficient in the long run (*Who?*)
+
+## Six Steps
+1. **Consent**: Explain purpose; capture parent/guardian consent for under-18 clients (DPDP Rules 2025).
+2. **Answer**: 24 shuffled statements rated 1 (Never) to 5 (Always) with bird labels hidden (~7 minutes). Adults & Students (EKASA Seed) sets supported, plus optional Parent/Teacher/Manager Outer Observer check.
+3. **Score**: Sum 6 answers per bird (6–30). Letter code in P, A, E, I order: \`23–30\` = Capital (Strong), \`14–22\` = lowercase (Adequate), \`6–13\` = \`-\` (Gap).
+4. **Pick Pattern**:
+   - All four below 14 → *No clear preference* (counsel and retake).
+   - Gap >= 6 → *Single Bird* (e.g., Eagle–Eagle, all 12 traits of primary).
+   - Gap 2 to 5 → *Mixed Bird* (e.g., Eagle–Peacock, first 6 of primary + first 6 of secondary).
+   - Gap 0 or 1 → *Near tie* (ask counsellor tie-breaker question).
+   - All four >= 23 → Flag to verify with concrete examples.
+5. **Confirm**: Ask for real-life examples per trait; swap any unconfirmed trait within the same bird's 12-trait bank.
+6. **Raw Report Output**: Drives Report Pages 5–7 and inserts dedicated PAEI Behavioural Scorecard & Working Style Guide pages directly from verified questionnaire data.`,
+  },
   face: {
     id: 'face',
     title: 'Face Reading & Physiognomy (Husen 1935)',
@@ -197,7 +247,15 @@ export const EKASA_SKILL_DEFINITIONS: Record<string, SkillRuleDefinition> = {
   },
 };
 
-const CORE_IDS = new Set<CoreSkillId>(['face', 'palm', 'handwriting', 'astrology', 'voice', 'chakra']);
+const CORE_IDS = new Set<CoreSkillId>([
+  'personality',
+  'face',
+  'palm',
+  'handwriting',
+  'astrology',
+  'voice',
+  'chakra',
+]);
 
 export function isCoreSkillId(id: string): id is CoreSkillId {
   return CORE_IDS.has(id as CoreSkillId);

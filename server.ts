@@ -232,6 +232,52 @@ async function startServer() {
     }
   });
 
+  app.post('/api/engine/preview-synthesis', (req: Request, res: Response) => {
+    try {
+      const rawInputs = req.body?.inputs as Partial<SynthesisInputs> | undefined;
+      if (!rawInputs || !rawInputs.face || !rawInputs.palm || !rawInputs.handwriting || !rawInputs.voice) {
+        res.status(400).json({ error: 'Skill inputs are required for live synthesis preview.' });
+        return;
+      }
+      const fallbackAstrology = rawInputs.astrology ?? {
+        sunSign: 'Taurus',
+        moonSign: 'Cancer',
+        ascendantSign: 'Libra',
+        nakshatra: 'Pending Ephemeris',
+        nakshatraPada: 1,
+        planetaryPositions: [],
+        dashaTimeline: [],
+        numerology: {
+          birthNumber: 1,
+          lifePathNumber: 1,
+          strengths: [],
+          challenges: [],
+          luckyNumbers: [1],
+          luckyAlphabets: ['A'],
+          luckyColors: ['Gold'],
+          luckyDays: ['Sunday'],
+          coreArchetype: 'Pending Birth Chart',
+        },
+        primaryTemperamentSignal: 'Dove' as const,
+      };
+      const result = FourBirdSynthesisEngine.compileLockedCore({
+        face: rawInputs.face,
+        palm: rawInputs.palm,
+        handwriting: rawInputs.handwriting,
+        astrology: fallbackAstrology,
+        voice: rawInputs.voice,
+        chakra: rawInputs.chakra ?? { provided: false, notes: '' },
+        personality: rawInputs.personality,
+        weights: rawInputs.weights,
+        customSkills: rawInputs.customSkills,
+      });
+      res.json({ coreData: result.coreData, astrologyPending: !rawInputs.astrology });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Live preview calculation failed.';
+      res.status(500).json({ error: message });
+    }
+  });
+
   app.post('/api/engine/phrase-report', (req: Request, res: Response) => {
     try {
       const { clientName, gender, coreData } = req.body ?? {};

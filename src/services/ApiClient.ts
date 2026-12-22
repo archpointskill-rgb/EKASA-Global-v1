@@ -151,6 +151,7 @@ export class ApiClient {
     astrology: AstrologyData;
     voice: VoiceAcousticData;
     chakra: ChakraData;
+    personality?: import('../../shared/paeiPersonalityModel').PaeiPersonalityData;
     weights?: import('../types/ekasa').SkillWeightConfig;
     customSkills?: Array<{
       skillId: string;
@@ -168,6 +169,39 @@ export class ApiClient {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Core compilation error.');
+    return json;
+  }
+
+  public static async previewSynthesis(inputs: {
+    face: FaceReadingData;
+    palm: PalmReadingData;
+    handwriting: HandwritingData;
+    astrology?: AstrologyData | null;
+    voice: VoiceAcousticData;
+    chakra: ChakraData;
+    personality?: import('../../shared/paeiPersonalityModel').PaeiPersonalityData;
+    weights?: import('../types/ekasa').SkillWeightConfig;
+    customSkills?: Array<{
+      skillId: string;
+      title: string;
+      version: string;
+      weight: number;
+      reportSectionTitle?: string;
+      data: CustomSkillInputData;
+    }>;
+  }): Promise<{ coreData: LockedCoreData; astrologyPending: boolean }> {
+    const res = await fetch('/api/engine/preview-synthesis', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        inputs: {
+          ...inputs,
+          astrology: inputs.astrology ?? undefined,
+        },
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Live preview error.');
     return json;
   }
 

@@ -28,6 +28,7 @@ import {
   CORE_SKILL_IDS,
   DEFAULT_SKILL_WEIGHTS,
   VOLUMETRIC_LIMITS,
+  formatBirdName,
   formatBirdPairLabel,
   type AssessmentMediaId,
   type AssessmentMediaRecord,
@@ -38,6 +39,7 @@ import {
   type CustomSkillInputData,
   type FaceReadingData,
   type HandwritingData,
+  type LockedCoreData,
   type LockedReportDocument,
   type PalmReadingData,
   type SkillId,
@@ -58,6 +60,12 @@ import {
   type QualityGateSlot,
 } from '../utils/imageQualityGate';
 import { InteractiveMediaInspector } from './InteractiveMediaInspector';
+import { PaeiPersonalitySkillForm } from './PaeiPersonalitySkillForm';
+import {
+  createEmptyPaeiPersonalityData,
+  evaluatePaeiAnswers,
+  type PaeiPersonalityData,
+} from '../../shared/paeiPersonalityModel';
 
 interface SkillWorkbenchProps {
   assessment: ClientAssessment;
@@ -166,6 +174,9 @@ export function SkillWorkbench({
   const [customForms, setCustomForms] = useState<Record<string, CustomSkillInputData>>({});
 
   // Local editable form state per core skill
+  const [paeiForm, setPaeiForm] = useState<PaeiPersonalityData>(() =>
+    createEmptyPaeiPersonalityData('adult')
+  );
   const [faceForm, setFaceForm] = useState<FaceReadingData>(DEFAULT_FACE);
   const [palmForm, setPalmForm] = useState<PalmReadingData>(DEFAULT_PALM);
   const [hwForm, setHwForm] = useState<HandwritingData>(DEFAULT_HANDWRITING);
@@ -173,6 +184,7 @@ export function SkillWorkbench({
   const [voiceForm, setVoiceForm] = useState<VoiceAcousticData>(DEFAULT_VOICE);
   const [chakraForm, setChakraForm] = useState<ChakraData>(DEFAULT_CHAKRA);
   const [notesBySkill, setNotesBySkill] = useState<Record<string, string>>({
+    personality: '',
     face: '',
     palm: '',
     handwriting: '',
@@ -199,11 +211,11 @@ export function SkillWorkbench({
     handwriting: getDefaultRoiForSlot('handwriting'),
   }));
 
-  // Configurable Skill Weighting for Personality Type & Brain Dominance
-  const [weightsOpen, setWeightsOpen] = useState<boolean>(false);
+  // Configurable Skill Ratios & Live Pre-Report Attribution Preview (open by default before generating report)
+  const [weightsOpen, setWeightsOpen] = useState<boolean>(true);
   const [skillWeights, setSkillWeights] = useState<SkillWeightConfig>(() => {
     try {
-      const saved = localStorage.getItem('ekasa_skill_weights_v1');
+      const saved = localStorage.getItem('ekasa_skill_weights_v2');
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<SkillWeightConfig>;
         if (parsed.personality && parsed.brainDominance) {
@@ -219,9 +231,13 @@ export function SkillWorkbench({
     return DEFAULT_SKILL_WEIGHTS;
   });
 
+  const [livePreview, setLivePreview] = useState<LockedCoreData | null>(null);
+  const [previewAstroPending, setPreviewAstroPending] = useState<boolean>(false);
+  const [previewLoading, setPreviewLoading] = useState<boolean>(false);
+
   useEffect(() => {
     try {
-      localStorage.setItem('ekasa_skill_weights_v1', JSON.stringify(skillWeights));
+      localStorage.setItem('ekasa_skill_weights_v2', JSON.stringify(skillWeights));
     } catch {
       // ignore storage errors
     }
@@ -480,6 +496,24 @@ export function SkillWorkbench({
 
   // Sync Firestore skills into local form state when assessment or definitions change
   useEffect(() => {
+    const paeiRec = skills.personality?.structuredData as unknown as PaeiPersonalityData | undefined;
+    if (paeiRec && typeof paeiRec === 'object' && paeiRec.answers) {
+      setPaeiForm({
+        ...createEmptyPaeiPersonalityData(paeiRec.ageGroup || 'adult'),
+        ...paeiRec,
+      });
+    } else {
+      let defaultAgeGroup: 'adult' | 'student_under_18' = 'adult';
+      if (assessment.birthDate) {
+        const dob = new Date(assessment.birthDate);
+        if (!Number.isNaN(dob.getTime())) {
+          const age = Math.floor((Date.now() - dob.getTime()) / (365.25 * 24 * 3600 * 1000));
+          if (age >= 0 && age < 18) defaultAgeGroup = 'student_under_18';
+        }
+      }
+      setPaeiForm(createEmptyPaeiPersonalityData(defaultAgeGroup));
+    }
+
     const faceRec = skills.face?.structuredData as unknown as FaceReadingData | undefined;
     if (faceRec?.upperZone) setFaceForm(faceRec);
     else setFaceForm(DEFAULT_FACE);
@@ -505,6 +539,7 @@ export function SkillWorkbench({
     else setChakraForm(DEFAULT_CHAKRA);
 
     const nextNotes: Record<string, string> = {
+      personality: skills.personality?.verifiedNotes || '',
       face: skills.face?.verifiedNotes || '',
       palm: skills.palm?.verifiedNotes || '',
       handwriting: skills.handwriting?.verifiedNotes || '',
@@ -543,6 +578,10 @@ export function SkillWorkbench({
     setEditablePhrasing(lockedReport?.phrasing ?? null);
   }, [lockedReport]);
 
+  const paeiLiveEval = evaluatePaeiAnswers(paeiForm.answers || {}, {
+    tieBreakerChoice: paeiForm.tieBreakerChoice,
+    traitsKept: paeiForm.traitsKept,
+  });
   const isLockedFinal =
     assessment.stage === 'finalized' &&
     currentUser.role !== 'admin' &&
@@ -554,10 +593,83 @@ export function SkillWorkbench({
   const confirmedCustomCount = customSkillDefs.filter(
     (def) => skills[def.id]?.status === 'confirmed'
   ).length;
+  const confirmedAddOnCount =
+    (skills.personality?.status === 'confirmed' ? 1 : 0) + confirmedCustomCount;
+  const totalAddOnCount = 1 + customSkillDefs.length;
   const allFiveConfirmed = confirmedCoreCount === 5;
+
+  // Live Pre-Report Synthesis Preview (runs server-side engine whenever skill inputs or ratio sliders change)
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setPreviewLoading(true);
+      try {
+        const customPayload = customSkillDefs
+          .filter((def) => skills[def.id]?.status === 'confirmed')
+          .map((def) => {
+            const current = customForms[def.id];
+            return {
+              skillId: def.id,
+              title: def.title,
+              version: def.version || '1.0.0',
+              weight: def.weight ?? 12,
+              reportSectionTitle: def.reportSectionTitle || def.title,
+              data: {
+                primaryTemperamentSignal: current?.primaryTemperamentSignal || 'Dove',
+                score: current?.score ?? 78,
+                leftBrainBias: current?.leftBrainBias ?? 50,
+                vakBias: current?.vakBias || 'Balanced',
+                learningBias: current?.learningBias || 'Integrative',
+                findings: current?.findings || notesBySkill[def.id] || '',
+                fieldValues: current?.fieldValues || {},
+              } as CustomSkillInputData,
+            };
+          });
+        const paeiReady = evaluatePaeiAnswers(paeiForm.answers || {}).isComplete;
+        const result = await ApiClient.previewSynthesis({
+          face: faceForm,
+          palm: palmForm,
+          handwriting: hwForm,
+          astrology: astroForm || undefined,
+          voice: voiceForm,
+          chakra: chakraForm,
+          ...(paeiReady ? { personality: paeiForm } : {}),
+          customSkills: customPayload,
+          weights: skillWeights,
+        });
+        if (!cancelled) {
+          setLivePreview(result.coreData);
+          setPreviewAstroPending(Boolean(result.astrologyPending));
+        }
+      } catch {
+        // Non-blocking preview error
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
+      }
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    faceForm,
+    palmForm,
+    hwForm,
+    astroForm,
+    voiceForm,
+    chakraForm,
+    paeiForm,
+    skillWeights,
+    customForms,
+    skills,
+    skillDefinitions,
+  ]);
 
   const getStructuredDataForSkill = (id: SkillId): Record<string, unknown> => {
     switch (id) {
+      case 'personality':
+        return paeiForm as unknown as Record<string, unknown>;
       case 'face':
         return faceForm as unknown as Record<string, unknown>;
       case 'palm':
@@ -652,6 +764,29 @@ export function SkillWorkbench({
     if (skillId === 'astrology' && targetStatus === 'confirmed' && !astroForm) {
       setErrorBanner('Run the Astrology & Numerology model first before confirming.');
       return;
+    }
+
+    if (skillId === 'personality' && targetStatus === 'confirmed') {
+      const paeiCheck = evaluatePaeiAnswers(paeiForm.answers || {}, {
+        tieBreakerChoice: paeiForm.tieBreakerChoice,
+        traitsKept: paeiForm.traitsKept,
+      });
+      if (!paeiForm.consentObtained) {
+        setErrorBanner('Confirm Client Consent in Step 1 before locking the Personality (PAEI) skill.');
+        return;
+      }
+      if (paeiForm.ageGroup === 'student_under_18' && !paeiForm.guardianConsentObtained) {
+        setErrorBanner('Confirm Parent / Guardian Consent (Under 18) before locking the Personality (PAEI) skill.');
+        return;
+      }
+      if (!paeiCheck.isComplete) {
+        setErrorBanner(`Complete all 24 Natural (Inner) questions (${paeiCheck.answeredCount}/24 answered) before confirming.`);
+        return;
+      }
+      if (paeiCheck.patternStatus === 'tie_breaker_needed') {
+        setErrorBanner('Select the Counsellor Tie-Breaker choice (gap is 0 or 1 point) before confirming.');
+        return;
+      }
     }
 
     setBusyAction(`save_${skillId}`);
@@ -844,6 +979,7 @@ export function SkillWorkbench({
     setBusyAction('compile_core');
     try {
       const customSkills = buildConfirmedCustomSkillsPayload();
+      const paeiReady = evaluatePaeiAnswers(paeiForm.answers || {}).isComplete;
       const { coreData, integrityHash } = await ApiClient.compileLockedCore({
         face: faceForm,
         palm: palmForm,
@@ -851,6 +987,7 @@ export function SkillWorkbench({
         astrology: astroForm,
         voice: voiceForm,
         chakra: chakraForm,
+        ...(paeiReady ? { personality: paeiForm } : {}),
         customSkills,
         weights: skillWeights,
       });
@@ -944,6 +1081,7 @@ export function SkillWorkbench({
     setBusyAction('generate_ekasa_report');
     try {
       const customSkills = buildConfirmedCustomSkillsPayload();
+      const paeiReady = evaluatePaeiAnswers(paeiForm.answers || {}).isComplete;
       const { coreData, integrityHash } = await ApiClient.compileLockedCore({
         face: faceForm,
         palm: palmForm,
@@ -951,6 +1089,7 @@ export function SkillWorkbench({
         astrology: astroForm,
         voice: voiceForm,
         chakra: chakraForm,
+        ...(paeiReady ? { personality: paeiForm } : {}),
         customSkills,
         weights: skillWeights,
       });
@@ -1281,11 +1420,11 @@ export function SkillWorkbench({
             </div>
           </div>
 
-          {/* Dynamic Add-On Skill Models */}
+          {/* Add-On Skill Models (Built-in Ichak Adizes PAEI + Custom Add-Ons) */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide">
-                Add-On Models ({confirmedCustomCount}/{customSkillDefs.length})
+                Add-On Models ({confirmedAddOnCount}/{totalAddOnCount})
               </span>
               {onOpenSkillModels && (
                 <button
@@ -1298,59 +1437,87 @@ export function SkillWorkbench({
                 </button>
               )}
             </div>
-            {customSkillDefs.length === 0 ? (
-              <div className="px-4 py-3 text-xs text-slate-500 space-y-2">
-                <p>No add-on skill models added yet.</p>
-                {onOpenSkillModels && (
+            <div className="divide-y divide-slate-200">
+              {/* Built-in Ichak Adizes PAEI Four-Bird Add-On Skill */}
+              {(() => {
+                const rec = skills.personality;
+                const isConfirmed = rec?.status === 'confirmed';
+                const isActive = activeSkill === 'personality';
+                const ratioVal = skillWeights.personality.adizesPaei;
+                return (
                   <button
                     type="button"
-                    onClick={onOpenSkillModels}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:underline"
+                    onClick={() => setActiveSkill('personality')}
+                    className={`w-full text-left px-4 py-3 transition-colors flex items-center justify-between gap-2 ${
+                      isActive ? 'bg-[#EEF3F8] text-slate-900' : 'hover:bg-slate-50 text-slate-700'
+                    }`}
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Create Add-On Skill Model</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-200">
-                {customSkillDefs.map((def, idx) => {
-                  const rec = skills[def.id];
-                  const isConfirmed = rec?.status === 'confirmed';
-                  const isActive = activeSkill === def.id;
-                  return (
-                    <button
-                      key={def.id}
-                      type="button"
-                      onClick={() => setActiveSkill(def.id)}
-                      className={`w-full text-left px-4 py-3 transition-colors flex items-center justify-between gap-2 ${
-                        isActive ? 'bg-slate-100 text-slate-900' : 'hover:bg-slate-50 text-slate-700'
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium truncate">
+                        Ichak Adizes (PAEI)
+                      </div>
+                      <div className="text-xs text-slate-500 truncate">
+                        {paeiLiveEval.isComplete
+                          ? `${paeiLiveEval.letterCode} · ${paeiLiveEval.combinationSpec.label} · Ratio ${ratioVal}%`
+                          : `24-Q Four-Bird Add-On (${paeiLiveEval.answeredCount}/24)`}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-medium shrink-0 ${
+                        isConfirmed
+                          ? 'text-emerald-700'
+                          : paeiLiveEval.answeredCount > 0 || rec?.status === 'draft'
+                            ? 'text-amber-700'
+                            : 'text-slate-400'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">
-                          0{idx + 7}. {def.title}
-                        </div>
-                        <div className="text-xs text-slate-500 truncate">
-                          Weight {def.weight ?? 12}% · {def.methodology}
-                        </div>
+                      {isConfirmed
+                        ? 'Confirmed'
+                        : paeiLiveEval.answeredCount > 0
+                          ? `${paeiLiveEval.answeredCount}/24`
+                          : 'Optional'}
+                    </span>
+                  </button>
+                );
+              })()}
+
+              {/* Custom Admin-Created Add-On Skill Models */}
+              {customSkillDefs.map((def, idx) => {
+                const rec = skills[def.id];
+                const isConfirmed = rec?.status === 'confirmed';
+                const isActive = activeSkill === def.id;
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    onClick={() => setActiveSkill(def.id)}
+                    className={`w-full text-left px-4 py-3 transition-colors flex items-center justify-between gap-2 ${
+                      isActive ? 'bg-slate-100 text-slate-900' : 'hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium truncate">
+                        0{idx + 7}. {def.title}
                       </div>
-                      <span
-                        className={`text-xs font-medium shrink-0 ${
-                          isConfirmed
-                            ? 'text-emerald-700'
-                            : rec?.status === 'draft'
-                              ? 'text-amber-700'
-                              : 'text-slate-400'
-                        }`}
-                      >
-                        {isConfirmed ? 'Confirmed' : rec?.status === 'draft' ? 'Draft' : 'Pending'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                      <div className="text-xs text-slate-500 truncate">
+                        Weight {def.weight ?? 12}% · {def.methodology}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-medium shrink-0 ${
+                        isConfirmed
+                          ? 'text-emerald-700'
+                          : rec?.status === 'draft'
+                            ? 'text-amber-700'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {isConfirmed ? 'Confirmed' : rec?.status === 'draft' ? 'Draft' : 'Pending'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -1382,6 +1549,18 @@ export function SkillWorkbench({
               </div>
             );
           })()}
+
+          {/* PERSONALITY (PAEI 24-QUESTION FOUR-BIRD ANALYSIS) */}
+          {activeSkill === 'personality' && (
+            <PaeiPersonalitySkillForm
+              clientName={assessment.clientName}
+              birthDate={assessment.birthDate}
+              counsellorName={currentUser.displayName}
+              value={paeiForm}
+              disabled={isLockedFinal}
+              onChange={setPaeiForm}
+            />
+          )}
 
           {/* FACE READING */}
           {activeSkill === 'face' && (
@@ -2473,6 +2652,7 @@ export function SkillWorkbench({
                 {(() => {
                   const orderedSkillIds: SkillId[] = [
                     ...CORE_SKILLS.map((c) => c.id),
+                    'personality',
                     ...customSkillDefs.map((d) => d.id),
                   ];
                   const idx = orderedSkillIds.indexOf(activeSkill);
@@ -2527,15 +2707,15 @@ export function SkillWorkbench({
         </div>
       </div>
 
-      {/* Stage 3 & 4: Final Report Synthesis & Lock Panel */}
+      {/* Stage 3 & 4: Pre-Report Skill Attribution, Editable Ratios & Final Report Synthesis */}
       <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Final Report Synthesis ({confirmedCoreCount}/5 Core · {confirmedCustomCount} Add-On Models)
+              Pre-Report Attribution &amp; Final Report Synthesis ({confirmedCoreCount}/5 Core · {confirmedAddOnCount}/{totalAddOnCount} Add-On)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Runs every confirmed skill model mathematically to compute Four-Bird percentages, Brain Dominance, Learning Type, VAK, Leadership Style, Hobby &amp; Subjective Skills, Astrology, and all Add-On Skill sections.
+              Inspect exactly which result comes from which skill and at what ratio before building the report. Edit any ratio slider below to see the Four-Bird Personality Type and Brain Dominance recalculate live.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -2549,7 +2729,7 @@ export function SkillWorkbench({
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Skill Weights</span>
+              <span>{weightsOpen ? 'Hide Ratio Editor' : 'Show Ratio Editor'}</span>
             </button>
             <button
               type="button"
@@ -2597,110 +2777,423 @@ export function SkillWorkbench({
           </div>
         </div>
 
-        {/* Editable Skill Weighting & Methodology Matrix */}
+        {/* Live Pre-Report Skill Attribution & Editable Ratio Preview (Always Visible Before Report Generation) */}
         {weightsOpen && (() => {
           const p = skillWeights.personality;
           const b = skillWeights.brainDominance;
-          const pTotal = Math.max(1, p.face + p.handwriting + p.astrology + p.palm + p.voice);
+          const adizesActive = paeiLiveEval.isComplete;
+          const pActiveTotal = Math.max(
+            1,
+            p.face + p.handwriting + p.astrology + (adizesActive ? p.adizesPaei : 0) + p.palm + p.voice
+          );
           const bTotal = Math.max(1, b.palm + b.handwriting + b.face + b.astrology + b.voice);
           const norm = (v: number, t: number) => Math.round((v / t) * 100);
-          const rows: Array<{
+
+          const pSources = livePreview?.skillAttribution?.personalitySources ?? [];
+          const bSources = livePreview?.skillAttribution?.brainSources ?? [];
+          const sectionMap = livePreview?.skillAttribution?.sectionMap ?? [];
+
+          const findPSource = (key: string) => pSources.find((s) => s.skillId === key);
+          const findBSource = (key: string) => bSources.find((s) => s.skillId === key);
+
+          const personalityRows: Array<{
             key: keyof SkillWeightConfig['personality'];
             label: string;
             hint: string;
+            isAddOn?: boolean;
           }> = [
-            { key: 'face', label: 'Face Photo (Mianxiang)', hint: 'Primary for Personality' },
-            { key: 'handwriting', label: 'Handwriting (7-Feature)', hint: 'Primary for Personality' },
-            { key: 'astrology', label: 'Horoscope (Sidereal / Dasha)', hint: 'Primary for Personality' },
-            { key: 'palm', label: 'Palmistry (Lines & Mounts)', hint: 'Primary for Brain Dominance' },
-            { key: 'voice', label: 'Voice Acoustics', hint: 'Supporting cadence & tone' },
+            { key: 'face', label: 'Face Reading (Mianxiang)', hint: 'Default 35% · Core Personality' },
+            { key: 'handwriting', label: 'Handwriting (7-Feature)', hint: 'Default 35% · Core Personality' },
+            { key: 'astrology', label: 'Horoscope (Sidereal / Dasha)', hint: 'Default 30% · Core Personality' },
+            {
+              key: 'adizesPaei',
+              label: 'Ichak Adizes (PAEI Add-On)',
+              hint: adizesActive
+                ? `24-Q Complete · ${paeiLiveEval.letterCode} (${paeiLiveEval.combinationSpec.label})`
+                : `Optional Add-On (${paeiLiveEval.answeredCount}/24 answered)`,
+              isAddOn: true,
+            },
+            { key: 'palm', label: 'Palmistry (Lines & Mounts)', hint: 'Default 0% for Personality (100% Brain)' },
+            { key: 'voice', label: 'Voice Acoustics', hint: 'Default 0% · Optional blend' },
           ];
+
+          const brainRows: Array<{
+            key: keyof SkillWeightConfig['brainDominance'];
+            label: string;
+            hint: string;
+          }> = [
+            { key: 'palm', label: 'Palmistry (Lines & Mounts)', hint: 'Default 100% · Primary Brain Dominance' },
+            { key: 'handwriting', label: 'Handwriting (7-Feature)', hint: 'Default 0% · Optional blend' },
+            { key: 'face', label: 'Face Reading (Mianxiang)', hint: 'Default 0% · Optional blend' },
+            { key: 'astrology', label: 'Horoscope (Sidereal / Dasha)', hint: 'Default 0% · Optional blend' },
+            { key: 'voice', label: 'Voice Acoustics', hint: 'Default 0% · Optional blend' },
+          ];
+
+          const birdBars: Array<{ bird: BirdType; label: string; pct: number; color: string }> = [
+            { bird: 'Eagle', label: 'Eagle', pct: livePreview?.birdDistribution?.Eagle ?? 25, color: 'bg-[#1E3A5F]' },
+            { bird: 'Owl', label: formatBirdName('Owl'), pct: livePreview?.birdDistribution?.Owl ?? 25, color: 'bg-[#0F766E]' },
+            { bird: 'Peacock', label: 'Peacock', pct: livePreview?.birdDistribution?.Peacock ?? 25, color: 'bg-[#B45309]' },
+            { bird: 'Dove', label: 'Dove', pct: livePreview?.birdDistribution?.Dove ?? 25, color: 'bg-[#475569]' },
+          ];
+
           return (
             <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-4">
+              {/* Live Pre-Report Result Banner */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="lg:col-span-5 bg-white border border-slate-200 rounded-md p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#1E3A5F]">
+                      Live Pre-Report Personality Type
+                    </span>
+                    {previewLoading && (
+                      <span className="text-[10px] font-mono text-slate-400">Updating...</span>
+                    )}
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="text-lg font-semibold text-slate-900">
+                      {livePreview
+                        ? formatBirdPairLabel(livePreview.innerBird, livePreview.outerBird)
+                        : 'Calculating...'}
+                    </div>
+                    {livePreview?.paeiProfile && (
+                      <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-[#EEF3F8] text-[#1E3A5F] border border-[#1E3A5F]/20">
+                        PAEI {livePreview.paeiProfile.letterCode}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex h-2 w-full rounded-full overflow-hidden bg-slate-100">
+                    {birdBars.map((bar) => (
+                      <div
+                        key={bar.bird}
+                        style={{ width: `${bar.pct}%` }}
+                        className={`${bar.color} transition-all duration-200`}
+                        title={`${bar.label}: ${bar.pct}%`}
+                      />
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px]">
+                    {birdBars.map((bar) => (
+                      <div key={`chip-${bar.bird}`} className="flex items-center justify-between px-1.5 py-1 rounded bg-slate-50 border border-slate-200">
+                        <span className="text-slate-600 truncate">{bar.label}</span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">{bar.pct}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4 bg-white border border-slate-200 rounded-md p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#0F766E]">
+                      Live Pre-Report Brain Dominance
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      Palm {norm(b.palm, bTotal)}%
+                    </span>
+                  </div>
+                  <div className="text-lg font-semibold text-slate-900">
+                    {livePreview?.brainDominance?.dominantSide ?? 'Calculating...'}
+                  </div>
+                  <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-slate-100">
+                    <div
+                      style={{ width: `${livePreview?.brainDominance?.leftBrainPct ?? 50}%` }}
+                      className="bg-[#0F766E] transition-all duration-200"
+                    />
+                    <div
+                      style={{ width: `${livePreview?.brainDominance?.rightBrainPct ?? 50}%` }}
+                      className="bg-[#D97706] transition-all duration-200"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-mono font-semibold tabular-nums">
+                    <span className="text-[#0F766E]">
+                      Left Brain: {livePreview?.brainDominance?.leftBrainPct ?? 50}%
+                    </span>
+                    <span className="text-[#B45309]">
+                      Right Brain: {livePreview?.brainDominance?.rightBrainPct ?? 50}%
+                    </span>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-3 bg-white border border-slate-200 rounded-md p-3.5 flex flex-col justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-700">
+                      Ichak Adizes (PAEI Add-On)
+                    </div>
+                    {adizesActive ? (
+                      <div className="mt-1.5 space-y-0.5">
+                        <div className="text-sm font-semibold text-slate-900">
+                          {paeiLiveEval.combinationSpec.label} ({paeiLiveEval.letterCode})
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Blend ratio: <span className="font-mono font-semibold text-[#1E3A5F]">{norm(p.adizesPaei, pActiveTotal)}%</span> · Raw Pages 07A–07B attached
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-1.5 text-xs text-slate-500">
+                        {paeiLiveEval.answeredCount}/24 answered. Complete the Add-On questionnaire to blend Ichak Adizes PAEI &amp; append raw Pages 07A–07B.
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSkill('personality')}
+                    className="w-full px-2.5 py-1.5 text-xs font-medium text-[#1E3A5F] bg-[#EEF3F8] border border-[#1E3A5F]/20 rounded hover:bg-[#E2ECF6]"
+                  >
+                    {adizesActive ? 'Review Ichak Adizes Add-On' : 'Open Ichak Adizes (PAEI Add-On)'}
+                  </button>
+                </div>
+              </div>
+
+              {previewAstroPending && (
+                <div className="px-3 py-2 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center justify-between gap-2">
+                  <span>
+                    Horoscope (04. Astrology) has not been computed yet — preview is using a neutral baseline for Horoscope&apos;s {norm(p.astrology, pActiveTotal)}% share.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSkill('astrology')}
+                    className="font-semibold underline whitespace-nowrap"
+                  >
+                    Compute 04. Astrology
+                  </button>
+                </div>
+              )}
+
+              {/* Quick Ratio Presets */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wide">
-                    EKASA Weighted Synthesis Methodology
-                  </h3>
-                  <p className="text-[11px] text-slate-600 mt-0.5">
-                    Adjust how much each verified skill contributes to Personality Type (Eagle / Peacock / Dove / Kingfisher) and Brain Dominance (Left vs Right). Values normalize to 100% automatically.
-                  </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide mr-1">
+                    Ratio Presets:
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isLockedFinal}
+                    onClick={() => setSkillWeights(DEFAULT_SKILL_WEIGHTS)}
+                    className="px-2.5 py-1 text-[11px] font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    EKASA Default (Face 35 / HW 35 / Astro 30 · Palm 100% Brain)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLockedFinal}
+                    onClick={() =>
+                      setSkillWeights({
+                        personality: { face: 25, handwriting: 25, astrology: 25, adizesPaei: 25, palm: 0, voice: 0 },
+                        brainDominance: { palm: 100, handwriting: 0, face: 0, astrology: 0, voice: 0 },
+                      })
+                    }
+                    className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    Blend Ichak Adizes 25%
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLockedFinal}
+                    onClick={() =>
+                      setSkillWeights({
+                        personality: { face: 20, handwriting: 15, astrology: 15, adizesPaei: 50, palm: 0, voice: 0 },
+                        brainDominance: { palm: 100, handwriting: 0, face: 0, astrology: 0, voice: 0 },
+                      })
+                    }
+                    className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    Ichak Adizes 50%
+                  </button>
                 </div>
                 <button
                   type="button"
+                  disabled={isLockedFinal}
                   onClick={() => setSkillWeights(DEFAULT_SKILL_WEIGHTS)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-50"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Reset EKASA Defaults</span>
+                  <span>Reset Defaults</span>
                 </button>
               </div>
+
+              {/* Editable Skill Ratio Sliders (Personality Type + Brain Dominance) */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
+                {/* Personality Type Editable Ratios */}
+                <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-[#1E3A5F]">
-                    <span>Personality Type Weights (Four-Bird)</span>
+                    <span>Personality Type Skill Ratios (Normalized to 100%)</span>
                     <span className="font-mono text-[11px] text-slate-500">Total 100%</span>
                   </div>
-                  {rows.map((r) => (
-                    <div key={`p-${r.key}`} className="flex items-center gap-3 text-xs">
-                      <div className="w-44 shrink-0">
-                        <div className="font-medium text-slate-800">{r.label}</div>
+                  {personalityRows.map((r) => {
+                    const src = findPSource(r.key);
+                    const effPct =
+                      r.key === 'adizesPaei' && !adizesActive
+                        ? 0
+                        : src?.ratioPct ?? norm(p[r.key], pActiveTotal);
+                    return (
+                      <div key={`p-${r.key}`} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <span className="font-medium text-slate-800">{r.label}</span>
+                            {r.isAddOn && (
+                              <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#EEF3F8] text-[#1E3A5F]">
+                                Add-On
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-600 shrink-0">
+                            {src?.signalSummary || (r.isAddOn && !adizesActive ? 'Not filled' : '—')}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2.5 text-xs">
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={5}
+                            disabled={isLockedFinal}
+                            value={p[r.key]}
+                            onChange={(e) =>
+                              setSkillWeights((prev) => ({
+                                ...prev,
+                                personality: { ...prev.personality, [r.key]: Number(e.target.value) },
+                              }))
+                            }
+                            className="flex-1 accent-[#1E3A5F]"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={5}
+                            disabled={isLockedFinal}
+                            value={p[r.key]}
+                            onChange={(e) => {
+                              const nextVal = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                              setSkillWeights((prev) => ({
+                                ...prev,
+                                personality: { ...prev.personality, [r.key]: nextVal },
+                              }));
+                            }}
+                            aria-label={`${r.label} personality ratio weight`}
+                            className="w-14 px-1.5 py-0.5 text-right text-xs font-mono border border-slate-300 rounded bg-white text-slate-900"
+                          />
+                          <span
+                            className={`w-11 text-right font-mono font-semibold tabular-nums ${
+                              effPct > 0 ? 'text-[#1E3A5F]' : 'text-slate-400'
+                            }`}
+                            title="Effective normalized ratio applied to final Personality Type"
+                          >
+                            {effPct}%
+                          </span>
+                        </div>
                         <div className="text-[10px] text-slate-400">{r.hint}</div>
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={70}
-                        step={5}
-                        disabled={isLockedFinal}
-                        value={p[r.key]}
-                        onChange={(e) =>
-                          setSkillWeights((prev) => ({
-                            ...prev,
-                            personality: { ...prev.personality, [r.key]: Number(e.target.value) },
-                          }))
-                        }
-                        className="flex-1 accent-[#1E3A5F]"
-                      />
-                      <span className="w-11 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                        {norm(p[r.key], pTotal)}%
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
-                <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
+
+                {/* Brain Dominance Editable Ratios */}
+                <div className="bg-white border border-slate-200 rounded-md p-3.5 space-y-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-[#0F766E]">
-                    <span>Brain Dominance Weights (Left vs Right)</span>
+                    <span>Brain Dominance Skill Ratios (Normalized to 100%)</span>
                     <span className="font-mono text-[11px] text-slate-500">Total 100%</span>
                   </div>
-                  {rows.map((r) => (
-                    <div key={`b-${r.key}`} className="flex items-center gap-3 text-xs">
-                      <div className="w-44 shrink-0">
-                        <div className="font-medium text-slate-800">{r.label}</div>
+                  {brainRows.map((r) => {
+                    const src = findBSource(r.key);
+                    const effPct = src?.ratioPct ?? norm(b[r.key], bTotal);
+                    return (
+                      <div key={`b-${r.key}`} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-slate-800">{r.label}</span>
+                          <span className="text-[11px] font-mono text-slate-600 shrink-0">
+                            {src?.signalSummary || '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2.5 text-xs">
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={5}
+                            disabled={isLockedFinal}
+                            value={b[r.key]}
+                            onChange={(e) =>
+                              setSkillWeights((prev) => ({
+                                ...prev,
+                                brainDominance: { ...prev.brainDominance, [r.key]: Number(e.target.value) },
+                              }))
+                            }
+                            className="flex-1 accent-[#0F766E]"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={5}
+                            disabled={isLockedFinal}
+                            value={b[r.key]}
+                            onChange={(e) => {
+                              const nextVal = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                              setSkillWeights((prev) => ({
+                                ...prev,
+                                brainDominance: { ...prev.brainDominance, [r.key]: nextVal },
+                              }));
+                            }}
+                            aria-label={`${r.label} brain dominance ratio weight`}
+                            className="w-14 px-1.5 py-0.5 text-right text-xs font-mono border border-slate-300 rounded bg-white text-slate-900"
+                          />
+                          <span
+                            className={`w-11 text-right font-mono font-semibold tabular-nums ${
+                              effPct > 0 ? 'text-[#0F766E]' : 'text-slate-400'
+                            }`}
+                            title="Effective normalized ratio applied to final Brain Dominance"
+                          >
+                            {effPct}%
+                          </span>
+                        </div>
                         <div className="text-[10px] text-slate-400">{r.hint}</div>
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={70}
-                        step={5}
-                        disabled={isLockedFinal}
-                        value={b[r.key]}
-                        onChange={(e) =>
-                          setSkillWeights((prev) => ({
-                            ...prev,
-                            brainDominance: { ...prev.brainDominance, [r.key]: Number(e.target.value) },
-                          }))
-                        }
-                        className="flex-1 accent-[#0F766E]"
-                      />
-                      <span className="w-11 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                        {norm(b[r.key], bTotal)}%
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
+
+              {/* Pre-Report Source Attribution Table: Which Result Comes From Which Skill & Ratio */}
+              {sectionMap.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+                  <div className="px-3.5 py-2 bg-slate-100/80 border-b border-slate-200 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-700">
+                      Pre-Report Attribution Map — Which Result Comes From Which Skills &amp; Ratio
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      Live before generating report
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-[11px] text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="px-3.5 py-2 font-semibold">Report Result Section</th>
+                          <th className="px-3.5 py-2 font-semibold">Source Skills &amp; Ratio</th>
+                          <th className="px-3.5 py-2 font-semibold">Live Output Preview</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {sectionMap.map((row) => (
+                          <tr key={row.resultArea} className="hover:bg-slate-50/70">
+                            <td className="px-3.5 py-2 font-medium text-slate-900 whitespace-nowrap">
+                              {row.resultArea}
+                            </td>
+                            <td className="px-3.5 py-2 font-mono text-[11px] text-slate-600">
+                              {row.sources
+                                .map((s) => `${s.skillLabel} ${s.ratioPct}%`)
+                                .join(' + ')}
+                            </td>
+                            <td className="px-3.5 py-2 font-medium text-[#1E3A5F]">
+                              {row.primaryOutput}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })()}
@@ -2709,7 +3202,9 @@ export function SkillWorkbench({
           <div className="space-y-5">
             <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="text-xs text-slate-500">Four-Bird Type</div>
+                <div className="text-xs text-slate-500">
+                  Four-Bird Type{lockedReport.coreData.paeiProfile ? ` · PAEI ${lockedReport.coreData.paeiProfile.letterCode}` : ''}
+                </div>
                 <div className="text-sm font-semibold text-slate-900 mt-0.5">
                   {formatBirdPairLabel(lockedReport.coreData.innerBird, lockedReport.coreData.outerBird)}
                 </div>

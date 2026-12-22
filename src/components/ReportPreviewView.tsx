@@ -395,7 +395,10 @@ export function ReportPreviewView({
     }
   };
 
-  const reportOutline = getEkasaReportOutline(includeBrandPages);
+  const reportOutline = getEkasaReportOutline(
+    includeBrandPages,
+    Boolean(report?.coreData.paeiProfile)
+  );
 
   const handleJumpToPage = (anchorId: string) => {
     setActivePageId(anchorId);

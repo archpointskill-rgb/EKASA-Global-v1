@@ -16,12 +16,19 @@ import {
   type LeadershipPairedBreakdown,
   type LearningTypeProfile,
   type LockedCoreData,
+  type PaeiProfileReportOutput,
   type PalmReadingData,
+  type SkillAttributionSummary,
   type SkillModelOutputSummary,
   type SkillWeightConfig,
   type SubjectiveSkillEntry,
   type VoiceAcousticData,
 } from '../../src/types/ekasa.ts';
+import {
+  evaluatePaeiAnswers,
+  PAEI_ROLE_GUIDES,
+  type PaeiPersonalityData,
+} from '../../shared/paeiPersonalityModel.ts';
 import { EKASA_SKILL_DEFINITIONS } from '../skills/skillDefinitions.ts';
 import { HandwritingEngine } from './HandwritingEngine.ts';
 import { VoiceAcousticEngine } from './VoiceAcousticEngine.ts';
@@ -228,6 +235,7 @@ export interface SynthesisInputs {
   astrology: AstrologyData;
   voice: VoiceAcousticData;
   chakra: ChakraData;
+  personality?: PaeiPersonalityData;
   weights?: SkillWeightConfig;
   customSkills?: CustomSkillSubmission[];
 }
@@ -506,37 +514,76 @@ export class FourBirdSynthesisEngine {
     //   Personality Type: Face (35%) + Handwriting (30%) + Horoscope (25%) + Palm (5%) + Voice (5%)
     //   Brain Dominance:  Palmistry (50%) + Handwriting (20%) + Face (15%) + Horoscope (10%) + Voice (5%)
     // =========================================================================
-    const rawWeights = inputs.weights ?? DEFAULT_SKILL_WEIGHTS;
-    const pSum = Math.max(
-      1,
-      rawWeights.personality.face +
-        rawWeights.personality.handwriting +
-        rawWeights.personality.astrology +
-        rawWeights.personality.palm +
-        rawWeights.personality.voice
+    // 1B. EVALUATE OPTIONAL ICHAK ADIZES (PAEI ADD-ON) & RESOLVE EDITABLE RATIOS
+    // =========================================================================
+    const paeiEval =
+      inputs.personality && inputs.personality.answers
+        ? evaluatePaeiAnswers(inputs.personality.answers, {
+            tieBreakerChoice: inputs.personality.tieBreakerChoice,
+            traitsKept: inputs.personality.traitsKept,
+          })
+        : null;
+    const adizesActive = Boolean(
+      paeiEval && paeiEval.isComplete && paeiEval.patternStatus !== 'no_clear_preference'
     );
-    const pW = {
-      face: (rawWeights.personality.face / pSum) * 100,
-      handwriting: (rawWeights.personality.handwriting / pSum) * 100,
-      astrology: (rawWeights.personality.astrology / pSum) * 100,
-      palm: (rawWeights.personality.palm / pSum) * 100,
-      voice: (rawWeights.personality.voice / pSum) * 100,
+
+    const rawWeights: SkillWeightConfig = {
+      personality: {
+        ...DEFAULT_SKILL_WEIGHTS.personality,
+        ...(inputs.weights?.personality || {}),
+      },
+      brainDominance: {
+        ...DEFAULT_SKILL_WEIGHTS.brainDominance,
+        ...(inputs.weights?.brainDominance || {}),
+      },
     };
 
-    const bSum = Math.max(
-      1,
-      rawWeights.brainDominance.palm +
-        rawWeights.brainDominance.handwriting +
-        rawWeights.brainDominance.face +
-        rawWeights.brainDominance.astrology +
-        rawWeights.brainDominance.voice
-    );
+    const rawAdizesWeight = adizesActive ? Math.max(0, Number(rawWeights.personality.adizesPaei) || 0) : 0;
+    const rawPFace = Math.max(0, Number(rawWeights.personality.face) || 0);
+    const rawPHw = Math.max(0, Number(rawWeights.personality.handwriting) || 0);
+    const rawPAstro = Math.max(0, Number(rawWeights.personality.astrology) || 0);
+    const rawPPalm = Math.max(0, Number(rawWeights.personality.palm) || 0);
+    const rawPVoice = Math.max(0, Number(rawWeights.personality.voice) || 0);
+
+    const pRawSum = rawPFace + rawPHw + rawPAstro + rawAdizesWeight + rawPPalm + rawPVoice;
+    const useFallbackP = pRawSum <= 0;
+    const effPFace = useFallbackP ? 35 : rawPFace;
+    const effPHw = useFallbackP ? 35 : rawPHw;
+    const effPAstro = useFallbackP ? 30 : rawPAstro;
+    const effPAdizes = useFallbackP ? 0 : rawAdizesWeight;
+    const effPPalm = useFallbackP ? 0 : rawPPalm;
+    const effPVoice = useFallbackP ? 0 : rawPVoice;
+    const pSum = Math.max(1, effPFace + effPHw + effPAstro + effPAdizes + effPPalm + effPVoice);
+
+    const pW = {
+      face: (effPFace / pSum) * 100,
+      handwriting: (effPHw / pSum) * 100,
+      astrology: (effPAstro / pSum) * 100,
+      adizesPaei: (effPAdizes / pSum) * 100,
+      palm: (effPPalm / pSum) * 100,
+      voice: (effPVoice / pSum) * 100,
+    };
+
+    const rawBPalm = Math.max(0, Number(rawWeights.brainDominance.palm) || 0);
+    const rawBHw = Math.max(0, Number(rawWeights.brainDominance.handwriting) || 0);
+    const rawBFace = Math.max(0, Number(rawWeights.brainDominance.face) || 0);
+    const rawBAstro = Math.max(0, Number(rawWeights.brainDominance.astrology) || 0);
+    const rawBVoice = Math.max(0, Number(rawWeights.brainDominance.voice) || 0);
+    const bRawSum = rawBPalm + rawBHw + rawBFace + rawBAstro + rawBVoice;
+    const useFallbackB = bRawSum <= 0;
+    const effBPalm = useFallbackB ? 100 : rawBPalm;
+    const effBHw = useFallbackB ? 0 : rawBHw;
+    const effBFace = useFallbackB ? 0 : rawBFace;
+    const effBAstro = useFallbackB ? 0 : rawBAstro;
+    const effBVoice = useFallbackB ? 0 : rawBVoice;
+    const bSum = Math.max(1, effBPalm + effBHw + effBFace + effBAstro + effBVoice);
+
     const bW = {
-      palm: rawWeights.brainDominance.palm / bSum,
-      handwriting: rawWeights.brainDominance.handwriting / bSum,
-      face: rawWeights.brainDominance.face / bSum,
-      astrology: rawWeights.brainDominance.astrology / bSum,
-      voice: rawWeights.brainDominance.voice / bSum,
+      palm: effBPalm / bSum,
+      handwriting: effBHw / bSum,
+      face: effBFace / bSum,
+      astrology: effBAstro / bSum,
+      voice: effBVoice / bSum,
     };
 
     const weightsUsed: SkillWeightConfig = {
@@ -544,6 +591,7 @@ export class FourBirdSynthesisEngine {
         face: Math.round(pW.face),
         handwriting: Math.round(pW.handwriting),
         astrology: Math.round(pW.astrology),
+        adizesPaei: Math.round(pW.adizesPaei),
         palm: Math.round(pW.palm),
         voice: Math.round(pW.voice),
       },
@@ -561,6 +609,7 @@ export class FourBirdSynthesisEngine {
       vec: Record<BirdType, number>,
       weight: number
     ) => {
+      if (weight <= 0) return;
       const s = Math.max(1, vec.Eagle + vec.Peacock + vec.Dove + vec.Owl);
       target.Eagle += (vec.Eagle / s) * weight;
       target.Peacock += (vec.Peacock / s) * weight;
@@ -647,26 +696,44 @@ export class FourBirdSynthesisEngine {
     };
     voiceVec[voiceEval.signalBird] += 20;
 
-    // Combine weighted Personality Scores (Face 35% + Handwriting 30% + Horoscope 25% + Palm 5% + Voice 5%)
+    const adizesVec: Record<BirdType, number> = adizesActive && paeiEval
+      ? {
+          Eagle: Math.max(1, paeiEval.scores.Eagle),
+          Owl: Math.max(1, paeiEval.scores.Owl),
+          Peacock: Math.max(1, paeiEval.scores.Peacock),
+          Dove: Math.max(1, paeiEval.scores.Dove),
+        }
+      : { Eagle: 1, Owl: 1, Peacock: 1, Dove: 1 };
+
+    // Combine weighted Personality Scores inclusively across Face, Handwriting, Horoscope (+ editable Ichak Adizes PAEI Add-On, Palm, Voice)
     const totalVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
     const innerVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
     const outerVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
 
+    // Also compute pure Face + Handwriting + Horoscope reflection reference for comparison
+    const coreThreeVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
+    addVec(coreThreeVotes, faceVec, 35);
+    addVec(coreThreeVotes, hwVec, 35);
+    addVec(coreThreeVotes, astroVec, 30);
+
     addVec(totalVotes, faceVec, pW.face);
     addVec(totalVotes, hwVec, pW.handwriting);
     addVec(totalVotes, astroVec, pW.astrology);
+    addVec(totalVotes, adizesVec, pW.adizesPaei);
     addVec(totalVotes, palmVec, pW.palm);
     addVec(totalVotes, voiceVec, pW.voice);
 
-    // Inner Nature (Horoscope + Handwriting + Face + Palm) vs Outer Expression (Face + Handwriting + Voice + Horoscope)
+    // Inner Nature vs Outer Expression
     addVec(innerVotes, astroVec, pW.astrology * 1.15);
     addVec(innerVotes, hwVec, pW.handwriting * 1.05);
     addVec(innerVotes, faceVec, pW.face * 0.9);
+    addVec(innerVotes, adizesVec, pW.adizesPaei);
     addVec(innerVotes, palmVec, pW.palm);
 
     addVec(outerVotes, faceVec, pW.face * 1.15);
     addVec(outerVotes, hwVec, pW.handwriting * 0.95);
     addVec(outerVotes, astroVec, pW.astrology * 0.8);
+    addVec(outerVotes, adizesVec, pW.adizesPaei);
     addVec(outerVotes, voiceVec, pW.voice * 1.3);
 
     let customLeftSum = 0;
@@ -736,25 +803,33 @@ export class FourBirdSynthesisEngine {
     // =========================================================================
     // 2. FOUR-BIRD PERSONALITY TYPE + DISTRIBUTION % (100%)
     // =========================================================================
+    const rankedCoreThree = (['Eagle', 'Peacock', 'Dove', 'Owl'] as BirdType[]).sort((a, b) => {
+      const diff = coreThreeVotes[b] - coreThreeVotes[a];
+      if (Math.abs(diff) > 0.01) return diff;
+      return (faceVec[b] + hwVec[b]) - (faceVec[a] + hwVec[a]);
+    });
+    const coreThreeInner = rankedCoreThree[0];
+    const coreThreeOuter =
+      coreThreeVotes[rankedCoreThree[1]] >= coreThreeVotes[coreThreeInner] * 0.6
+        ? rankedCoreThree[1]
+        : coreThreeInner;
+    const coreThreeLabel = formatBirdPairLabel(coreThreeInner, coreThreeOuter);
+
     const rankedTotal = (['Eagle', 'Peacock', 'Dove', 'Owl'] as BirdType[]).sort((a, b) => {
       const diff = totalVotes[b] - totalVotes[a];
       if (Math.abs(diff) > 0.01) return diff;
-      // Tie-breaker: Face + Handwriting combined strength (never arbitrary fixed bird order!)
       return (faceVec[b] + hwVec[b]) - (faceVec[a] + hwVec[a]);
     });
 
-    const innerBird = rankedTotal[0];
+    let innerBird: BirdType = rankedTotal[0];
     const runnerUp = rankedTotal[1];
-    // Pure Double-Bird (e.g. Eagle-Eagle or Dove-Dove) ONLY when #1 strongly dominates (> 1.65x runner-up)
-    // Otherwise reflect genuine Secondary influence (e.g. Eagle-Dove)
-    const outerBird: BirdType =
+    let outerBird: BirdType =
       totalVotes[runnerUp] >= totalVotes[innerBird] * 0.6
         ? runnerUp
         : outerVotes[runnerUp] > outerVotes[innerBird] * 0.92
           ? runnerUp
           : innerBird;
-
-    const birdCombinationLabel = formatBirdPairLabel(innerBird, outerBird);
+    let birdCombinationLabel = formatBirdPairLabel(innerBird, outerBird);
 
     const combinedBirdRaw: Record<BirdType, number> = {
       Eagle: Math.max(4, Math.round(totalVotes.Eagle)),
@@ -762,47 +837,152 @@ export class FourBirdSynthesisEngine {
       Dove: Math.max(4, Math.round(totalVotes.Dove)),
       Owl: Math.max(4, Math.round(totalVotes.Owl)),
     };
-    const birdDistribution = normalizePercentages(combinedBirdRaw, ['Eagle', 'Peacock', 'Dove', 'Owl']);
+    let birdDistribution = normalizePercentages(combinedBirdRaw, ['Eagle', 'Peacock', 'Dove', 'Owl']);
+
+    // --- Add-On Skill: Ichak Adizes (PAEI 24-Question Four-Bird Questionnaire) ---
+    let paeiProfile: PaeiProfileReportOutput | undefined;
+    if (inputs.personality && paeiEval && paeiEval.isComplete) {
+      let outerComparison: PaeiProfileReportOutput['outerComparison'];
+      if (inputs.personality.outerEnabled && inputs.personality.outerAnswers) {
+        const outerEval = evaluatePaeiAnswers(inputs.personality.outerAnswers);
+        if (outerEval.isComplete) {
+          outerComparison = {
+            raterRole: inputs.personality.outerRaterRole || 'observer',
+            scores: outerEval.scores,
+            letterCode: outerEval.letterCode,
+            primaryBird: outerEval.primaryBird,
+            secondaryBird: outerEval.secondaryBird,
+            combinationLabel: outerEval.combinationSpec.label,
+          };
+        }
+      }
+
+      paeiProfile = {
+        ageGroup: inputs.personality.ageGroup || 'adult',
+        questionSetVersion: inputs.personality.questionSetVersion || 'adults_v1',
+        consentObtained: Boolean(inputs.personality.consentObtained),
+        guardianConsentObtained: Boolean(inputs.personality.guardianConsentObtained),
+        assessedDate: inputs.personality.assessedDate,
+        counsellorName: inputs.personality.counsellorName,
+        scores: paeiEval.scores,
+        letterCode: paeiEval.letterCode,
+        tiers: paeiEval.tiers,
+        primaryBird: paeiEval.primaryBird,
+        secondaryBird: paeiEval.secondaryBird,
+        gap: paeiEval.gap,
+        patternStatus: paeiEval.patternStatus,
+        allHighWarning: paeiEval.allHighWarning,
+        tieBreakerChoice: inputs.personality.tieBreakerChoice,
+        combinationLabel: paeiEval.combinationSpec.label,
+        combinationStrength: paeiEval.combinationSpec.strength,
+        combinationGrowsFurtherBy: paeiEval.combinationSpec.growsFurtherBy,
+        reportSummaryWording: paeiEval.reportSummaryWording,
+        confirmedTraits: paeiEval.confirmedTraits,
+        realLifeExamples: inputs.personality.realLifeExamples,
+        ...(outerComparison ? { outerComparison } : {}),
+        reflectionTalkingPoint: {
+          innerBird: coreThreeInner,
+          outerBird: coreThreeOuter,
+          label: coreThreeLabel,
+        },
+      };
+
+      // If practitioner explicitly sets Ichak Adizes PAEI ratio to 100%, honor pure PAEI pattern rules
+      if (pW.adizesPaei >= 99.5 && paeiEval.patternStatus !== 'no_clear_preference') {
+        innerBird = paeiEval.primaryBird;
+        outerBird = paeiEval.secondaryBird;
+        birdCombinationLabel = paeiEval.combinationSpec.label;
+        birdDistribution = normalizePercentages(
+          {
+            Eagle: Math.max(1, paeiEval.scores.Eagle),
+            Peacock: Math.max(1, paeiEval.scores.Peacock),
+            Dove: Math.max(1, paeiEval.scores.Dove),
+            Owl: Math.max(1, paeiEval.scores.Owl),
+          },
+          ['Eagle', 'Peacock', 'Dove', 'Owl']
+        );
+      }
+
+      const paeiDef = EKASA_SKILL_DEFINITIONS.personality;
+      skillModelOutputs.push({
+        skillId: 'personality',
+        skillTitle: paeiDef?.title || 'Ichak Adizes — PAEI Four-Bird Add-On',
+        version: paeiDef?.version || '2.1.0',
+        isCustom: false,
+        signalBird: paeiEval.primaryBird,
+        weightPct: weightsUsed.personality.adizesPaei,
+        confidenceScore: paeiEval.patternStatus === 'no_clear_preference' ? 50 : 96,
+        leftBrainPct: 50,
+        rightBrainPct: 50,
+        keyMetrics: [
+          { label: 'PAEI Code', value: paeiEval.letterCode },
+          { label: 'Combination', value: paeiEval.combinationSpec.label },
+          {
+            label: 'P / A / E / I',
+            value: `${paeiEval.scores.Eagle} / ${paeiEval.scores.Owl} / ${paeiEval.scores.Peacock} / ${paeiEval.scores.Dove}`,
+          },
+          { label: 'Personality Ratio', value: `${weightsUsed.personality.adizesPaei}%` },
+        ],
+        outputSummary: paeiEval.reportSummaryWording,
+        reportSectionTitle: 'Ichak Adizes PAEI Scorecard & Style Guide (Add-On)',
+      });
+    }
 
     const topOfVec = (v: Record<BirdType, number>): BirdType =>
       (['Eagle', 'Peacock', 'Dove', 'Owl'] as BirdType[]).sort((a, b) => v[b] - v[a])[0];
+
+    const faceDetectedBird = topOfVec(faceVec);
+    const hwDetectedBird = topOfVec(hwVec);
+    const astroDetectedBird = topOfVec(astroVec);
+    const palmDetectedBird = topOfVec(palmVec);
 
     const parameterAudit: LockedCoreData['parameterAudit'] = [
       {
         skill: `Face Photo (${weightsUsed.personality.face}% Personality / ${weightsUsed.brainDominance.face}% Brain)`,
         parameter: 'Mianxiang Zones & Eyes',
         observedValue: `${(inputs.face.upperZone || '').replace(/_/g, ' ')}, ${(inputs.face.lowerZone || '').replace(/_/g, ' ')}, ${(inputs.face.eyeExpression || '').replace(/_/g, ' ')}`,
-        birdImpact: `${formatBirdName(topOfVec(faceVec))} primary signal`,
-        brainImpact: `${faceLeftPct}% Left / ${faceRightPct}% Right`,
+        birdImpact: `${formatBirdName(faceDetectedBird)} (${weightsUsed.personality.face}% ratio)`,
+        brainImpact: `${faceLeftPct}% Left / ${faceRightPct}% Right (${weightsUsed.brainDominance.face}% ratio)`,
       },
       {
         skill: `Handwriting (${weightsUsed.personality.handwriting}% Personality / ${weightsUsed.brainDominance.handwriting}% Brain)`,
         parameter: '7-Feature Graphology',
         observedValue: `${(inputs.handwriting.slantAngle || '').replace(/_/g, ' ')} slant · ${inputs.handwriting.penPressure || 'medium'} pressure · ${inputs.handwriting.baselineAngle || 'level'} baseline`,
-        birdImpact: `${formatBirdName(topOfVec(hwVec))} primary signal`,
-        brainImpact: `${hwLeftPct}% Left / ${hwRightPct}% Right`,
+        birdImpact: `${formatBirdName(hwDetectedBird)} (${weightsUsed.personality.handwriting}% ratio)`,
+        brainImpact: `${hwLeftPct}% Left / ${hwRightPct}% Right (${weightsUsed.brainDominance.handwriting}% ratio)`,
       },
       {
         skill: `Horoscope (${weightsUsed.personality.astrology}% Personality / ${weightsUsed.brainDominance.astrology}% Brain)`,
         parameter: 'Sun / Moon / Ascendant',
         observedValue: `Sun ${inputs.astrology.sunSign} · Moon ${inputs.astrology.moonSign} · Lagna ${inputs.astrology.ascendantSign}`,
-        birdImpact: `${formatBirdName(topOfVec(astroVec))} primary signal`,
-        brainImpact: `${astroLeftPct}% Left / ${astroRightPct}% Right`,
+        birdImpact: `${formatBirdName(astroDetectedBird)} (${weightsUsed.personality.astrology}% ratio)`,
+        brainImpact: `${astroLeftPct}% Left / ${astroRightPct}% Right (${weightsUsed.brainDominance.astrology}% ratio)`,
       },
       {
-        skill: `Palmistry (${weightsUsed.personality.palm}% Personality / ${weightsUsed.brainDominance.palm}% Brain — Primary Brain Driver)`,
+        skill: `Palmistry (${weightsUsed.personality.palm}% Personality / ${weightsUsed.brainDominance.palm}% Brain — Brain Driver)`,
         parameter: 'Hand Element, Head & Heart Lines',
         observedValue: `${inputs.palm.handElement} hand · ${(inputs.palm.headLine || '').replace(/_/g, ' ')} head line · Mount of ${inputs.palm.dominantMount}`,
-        birdImpact: `${formatBirdName(topOfVec(palmVec))} supporting signal`,
-        brainImpact: `${palmLeftPct}% Left / ${palmRightPct}% Right (50% weight)`,
+        birdImpact: `${formatBirdName(palmDetectedBird)} (${weightsUsed.personality.palm}% ratio)`,
+        brainImpact: `${palmLeftPct}% Left / ${palmRightPct}% Right (${weightsUsed.brainDominance.palm}% ratio)`,
       },
       {
         skill: `Voice Acoustics (${weightsUsed.personality.voice}% Personality / ${weightsUsed.brainDominance.voice}% Brain)`,
         parameter: 'Pitch, Tempo & Cadence',
         observedValue: voiceEval.vocalProfileLabel,
-        birdImpact: `${formatBirdName(voiceEval.signalBird)} supporting signal`,
-        brainImpact: `${voiceLeftPct}% Left / ${voiceRightPct}% Right`,
+        birdImpact: `${formatBirdName(voiceEval.signalBird)} (${weightsUsed.personality.voice}% ratio)`,
+        brainImpact: `${voiceLeftPct}% Left / ${voiceRightPct}% Right (${weightsUsed.brainDominance.voice}% ratio)`,
       },
+      ...(paeiProfile
+        ? [
+            {
+              skill: `Ichak Adizes PAEI Add-On (${weightsUsed.personality.adizesPaei}% Personality / 0% Brain)`,
+              parameter: `24-Question ${paeiProfile.questionSetVersion === 'students_v1' ? 'EKASA Seed Student' : 'Adult'} Set · Code ${paeiProfile.letterCode}`,
+              observedValue: `P(Eagle)=${paeiProfile.scores.Eagle}, A(Kingfisher)=${paeiProfile.scores.Owl}, E(Peacock)=${paeiProfile.scores.Peacock}, I(Dove)=${paeiProfile.scores.Dove}`,
+              birdImpact: `${paeiProfile.combinationLabel} (${weightsUsed.personality.adizesPaei}% ratio)`,
+              brainImpact: 'Add-On pages 07A & 07B included raw',
+            },
+          ]
+        : []),
     ];
 
     // =========================================================================
@@ -860,27 +1040,22 @@ export class FourBirdSynthesisEngine {
     };
 
     // =========================================================================
-    // 4. BRAIN DOMINANCE (PALMISTRY-PRIMARY 50% DEFAULT: LEFT % + RIGHT % = 100%)
+    // 4. BRAIN DOMINANCE (PALMISTRY-PRIMARY 100% DEFAULT; STRICTLY FOLLOWS EDITABLE RATIOS)
     // =========================================================================
-    const birdLeftBonus = (b: BirdType) => (b === 'Owl' ? 10 : b === 'Eagle' ? 6 : b === 'Dove' ? -5 : -9);
     const leftRaw =
       palmLeftPct * bW.palm +
       hwLeftPct * bW.handwriting +
       faceLeftPct * bW.face +
       astroLeftPct * bW.astrology +
       voiceLeftPct * bW.voice +
-      (customWeightTotal > 0 ? (customLeftSum / customWeightTotal) * 0.12 : 0) +
-      birdLeftBonus(innerBird) * 0.45 +
-      birdLeftBonus(outerBird) * 0.25;
+      (customWeightTotal > 0 ? (customLeftSum / customWeightTotal) * 0.08 : 0);
     const rightRaw =
       palmRightPct * bW.palm +
       hwRightPct * bW.handwriting +
       faceRightPct * bW.face +
       astroRightPct * bW.astrology +
       voiceRightPct * bW.voice +
-      (customWeightTotal > 0 ? (customRightSum / customWeightTotal) * 0.12 : 0) -
-      birdLeftBonus(innerBird) * 0.45 -
-      birdLeftBonus(outerBird) * 0.25;
+      (customWeightTotal > 0 ? (customRightSum / customWeightTotal) * 0.08 : 0);
 
     const [leftBrainPct, rightBrainPct] = normalizePair(Math.max(15, leftRaw), Math.max(15, rightRaw));
     const dominantSide: BrainDominanceProfile['dominantSide'] =
@@ -1039,14 +1214,16 @@ export class FourBirdSynthesisEngine {
     const secondaryCatalog = BIRD_PROFILE_CATALOG[outerBird];
 
     const personalityTraits =
-      innerBird === outerBird
-        ? primaryCatalog.traits.slice(0, 13)
-        : Array.from(
-            new Set([
-              ...primaryCatalog.traits.slice(0, 8),
-              ...secondaryCatalog.traits.slice(0, 6),
-            ])
-          ).slice(0, 13);
+      paeiProfile && pW.adizesPaei >= 50 && paeiProfile.patternStatus !== 'no_clear_preference'
+        ? paeiProfile.confirmedTraits.map((t) => `${t.trait} — ${t.cue}`)
+        : innerBird === outerBird
+          ? primaryCatalog.traits.slice(0, 13)
+          : Array.from(
+              new Set([
+                ...primaryCatalog.traits.slice(0, 8),
+                ...secondaryCatalog.traits.slice(0, 6),
+              ])
+            ).slice(0, 13);
 
     const rawHobbies =
       innerBird === outerBird
@@ -1117,14 +1294,191 @@ export class FourBirdSynthesisEngine {
       })
       .sort((a, b) => b.alignmentScore - a.alignmentScore);
 
+    // Build explicit Skill Attribution & Ratio Map for Pre-Report Verification & Final Report
+    const personalitySources: SkillAttributionSummary['personalitySources'] = [
+      {
+        skillId: 'face',
+        skillLabel: 'Face Reading (Mianxiang)',
+        active: true,
+        rawWeight: rawPFace,
+        ratioPct: weightsUsed.personality.face,
+        detectedBird: faceDetectedBird,
+        signalSummary: `${formatBirdName(faceDetectedBird)} (${(inputs.face.eyeExpression || '').replace(/_/g, ' ')})`,
+      },
+      {
+        skillId: 'handwriting',
+        skillLabel: 'Handwriting (Graphology)',
+        active: true,
+        rawWeight: rawPHw,
+        ratioPct: weightsUsed.personality.handwriting,
+        detectedBird: hwDetectedBird,
+        signalSummary: `${formatBirdName(hwDetectedBird)} (${(inputs.handwriting.slantAngle || '').replace(/_/g, ' ')} slant)`,
+      },
+      {
+        skillId: 'astrology',
+        skillLabel: 'Horoscope (Vedic Astrology)',
+        active: true,
+        rawWeight: rawPAstro,
+        ratioPct: weightsUsed.personality.astrology,
+        detectedBird: astroDetectedBird,
+        signalSummary: `${formatBirdName(astroDetectedBird)} (Moon ${inputs.astrology.moonSign} / Lagna ${inputs.astrology.ascendantSign})`,
+      },
+      {
+        skillId: 'personality',
+        skillLabel: 'Ichak Adizes (PAEI Add-On)',
+        isAddOn: true,
+        active: adizesActive,
+        rawWeight: Math.max(0, Number(rawWeights.personality.adizesPaei) || 0),
+        ratioPct: weightsUsed.personality.adizesPaei,
+        detectedBird: paeiProfile?.primaryBird,
+        signalSummary: paeiProfile
+          ? `${paeiProfile.combinationLabel} · Code ${paeiProfile.letterCode} (P:${paeiProfile.scores.Eagle} A:${paeiProfile.scores.Owl} E:${paeiProfile.scores.Peacock} I:${paeiProfile.scores.Dove})`
+          : 'Not filled yet (complete 24-Q Add-On to activate)',
+      },
+      {
+        skillId: 'palm',
+        skillLabel: 'Palmistry (Chiromancy)',
+        active: true,
+        rawWeight: rawPPalm,
+        ratioPct: weightsUsed.personality.palm,
+        detectedBird: palmDetectedBird,
+        signalSummary: `${formatBirdName(palmDetectedBird)} (${inputs.palm.handElement} hand · Mount of ${inputs.palm.dominantMount})`,
+      },
+      {
+        skillId: 'voice',
+        skillLabel: 'Voice Acoustics',
+        active: true,
+        rawWeight: rawPVoice,
+        ratioPct: weightsUsed.personality.voice,
+        detectedBird: voiceEval.signalBird,
+        signalSummary: `${formatBirdName(voiceEval.signalBird)} (${voiceEval.vocalProfileLabel})`,
+      },
+    ];
+
+    const brainSources: SkillAttributionSummary['brainSources'] = [
+      {
+        skillId: 'palm',
+        skillLabel: 'Palmistry (Lines & Mounts)',
+        active: true,
+        rawWeight: rawBPalm,
+        ratioPct: weightsUsed.brainDominance.palm,
+        leftBrainPct: palmLeftPct,
+        rightBrainPct: palmRightPct,
+        signalSummary: `L ${palmLeftPct}% / R ${palmRightPct}% (${inputs.palm.handElement} hand · ${(inputs.palm.headLine || '').replace(/_/g, ' ')} head line)`,
+      },
+      {
+        skillId: 'handwriting',
+        skillLabel: 'Handwriting (Graphology)',
+        active: true,
+        rawWeight: rawBHw,
+        ratioPct: weightsUsed.brainDominance.handwriting,
+        leftBrainPct: hwLeftPct,
+        rightBrainPct: hwRightPct,
+        signalSummary: `L ${hwLeftPct}% / R ${hwRightPct}%`,
+      },
+      {
+        skillId: 'face',
+        skillLabel: 'Face Reading (Mianxiang)',
+        active: true,
+        rawWeight: rawBFace,
+        ratioPct: weightsUsed.brainDominance.face,
+        leftBrainPct: faceLeftPct,
+        rightBrainPct: faceRightPct,
+        signalSummary: `L ${faceLeftPct}% / R ${faceRightPct}%`,
+      },
+      {
+        skillId: 'astrology',
+        skillLabel: 'Horoscope (Vedic Astrology)',
+        active: true,
+        rawWeight: rawBAstro,
+        ratioPct: weightsUsed.brainDominance.astrology,
+        leftBrainPct: astroLeftPct,
+        rightBrainPct: astroRightPct,
+        signalSummary: `L ${astroLeftPct}% / R ${astroRightPct}%`,
+      },
+      {
+        skillId: 'voice',
+        skillLabel: 'Voice Acoustics',
+        active: true,
+        rawWeight: rawBVoice,
+        ratioPct: weightsUsed.brainDominance.voice,
+        leftBrainPct: voiceLeftPct,
+        rightBrainPct: voiceRightPct,
+        signalSummary: `L ${voiceLeftPct}% / R ${voiceRightPct}%`,
+      },
+    ];
+
+    const activePersonalityRatioList = personalitySources
+      .filter((s) => s.active && s.ratioPct > 0)
+      .map((s) => ({ skillLabel: s.skillLabel, ratioPct: s.ratioPct }));
+    const activeBrainRatioList = brainSources
+      .filter((s) => s.active && s.ratioPct > 0)
+      .map((s) => ({ skillLabel: s.skillLabel, ratioPct: s.ratioPct }));
+
+    const skillAttribution: SkillAttributionSummary = {
+      personalitySources,
+      brainSources,
+      sectionMap: [
+        {
+          resultArea: 'Personality Type (Four-Bird & 12 Traits)',
+          primaryOutput: `${birdCombinationLabel} (Eagle ${birdDistribution.Eagle}% · Kingfisher ${birdDistribution.Owl}% · Peacock ${birdDistribution.Peacock}% · Dove ${birdDistribution.Dove}%)`,
+          sources: activePersonalityRatioList,
+        },
+        {
+          resultArea: 'Brain Dominance (Left vs Right Hemisphere)',
+          primaryOutput: `${dominantSide} (Left ${leftBrainPct}% · Right ${rightBrainPct}%)`,
+          sources: activeBrainRatioList,
+        },
+        {
+          resultArea: 'Learning Type & VAK Knowledge Channel',
+          primaryOutput: `${learningProfile.primaryStyle} · ${knowledgeAcquiring.primaryChannel} (${knowledgeAcquiring.visualPct}% V / ${knowledgeAcquiring.auditoryPct}% A / ${knowledgeAcquiring.kinestheticPct}% K)`,
+          sources: [
+            { skillLabel: 'Face Reading', ratioPct: 30 },
+            { skillLabel: 'Palmistry', ratioPct: 30 },
+            { skillLabel: 'Handwriting', ratioPct: 20 },
+            { skillLabel: 'Voice Acoustics', ratioPct: 20 },
+          ],
+        },
+        {
+          resultArea: 'Leadership Style & IEACS Quotients',
+          primaryOutput: `${leadershipPairs.peopleVsTaskLabel} (${leadershipPairs.relationshipPct}% Rel / ${leadershipPairs.taskPct}% Task) · IQ ${iaceq.iq} / AQ ${iaceq.aq} / CQ ${iaceq.cq} / EQ ${iaceq.eq}`,
+          sources: [
+            { skillLabel: 'Handwriting', ratioPct: 30 },
+            { skillLabel: 'Face Reading', ratioPct: 25 },
+            { skillLabel: 'Palmistry', ratioPct: 25 },
+            { skillLabel: 'Voice Acoustics', ratioPct: 20 },
+          ],
+        },
+        {
+          resultArea: 'Astrology, 0–80 Dasha & Numerology',
+          primaryOutput: `Moon ${inputs.astrology.moonSign} (${inputs.astrology.nakshatra}) · Psychic #${inputs.astrology.numerology.birthNumber} / Destiny #${inputs.astrology.numerology.lifePathNumber}`,
+          sources: [{ skillLabel: 'Horoscope (Birth Ephemeris)', ratioPct: 100 }],
+        },
+        {
+          resultArea: 'Ichak Adizes PAEI Add-On Pages (07A & 07B)',
+          primaryOutput: paeiProfile
+            ? `Included Raw · ${paeiProfile.combinationLabel} (${paeiProfile.letterCode}) · P:${paeiProfile.scores.Eagle} A:${paeiProfile.scores.Owl} E:${paeiProfile.scores.Peacock} I:${paeiProfile.scores.Dove}`
+            : 'Optional Add-On not filled (07A & 07B omitted)',
+          sources: [
+            {
+              skillLabel: 'Ichak Adizes (PAEI Add-On)',
+              ratioPct: paeiProfile ? 100 : 0,
+            },
+          ],
+        },
+      ],
+    };
+
     const coreData: LockedCoreData = {
-      engineVersion: 'EKASA-SkillModel-4.2.0',
+      engineVersion: 'EKASA-SkillModel-4.4.0',
       calculatedAtIso: new Date().toISOString(),
       innerBird,
       outerBird,
       birdCombinationLabel,
       birdDistribution,
       weightsUsed,
+      ...(paeiProfile ? { paeiProfile } : {}),
+      skillAttribution,
       parameterAudit,
       personalityTraits,
       brainDominance,
@@ -1175,6 +1529,9 @@ export class FourBirdSynthesisEngine {
       innerBird: coreData.innerBird,
       outerBird: coreData.outerBird,
       birdDistribution: coreData.birdDistribution,
+      weightsUsed: coreData.weightsUsed,
+      paeiCode: coreData.paeiProfile?.letterCode || null,
+      paeiScores: coreData.paeiProfile?.scores || null,
       brainDominance: coreData.brainDominance,
       learningProfile: coreData.learningProfile,
       knowledgeAcquiring: coreData.knowledgeAcquiring,

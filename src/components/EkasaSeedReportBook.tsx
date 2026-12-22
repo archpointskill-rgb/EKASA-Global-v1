@@ -12,6 +12,10 @@ import {
   type LockedReportDocument,
   type ReportBrandConfig,
 } from '../types/ekasa';
+import {
+  PAEI_ROLE_GUIDES,
+  PAEI_ROLE_ORDER,
+} from '../../shared/paeiPersonalityModel';
 import eagleBirdImg from '../assets/images/bird_eagle_emblem_1797682543064.jpg';
 import peacockBirdImg from '../assets/images/bird_peacock_emblem_1797682544470.jpg';
 import doveBirdImg from '../assets/images/bird_dove_emblem_1797682546362.jpg';
@@ -30,7 +34,10 @@ export interface ReportPageNavItem {
   pageNumber: number;
 }
 
-export function getEkasaReportOutline(includeBrandPages: boolean): ReportPageNavItem[] {
+export function getEkasaReportOutline(
+  includeBrandPages: boolean,
+  hasPaeiProfile = false
+): ReportPageNavItem[] {
   const items: ReportPageNavItem[] = [];
   let p = 0;
   if (includeBrandPages) {
@@ -42,6 +49,10 @@ export function getEkasaReportOutline(includeBrandPages: boolean): ReportPageNav
   items.push({ anchorId: 'report-page-05', shortLabel: '05 Profile', pageNumber: ++p });
   items.push({ anchorId: 'report-page-06', shortLabel: '06 Personality', pageNumber: ++p });
   items.push({ anchorId: 'report-page-07', shortLabel: '07 12 Traits', pageNumber: ++p });
+  if (hasPaeiProfile) {
+    items.push({ anchorId: 'report-page-07a', shortLabel: '07A PAEI Scorecard', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-07b', shortLabel: '07B PAEI Style Guide', pageNumber: ++p });
+  }
   items.push({ anchorId: 'report-page-08', shortLabel: '08 Brain Split', pageNumber: ++p });
   items.push({ anchorId: 'report-page-09', shortLabel: '09 Learning', pageNumber: ++p });
   items.push({ anchorId: 'report-page-10', shortLabel: '10 VAK Method', pageNumber: ++p });
@@ -560,9 +571,19 @@ export function EkasaSeedReportBook({
   );
   const dobFormatted = formatReadableDate(assessment.birthDate);
 
-  // Page numbering respects includeBrandPages
-  const pageNum = (canonicalPage: number) =>
-    includeBrandPages ? canonicalPage : canonicalPage - 4;
+  // Page numbering respects includeBrandPages + optional 2 raw PAEI pages inserted after Page 7
+  const paei = coreData.paeiProfile;
+  const paeiWeightPct = coreData.weightsUsed?.personality?.adizesPaei ?? 0;
+  const paeiMatchesMain = Boolean(
+    paei &&
+      (paeiWeightPct >= 50 ||
+        (paei.primaryBird === primaryBird && paei.secondaryBird === secondaryBird))
+  );
+  const paeiExtraPages = paei ? 2 : 0;
+  const pageNum = (canonicalPage: number) => {
+    const shifted = canonicalPage >= 8 ? canonicalPage + paeiExtraPages : canonicalPage;
+    return includeBrandPages ? shifted : shifted - 4;
+  };
 
   // Brain Dominance
   const brain = coreData.brainDominance ?? {
@@ -699,18 +720,20 @@ export function EkasaSeedReportBook({
     .map((x) => x.code)
     .join(' > ');
 
-  // 12 Personality Traits (Page 7) — combine engine traits + archetype set cleanly to 12 short words
+  // 12 Personality Traits (Page 7) — use exact PAEI confirmed 12 traits when PAEI matches primary/secondary result
   const primaryTraits = ARCHETYPE_12_TRAITS[primaryBird];
   const secondaryTraits = ARCHETYPE_12_TRAITS[secondaryBird];
   const traits12 =
-    primaryBird === secondaryBird
-      ? primaryTraits
-      : [
-          primaryTraits[0], primaryTraits[1], secondaryTraits[0],
-          primaryTraits[2], primaryTraits[3], secondaryTraits[1],
-          primaryTraits[4], primaryTraits[5], secondaryTraits[2],
-          primaryTraits[6], primaryTraits[7], secondaryTraits[3],
-        ];
+    paeiMatchesMain && paei && paei.confirmedTraits && paei.confirmedTraits.length === 12
+      ? paei.confirmedTraits.map((t) => t.trait)
+      : primaryBird === secondaryBird
+        ? primaryTraits
+        : [
+            primaryTraits[0], primaryTraits[1], secondaryTraits[0],
+            primaryTraits[2], primaryTraits[3], secondaryTraits[1],
+            primaryTraits[4], primaryTraits[5], secondaryTraits[2],
+            primaryTraits[6], primaryTraits[7], secondaryTraits[3],
+          ];
 
   // Astrology & Dasha (Pages 16–17)
   const dashas = (coreData.dashaTimeline || []).slice(0, 6);
@@ -1109,16 +1132,25 @@ export function EkasaSeedReportBook({
 
             {/* Blush Summary Pill */}
             <div
-              className="mx-auto mt-3 max-w-[490px] rounded-[34px] px-8 py-5 text-[16px] font-bold leading-relaxed text-[#141110]"
+              className="mx-auto mt-3 max-w-[490px] rounded-[34px] px-8 py-4 text-[15.5px] font-bold leading-relaxed text-[#141110]"
               style={{ backgroundColor: '#EBD3CA' }}
             >
               <div>
-                Primary: {primaryName} ({primaryMeta.discParen})
+                Primary: {primaryName} ({paeiMatchesMain ? `${PAEI_ROLE_GUIDES[primaryBird].letter} · ${PAEI_ROLE_GUIDES[primaryBird].roleName}` : primaryMeta.discParen})
               </div>
               <div>
-                Secondary: {secondaryName} ({secondaryMeta.discParen})
+                Secondary: {secondaryName} ({paeiMatchesMain ? `${PAEI_ROLE_GUIDES[secondaryBird].letter} · ${PAEI_ROLE_GUIDES[secondaryBird].roleName}` : secondaryMeta.discParen})
               </div>
-              <div>{primaryMeta.archetypeTitle}</div>
+              <div>
+                {paeiMatchesMain && paei
+                  ? `PAEI Code: ${paei.letterCode} · ${primaryMeta.archetypeTitle}`
+                  : primaryMeta.archetypeTitle}
+              </div>
+              {paei && !paeiMatchesMain && (
+                <div className="text-[11.5px] font-sans font-medium text-[#5A2D2C] mt-0.5">
+                  Ichak Adizes Add-On: {paei.letterCode} ({paei.combinationLabel}) · See Pages 07A–07B
+                </div>
+              )}
             </div>
           </div>
 
@@ -1140,8 +1172,17 @@ export function EkasaSeedReportBook({
                   Strengths
                 </div>
                 <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
-                  <div>{primaryMeta.strengths[0]}</div>
-                  <div>{primaryMeta.strengths[1]}</div>
+                  {paeiMatchesMain && paei ? (
+                    <>
+                      <div className="font-semibold">{paei.combinationStrength}</div>
+                      <div>{PAEI_ROLE_GUIDES[primaryBird].strengths}</div>
+                    </>
+                  ) : (
+                    <>
+                      <div>{primaryMeta.strengths[0]}</div>
+                      <div>{primaryMeta.strengths[1]}</div>
+                    </>
+                  )}
                 </div>
               </div>
               <div>
@@ -1166,6 +1207,11 @@ export function EkasaSeedReportBook({
                 {pairLabel}
                 <br />
                 Personality
+                {paeiMatchesMain && paei && (
+                  <div className="mt-1 text-[11px] font-mono tracking-wider text-[#FDE68A]">
+                    {paei.letterCode}
+                  </div>
+                )}
               </div>
               <div className="w-3 h-[2px] bg-slate-400" />
               <div className="w-4 h-[230px] border-y-2 border-l-2 border-slate-400 rounded-l-md" />
@@ -1178,8 +1224,17 @@ export function EkasaSeedReportBook({
                   Communication
                 </div>
                 <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
-                  <div>{primaryMeta.communication[0]}</div>
-                  <div>{primaryMeta.communication[1]}</div>
+                  {paeiMatchesMain && paei ? (
+                    <>
+                      <div>{PAEI_ROLE_GUIDES[primaryBird].talkPaceAndFocus}</div>
+                      <div>{PAEI_ROLE_GUIDES[primaryBird].discussionTactic}</div>
+                    </>
+                  ) : (
+                    <>
+                      <div>{primaryMeta.communication[0]}</div>
+                      <div>{primaryMeta.communication[1]}</div>
+                    </>
+                  )}
                 </div>
               </div>
               <div>
@@ -1193,11 +1248,20 @@ export function EkasaSeedReportBook({
               </div>
               <div>
                 <div className="rounded-full py-1.5 px-4 text-white text-[13px] font-sans font-semibold bg-[#5CA22D]">
-                  Growth Areas
+                  Grows Further By
                 </div>
                 <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
-                  <div>{primaryMeta.growthAreas[0]}</div>
-                  <div>{primaryMeta.growthAreas[1]}</div>
+                  {paeiMatchesMain && paei ? (
+                    <>
+                      <div className="font-semibold">{paei.combinationGrowsFurtherBy}</div>
+                      <div>{primaryMeta.growthAreas[1]}</div>
+                    </>
+                  ) : (
+                    <>
+                      <div>{primaryMeta.growthAreas[0]}</div>
+                      <div>{primaryMeta.growthAreas[1]}</div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -1264,6 +1328,389 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+
+      {/* ==================== PAGE 7A (RAW PAEI OUTPUT): BEHAVIOURAL SCORECARD & TRAIT EVIDENCE ==================== */}
+      {paei && (
+        <ParchmentPage id="report-page-07a" pageNumber={pageNum(7) + 1}>
+          <div className="flex-1 flex flex-col justify-between pt-0.5 text-[#1F1A18] font-sans">
+            <div className="space-y-3.5">
+              {/* Header */}
+              <div className="text-center">
+                <h2 className="text-[22px] font-serif font-bold" style={{ color: '#8A1219' }}>
+                  {firstName} — Behavioural Personality &amp; PAEI Scorecard
+                </h2>
+                <div className="text-[11px] text-[#5C4B42] mt-0.5">
+                  Direct output from 24-Question {paei.questionSetVersion === 'students_v1' ? 'EKASA Seed Student' : 'Adult & Professional'} Behavioural Questionnaire
+                  {paei.assessedDate ? ` · Assessed ${paei.assessedDate}` : ''}
+                  {paei.counsellorName ? ` · Verified by ${paei.counsellorName}` : ''}
+                </div>
+              </div>
+
+              {/* PAEI Code & Combination Banner */}
+              <div className="grid grid-cols-12 gap-2.5 items-stretch">
+                <div
+                  className="col-span-4 rounded-xl px-3.5 py-2.5 text-white flex flex-col justify-center text-center"
+                  style={{ backgroundColor: '#7A1822' }}
+                >
+                  <div className="text-[9.5px] uppercase tracking-widest text-[#FDE68A] font-semibold">
+                    PAEI Letter Code
+                  </div>
+                  <div className="text-[24px] font-mono font-bold tracking-wider leading-tight mt-0.5">
+                    {paei.letterCode}
+                  </div>
+                  <div className="text-[11px] font-semibold text-white/95 mt-0.5">
+                    {paei.combinationLabel}
+                  </div>
+                </div>
+                <div className="col-span-8 rounded-xl px-3.5 py-2.5 bg-[#F6ECE1] border border-[#DEC9B1] flex flex-col justify-between">
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div>
+                      <span className="font-bold text-[#7A1822]">Natural Strength: </span>
+                      <span>{paei.combinationStrength}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-[#7A1822]">Grows Further By: </span>
+                      <span>{paei.combinationGrowsFurtherBy}</span>
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-[#3B2E28] mt-1.5 pt-1.5 border-t border-[#E4D3BE] leading-snug">
+                    {paei.reportSummaryWording}
+                  </div>
+                </div>
+              </div>
+
+              {/* Raw Four-Role Score Table (6 to 30) */}
+              <div>
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr style={{ backgroundColor: '#7A1822', color: '#FFFFFF' }}>
+                      <th className="py-1.5 px-2.5 text-left font-semibold border border-[#7A1822]">Bird &amp; Role</th>
+                      <th className="py-1.5 px-2 text-center font-semibold border border-[#7A1822]">Code</th>
+                      <th className="py-1.5 px-2.5 text-left font-semibold border border-[#7A1822]">Natural (Inner) Score</th>
+                      <th className="py-1.5 px-2 text-center font-semibold border border-[#7A1822]">Level</th>
+                      <th className="py-1.5 px-2.5 text-left font-semibold border border-[#7A1822]">Core Question</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {PAEI_ROLE_ORDER.map((bird, idx) => {
+                      const g = PAEI_ROLE_GUIDES[bird];
+                      const score = paei.scores[bird];
+                      const tier = paei.tiers[bird];
+                      const pct = Math.min(100, Math.round((score / 30) * 100));
+                      const roleTag =
+                        bird === paei.primaryBird
+                          ? 'Primary'
+                          : bird === paei.secondaryBird && paei.primaryBird !== paei.secondaryBird
+                            ? 'Secondary'
+                            : '';
+                      return (
+                        <tr
+                          key={bird}
+                          style={{ backgroundColor: idx % 2 === 0 ? '#FBF5EA' : '#F4EAD8' }}
+                        >
+                          <td className="py-1.5 px-2.5 border border-[#DFCEB6] font-semibold">
+                            {g.displayName} — {g.roleName}
+                            {roleTag && (
+                              <span className="ml-1.5 text-[9.5px] font-bold uppercase text-[#7A1822]">
+                                ({roleTag})
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2 border border-[#DFCEB6] text-center font-mono font-bold text-[#7A1822]">
+                            ({g.letter})
+                          </td>
+                          <td className="py-1.5 px-2.5 border border-[#DFCEB6]">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold w-11 shrink-0 tabular-nums">
+                                {score} / 30
+                              </span>
+                              <div className="flex-1 h-2 rounded-full bg-[#E5D6BE] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${pct}%`,
+                                    backgroundColor: tier === 'strong' ? '#7A1822' : tier === 'adequate' ? '#1E3A5F' : '#B47B38',
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-1.5 px-2 border border-[#DFCEB6] text-center font-semibold capitalize">
+                            {tier === 'strong' ? 'Strong (23–30)' : tier === 'adequate' ? 'Adequate (14–22)' : 'Gap (6–13)'}
+                          </td>
+                          <td className="py-1.5 px-2.5 border border-[#DFCEB6] text-[#4A3D36]">
+                            {g.job} ({g.asks})
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+
+                {paei.outerComparison && (
+                  <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#EEF4F2] border border-[#B9D5CE] text-[10.5px] flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[#0F5A53]">
+                        Current (Outer — {paei.outerComparison.raterRole}):
+                      </span>{' '}
+                      <span>
+                        {paei.outerComparison.combinationLabel} ({paei.outerComparison.letterCode})
+                      </span>
+                    </div>
+                    <div className="font-mono text-[10px] text-[#0F5A53] tabular-nums">
+                      P:{paei.outerComparison.scores.Eagle} · A:{paei.outerComparison.scores.Owl} · E:{paei.outerComparison.scores.Peacock} · I:{paei.outerComparison.scores.Dove}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Raw 12 Confirmed Traits + What You Should See */}
+              <div>
+                <div className="text-[11.5px] font-serif font-bold mb-1" style={{ color: '#7A1822' }}>
+                  Confirmed 12 Traits &amp; Observable Behavioural Cues
+                </div>
+                <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 text-[10.5px]">
+                  {paei.confirmedTraits.map((item, idx) => (
+                    <div
+                      key={`${item.trait}-${idx}`}
+                      className="flex items-baseline justify-between gap-1.5 px-2.5 py-1 rounded border border-[#E4D3BE] bg-[#FBF5EA]"
+                    >
+                      <span className="font-bold text-[#221A17] shrink-0">
+                        {idx + 1}. {item.trait}
+                      </span>
+                      <span className="text-[#4F4038] text-right truncate">
+                        {item.cue}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Counsellor Verified Real-Life Examples (Raw Output) */}
+              {paei.realLifeExamples &&
+                Object.values(paei.realLifeExamples).some((v) => Boolean(v && v.trim())) && (
+                  <div className="rounded-lg border border-[#DEC9B1] bg-[#F8EFE2] px-3 py-2 space-y-1">
+                    <div className="text-[11px] font-serif font-bold" style={{ color: '#7A1822' }}>
+                      Counsellor-Verified Real-Life Examples
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] leading-snug text-[#2D241F]">
+                      {paei.realLifeExamples.eagle?.trim() && (
+                        <div>
+                          <span className="font-bold">Eagle (P): </span>
+                          {paei.realLifeExamples.eagle.trim()}
+                        </div>
+                      )}
+                      {paei.realLifeExamples.kingfisher?.trim() && (
+                        <div>
+                          <span className="font-bold">Kingfisher (A): </span>
+                          {paei.realLifeExamples.kingfisher.trim()}
+                        </div>
+                      )}
+                      {paei.realLifeExamples.peacock?.trim() && (
+                        <div>
+                          <span className="font-bold">Peacock (E): </span>
+                          {paei.realLifeExamples.peacock.trim()}
+                        </div>
+                      )}
+                      {paei.realLifeExamples.dove?.trim() && (
+                        <div>
+                          <span className="font-bold">Dove (I): </span>
+                          {paei.realLifeExamples.dove.trim()}
+                        </div>
+                      )}
+                      {paei.realLifeExamples.leastLikeMe?.trim() && (
+                        <div className="col-span-2 pt-0.5 border-t border-[#E4D3BE]">
+                          <span className="font-bold">Least-Like-Me Note: </span>
+                          {paei.realLifeExamples.leastLikeMe.trim()}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+            </div>
+
+            {/* Footer Reflection Talking Point & Consent Status */}
+            <div className="pt-2 border-t border-[#DFCEB6] flex items-center justify-between gap-3 text-[9.5px] text-[#5C4B42]">
+              <div>
+                {paei.reflectionTalkingPoint && (
+                  <span>
+                    Traditional Reflection Talking Point (Face/Handwriting/Horoscope):{' '}
+                    <strong>{paei.reflectionTalkingPoint.label}</strong> (kept separate from questionnaire score)
+                  </span>
+                )}
+              </div>
+              <div className="shrink-0 font-mono">
+                Consent: {paei.consentObtained ? 'Verified' : 'Recorded'}
+                {paei.ageGroup === 'student_under_18'
+                  ? ` · Guardian: ${paei.guardianConsentObtained ? 'Verified' : 'Pending'}`
+                  : ''}
+              </div>
+            </div>
+          </div>
+        </ParchmentPage>
+      )}
+
+      {/* ==================== PAGE 7B (RAW PAEI OUTPUT): WORKING, LEADING & COMMUNICATING ==================== */}
+      {paei && (
+        <ParchmentPage id="report-page-07b" pageNumber={pageNum(7) + 2}>
+          <div className="flex-1 flex flex-col justify-between pt-0.5 text-[#1F1A18] font-sans">
+            <div className="space-y-3.5">
+              {/* Header */}
+              <div className="text-center">
+                <h2 className="text-[22px] font-serif font-bold" style={{ color: '#8A1219' }}>
+                  {firstName} — How You Work, Lead &amp; Communicate
+                </h2>
+                <div className="text-[11px] text-[#5C4B42] mt-0.5">
+                  Practical PAEI Four-Bird Interaction Guide for {paei.combinationLabel} ({paei.letterCode})
+                </div>
+              </div>
+
+              {/* 1. How to Work With Your Style (Do / Avoid) */}
+              <div>
+                <div className="text-[12px] font-serif font-bold mb-1" style={{ color: '#7A1822' }}>
+                  How to Work Best With Each Style
+                </div>
+                <table className="w-full border-collapse text-[10.5px]">
+                  <thead>
+                    <tr style={{ backgroundColor: '#7A1822', color: '#FFFFFF' }}>
+                      <th className="py-1.5 px-2 text-left border border-[#7A1822] w-[22%]">Style</th>
+                      <th className="py-1.5 px-2 text-left border border-[#7A1822] w-[42%]">Do</th>
+                      <th className="py-1.5 px-2 text-left border border-[#7A1822] w-[36%]">Avoid</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {PAEI_ROLE_ORDER.map((bird, idx) => {
+                      const g = PAEI_ROLE_GUIDES[bird];
+                      const isYours = bird === paei.primaryBird || bird === paei.secondaryBird;
+                      return (
+                        <tr
+                          key={`work-${bird}`}
+                          style={{
+                            backgroundColor: isYours
+                              ? '#F3E3D1'
+                              : idx % 2 === 0
+                                ? '#FBF5EA'
+                                : '#F6EFE1',
+                          }}
+                        >
+                          <td className="py-1.5 px-2 border border-[#DFCEB6] font-bold">
+                            {g.letter} ({g.displayName})
+                            {bird === paei.primaryBird && (
+                              <div className="text-[9px] uppercase text-[#7A1822]">Your Primary</div>
+                            )}
+                            {bird === paei.secondaryBird && bird !== paei.primaryBird && (
+                              <div className="text-[9px] uppercase text-[#0F5A53]">Your Secondary</div>
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2 border border-[#DFCEB6] leading-snug">{g.doTips}</td>
+                          <td className="py-1.5 px-2 border border-[#DFCEB6] leading-snug">{g.avoidTips}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 2. Communication Pace, Clues & Discussion Tactics */}
+              <div>
+                <div className="text-[12px] font-serif font-bold mb-1" style={{ color: '#7A1822' }}>
+                  How Each Style Talks &amp; Discussion Tactics
+                </div>
+                <table className="w-full border-collapse text-[10.5px]">
+                  <thead>
+                    <tr style={{ backgroundColor: '#7A1822', color: '#FFFFFF' }}>
+                      <th className="py-1.5 px-2 text-left border border-[#7A1822] w-[18%]">Role</th>
+                      <th className="py-1.5 px-2 text-left border border-[#7A1822] w-[24%]">Pace &amp; Focus</th>
+                      <th className="py-1.5 px-2 text-left border border-[#7A1822] w-[28%]">Communication Clues</th>
+                      <th className="py-1.5 px-2 text-left border border-[#7A1822] w-[30%]">Discussion Tactic</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {PAEI_ROLE_ORDER.map((bird, idx) => {
+                      const g = PAEI_ROLE_GUIDES[bird];
+                      const isYours = bird === paei.primaryBird || bird === paei.secondaryBird;
+                      return (
+                        <tr
+                          key={`talk-${bird}`}
+                          style={{
+                            backgroundColor: isYours
+                              ? '#F3E3D1'
+                              : idx % 2 === 0
+                                ? '#FBF5EA'
+                                : '#F6EFE1',
+                          }}
+                        >
+                          <td className="py-1.5 px-2 border border-[#DFCEB6] font-bold">
+                            {g.letter} · {g.displayName}
+                          </td>
+                          <td className="py-1.5 px-2 border border-[#DFCEB6]">{g.talkPaceAndFocus}</td>
+                          <td className="py-1.5 px-2 border border-[#DFCEB6] leading-snug">{g.talkClues}</td>
+                          <td className="py-1.5 px-2 border border-[#DFCEB6] leading-snug">{g.discussionTactic}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 3. Strengths vs When Overdone + How Your Primary Style Sees Others */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-[#DEC9B1] bg-[#FBF5EA] p-2.5 space-y-1.5">
+                  <div className="text-[11px] font-serif font-bold" style={{ color: '#7A1822' }}>
+                    Your Strengths vs Watch-Outs When Overdone
+                  </div>
+                  {(paei.primaryBird === paei.secondaryBird
+                    ? [paei.primaryBird]
+                    : [paei.primaryBird, paei.secondaryBird]
+                  ).map((bird) => {
+                    const g = PAEI_ROLE_GUIDES[bird];
+                    return (
+                      <div key={`risk-${bird}`} className="text-[10.5px] leading-snug border-t border-[#E6D7C0] pt-1.5 first:border-t-0 first:pt-0">
+                        <div className="font-bold text-[#221A17]">
+                          {g.displayName} ({g.letter} — {g.roleName})
+                        </div>
+                        <div>
+                          <span className="font-semibold text-[#0F5A53]">Strengths:</span> {g.strengths}
+                        </div>
+                        <div>
+                          <span className="font-semibold text-[#8A1219]">Watch-out:</span> {g.whenOverdone}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-lg border border-[#DEC9B1] bg-[#FBF5EA] p-2.5 space-y-1.5">
+                  <div className="text-[11px] font-serif font-bold" style={{ color: '#7A1822' }}>
+                    How Your Primary Style ({PAEI_ROLE_GUIDES[paei.primaryBird].displayName}) Sees Others
+                  </div>
+                  <div className="space-y-1 text-[10.5px] leading-snug">
+                    {PAEI_ROLE_ORDER.map((targetBird) => {
+                      const tg = PAEI_ROLE_GUIDES[targetBird];
+                      return (
+                        <div key={`lens-${targetBird}`} className="flex justify-between gap-2 border-b border-[#EDE1CF] pb-1 last:border-b-0">
+                          <span className="font-semibold shrink-0">
+                            Sees {tg.displayName} ({tg.letter}):
+                          </span>
+                          <span className="text-right text-[#4A3D36]">
+                            {PAEI_ROLE_GUIDES[paei.primaryBird].seesOthers[targetBird]}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Transparency & Privacy Note (PDF Section 6.5) */}
+            <div className="rounded-lg bg-[#F5ECDF] border border-[#DEC9B1] px-3 py-2 text-[9.5px] leading-relaxed text-[#4F4038]">
+              <span className="font-bold text-[#7A1822]">Transparency &amp; Ethical Use Note: </span>
+              The Four-Bird personality type, PAEI letter code, and 12 traits on Pages 5–7B come directly from your 24-question behavioural questionnaire and counsellor verification. Handwriting, Palmistry, Astrology, Numerology, and Chakra sections in this booklet are presented strictly as traditional reflection pages, not personality tests or predictions. Never use a bird profile to hire, fire, promote, or stream anyone.
+            </div>
+          </div>
+        </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 8: BRAIN DOMINANCE SCORE ==================== */}
       <ParchmentPage id="report-page-08" pageNumber={pageNum(8)}>
