@@ -3,6 +3,8 @@ import { Upload } from 'lucide-react';
 import {
   BIRD_ARCHETYPE_PROFILES,
   DEFAULT_REPORT_BRAND_CONFIG,
+  formatBirdName,
+  formatBirdPairLabel,
   type AssessmentMediaId,
   type AssessmentMediaRecord,
   type BirdType,
@@ -13,14 +15,13 @@ import {
 import eagleBirdImg from '../assets/images/bird_eagle_emblem_1797682543064.jpg';
 import peacockBirdImg from '../assets/images/bird_peacock_emblem_1797682544470.jpg';
 import doveBirdImg from '../assets/images/bird_dove_emblem_1797682546362.jpg';
-import owlBirdImg from '../assets/images/bird_owl_emblem_1797682547550.jpg';
-import { EkasaMainLogo, PoweredByApw } from './BrandMarks';
+import kingfisherBirdImg from '../assets/images/bird_kingfisher_emblem_1797927322722.jpg';
 
 export const EKASA_BIRD_ARTWORK: Record<BirdType, string> = {
   Eagle: eagleBirdImg,
   Peacock: peacockBirdImg,
   Dove: doveBirdImg,
-  Owl: owlBirdImg,
+  Owl: kingfisherBirdImg,
 };
 
 export interface ReportPageNavItem {
@@ -33,18 +34,33 @@ export function getEkasaReportOutline(includeBrandPages: boolean): ReportPageNav
   const items: ReportPageNavItem[] = [];
   let p = 0;
   if (includeBrandPages) {
-    items.push({ anchorId: 'report-page-cover', shortLabel: 'Cover', pageNumber: ++p });
-    items.push({ anchorId: 'report-page-welcome', shortLabel: 'Welcome', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-01', shortLabel: '01 Cover', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-02', shortLabel: '02 Welcome', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-03', shortLabel: '03 Congrats', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-04', shortLabel: '04 Founders', pageNumber: ++p });
   }
-  items.push({ anchorId: 'report-page-01', shortLabel: '01 Identity', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-02', shortLabel: '02 Four-Bird', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-03', shortLabel: '03 Brain & VAK', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-04', shortLabel: '04 Leadership & IACEQ', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-05', shortLabel: '05 Careers & Skills', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-06', shortLabel: '06 Evidence & Models', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-07', shortLabel: '07 Astrology & Numerology', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-08', shortLabel: '08 Dasha Roadmap', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-09', shortLabel: '09 Action & Sign-Off', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-05', shortLabel: '05 Profile', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-06', shortLabel: '06 Personality', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-07', shortLabel: '07 12 Traits', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-08', shortLabel: '08 Brain Split', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-09', shortLabel: '09 Learning', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-10', shortLabel: '10 VAK Method', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-11', shortLabel: '11 Leadership', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-12', shortLabel: '12 Hobbies', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-13', shortLabel: '13 Skills', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-14', shortLabel: '14 IEACS', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-15', shortLabel: '15 Handwriting', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-16', shortLabel: '16 Dasha', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-17', shortLabel: '17 Current Phase', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-18', shortLabel: '18 Numerology', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-19', shortLabel: '19 7 Chakras', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-20', shortLabel: '20 Growth', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-21', shortLabel: '21 Career & Life', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-22', shortLabel: '22 Word Picture', pageNumber: ++p });
+  items.push({ anchorId: 'report-page-23', shortLabel: '23 Notes', pageNumber: ++p });
+  if (includeBrandPages) {
+    items.push({ anchorId: 'report-page-24', shortLabel: '24 Back Cover', pageNumber: ++p });
+  }
   return items;
 }
 
@@ -71,276 +87,444 @@ interface EkasaSeedReportBookProps {
   onQuickUploadMedia?: (mediaId: 'face' | 'handwriting', file: File) => Promise<void>;
 }
 
-const BIRD_ORDER: BirdType[] = ['Eagle', 'Peacock', 'Dove', 'Owl'];
-
-const BIRD_BAR_COLORS: Record<BirdType, string> = {
-  Eagle: '#800F19',
-  Peacock: '#C9A34E',
-  Dove: '#0F6B4E',
-  Owl: '#3B282C',
+const BIRD_ARCHETYPE_META: Record<
+  BirdType,
+  {
+    discParen: string;
+    archetypeTitle: string;
+    coreTraits: [string, string];
+    strengths: [string, string];
+    leadership: [string, string];
+    communication: [string, string];
+    bestSuitedFor: [string, string];
+    growthAreas: [string, string];
+    coreLifeTheme: string;
+    careerHeadline: string;
+    relationshipStyle: string[];
+    lifeSkillsExtra: string;
+    affirmation: string;
+    quote: string;
+  }
+> = {
+  Eagle: {
+    discParen: 'Dominant',
+    archetypeTitle: 'The Decisive Visionary',
+    coreTraits: ['Goal-driven and decisive', 'Bold, focused and independent'],
+    strengths: ['Sees the big picture fast', 'Turns vision into decisive action'],
+    leadership: ['Leads from the front with clarity', 'Takes ownership under pressure'],
+    communication: ['Direct, crisp and purposeful', 'Values outcomes over small talk'],
+    bestSuitedFor: ['Executive strategy, founding ventures', 'operations and high-stakes leadership'],
+    growthAreas: ['Pause to hear every viewpoint', 'Pair speed with steady empathy'],
+    coreLifeTheme: 'Envision → Decide → Execute → Elevate Others',
+    careerHeadline:
+      'Lead, Strategise, Execute: you are naturally suited to roles that need bold ownership, sharp direction and decisive outcomes.',
+    relationshipStyle: [
+      'Protective, loyal and direct.',
+      'Values honesty, respect and shared ambition.',
+      'Grows by slowing down to listen deeply.',
+    ],
+    lifeSkillsExtra: 'Strong decision-maker and natural problem-solver.',
+    affirmation: 'I lead with clear vision, act with courage, and uplift those around me every day.',
+    quote: 'I lead with clarity and empower with strength.',
+  },
+  Peacock: {
+    discParen: 'Influential',
+    archetypeTitle: 'The Radiant Catalyst',
+    coreTraits: ['Expressive and enthusiastic', 'Warm, imaginative and social'],
+    strengths: ['Inspires people and sparks ideas', 'Builds lively, trusting connections'],
+    leadership: ['Leads with energy and encouragement', 'Rallies teams around a shared story'],
+    communication: ['Vibrant, engaging and persuasive', 'Brings colour and clarity to rooms'],
+    bestSuitedFor: ['Brand storytelling, creative direction', 'public speaking and people leadership'],
+    growthAreas: ['Anchor big ideas in simple plans', 'Finish key priorities before starting new ones'],
+    coreLifeTheme: 'Imagine → Express → Inspire → Follow Through',
+    careerHeadline:
+      'Create, Inspire, Connect: you are naturally suited to roles that thrive on original expression, human warmth and visible impact.',
+    relationshipStyle: [
+      'Warm, open-hearted and expressive.',
+      'Values joy, appreciation and genuine connection.',
+      'Grows through quiet reflection and steady follow-through.',
+    ],
+    lifeSkillsExtra: 'Natural communicator and creative energiser.',
+    affirmation: 'I express my authentic voice with joy, focus my creativity, and inspire lasting trust.',
+    quote: 'I inspire with warmth and bring bright ideas to life.',
+  },
+  Dove: {
+    discParen: 'Steady',
+    archetypeTitle: 'The Harmonious Anchor',
+    coreTraits: ['Warm, steady and empathetic', 'Loyal, calm and cooperative'],
+    strengths: ['Creates safety and deep trust', 'Listens with genuine understanding'],
+    leadership: ['Leads with empathy and steadiness', 'Builds cohesive, loyal teams'],
+    communication: ['Gentle, thoughtful and supportive', 'Brings calm clarity to tension'],
+    bestSuitedFor: ['Counselling, people culture, healthcare', 'education and client stewardship'],
+    growthAreas: ['Voice your boundaries with confidence', 'Embrace timely change without hesitation'],
+    coreLifeTheme: 'Listen → Nurture → Align → Lead with Calm',
+    careerHeadline:
+      'Support, Harmonise, Guide: you are naturally suited to roles that value deep trust, steady execution and meaningful human impact.',
+    relationshipStyle: [
+      'Warm, devoted and deeply empathetic.',
+      'Values harmony, loyalty and emotional sincerity.',
+      'Grows by voicing personal needs clearly.',
+    ],
+    lifeSkillsExtra: 'Dependable team anchor and thoughtful peacemaker.',
+    affirmation: 'I honour my calm strength, speak my truth gently, and create harmony wherever I go.',
+    quote: 'I bring steady calm and care to every space I enter.',
+  },
+  Owl: {
+    discParen: 'Compliant',
+    archetypeTitle: 'The Precise Analyst',
+    coreTraits: ['Methodical and analytical', 'Calm, precise and careful'],
+    strengths: ['Spots risks and patterns early', 'Loves clear, working systems'],
+    leadership: ['Leads with evidence and logic', 'Decides after checking facts'],
+    communication: ['Measured, clear and accurate', 'Speaks when it adds value'],
+    bestSuitedFor: ['Architecture, research, audit', 'and quality assurance'],
+    growthAreas: ['Decide sooner with enough data', 'Stay flexible as rules shift'],
+    coreLifeTheme: 'Observe → Analyse → Decide → Share with Care',
+    careerHeadline:
+      'Analyse, Design, Assure: you are naturally suited to roles that need careful thinking, sound systems and accurate results.',
+    relationshipStyle: [
+      'Calm, loyal and thoughtful.',
+      'Values trust and honesty.',
+      'Grows by sharing feelings openly.',
+    ],
+    lifeSkillsExtra: 'Strong planner and deep researcher.',
+    affirmation: 'I think with clarity, decide with confidence, and grow stronger every day.',
+    quote: 'I think with clarity and share with warmth.',
+  },
 };
 
-function formatOrdinalDate(dateInput?: string): string {
+const ARCHETYPE_12_TRAITS: Record<BirdType, string[]> = {
+  Eagle: [
+    'Decisive', 'Visionary', 'Focused',
+    'Driven', 'Independent', 'Strategic',
+    'Bold', 'Resourceful', 'Direct',
+    'Resilient', 'Ambitious', 'Action-led',
+  ],
+  Peacock: [
+    'Expressive', 'Creative', 'Warm',
+    'Optimistic', 'Charismatic', 'Imaginative',
+    'Social', 'Inspiring', 'Vibrant',
+    'Persuasive', 'Playful', 'Collaborative',
+  ],
+  Dove: [
+    'Empathetic', 'Calm', 'Loyal',
+    'Supportive', 'Patient', 'Harmonious',
+    'Dependable', 'Kind', 'Thoughtful',
+    'Grounded', 'Cooperative', 'Trustworthy',
+  ],
+  Owl: [
+    'Analytical', 'Thoughtful', 'Disciplined',
+    'Precise', 'Careful', 'Accurate',
+    'Logical', 'Methodical', 'Systematic',
+    'Organised', 'Detail-minded', 'Reserved',
+  ],
+};
+
+const TRAIT_CIRCLE_COLORS = [
+  '#DCFCE7', '#E0F2FE', '#E5E0F0',
+  '#DEC2D5', '#E0F2FE', '#E8CEB6',
+  '#FCE99F', '#FDD0C2', '#EED3DF',
+  '#F5A9E5', '#E5E3FA', '#C7E7DB',
+];
+
+const HOBBY_BAR_COLORS = ['#8A1219', '#DC7F2C', '#8249D6', '#179982', '#D6429D'];
+
+function getFirstName(fullName: string): string {
+  const clean = (fullName || 'Client').trim();
+  return clean.split(/\s+/)[0] || clean;
+}
+
+function formatReadableDate(dateInput?: string): string {
   if (!dateInput) return '—';
   const d = /^\d{4}-\d{2}-\d{2}$/.test(dateInput)
     ? new Date(`${dateInput}T00:00:00`)
     : new Date(dateInput);
   if (Number.isNaN(d.getTime())) return dateInput;
   const day = d.getDate();
-  const suffix =
-    day % 10 === 1 && day !== 11
-      ? 'st'
-      : day % 10 === 2 && day !== 12
-        ? 'nd'
-        : day % 10 === 3 && day !== 13
-          ? 'rd'
-          : 'th';
   const month = d.toLocaleString('en-US', { month: 'long' });
-  return `${String(day).padStart(2, '0')}${suffix} ${month}, ${d.getFullYear()}`;
+  return `${day} ${month} ${d.getFullYear()}`;
 }
 
-function GoldCornerOrnament({ className = '' }: { className?: string }) {
+function computeDestinyMathBreakdown(birthDate: string, lifePathNumber: number): string {
+  const digits = birthDate.replace(/\D/g, '');
+  if (digits.length !== 8) return `Life Path Number: ${lifePathNumber}`;
+  // Format DDMMYYYY from YYYYMMDD
+  const y = digits.slice(0, 4);
+  const m = digits.slice(4, 6);
+  const d = digits.slice(6, 8);
+  const ordered = `${d}${m}${y}`.split('').map(Number);
+  const sum = ordered.reduce((a, b) => a + b, 0);
+  if (sum < 10) return `${ordered.join(' + ')} = ${sum}`;
+  const step2 = String(sum).split('').map(Number);
+  const finalVal = step2.reduce((a, b) => a + b, 0);
+  return `${ordered.join(' + ')} = ${sum} → ${step2.join(' + ')} = ${finalVal}`;
+}
+
+function GoldFlourishCorner({ className = '' }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 110 110"
-      className={`w-16 h-16 pointer-events-none select-none ${className}`}
+      viewBox="0 0 140 140"
+      className={`w-[104px] h-[104px] pointer-events-none select-none ${className}`}
       fill="none"
       aria-hidden="true"
     >
+      {/* Top-left ornate botanical scroll matching EKASA parchment */}
       <path
-        d="M8 102V26C8 14 14 8 26 8H102"
-        stroke="#C9A34E"
-        strokeWidth="1.6"
+        d="M12 132 L12 36 C12 18 18 12 36 12 L132 12"
+        stroke="#C9A24B"
+        strokeWidth="1.5"
         strokeLinecap="round"
       />
       <path
-        d="M15 86V30C15 20 20 15 30 15H86"
-        stroke="#DFC076"
-        strokeWidth="0.9"
+        d="M12 52 C24 44 26 24 46 22 C60 20 68 32 58 40 C50 46 39 38 45 30"
+        stroke="#B88D32"
+        strokeWidth="2"
         strokeLinecap="round"
       />
       <path
-        d="M12 36C18 30 27 30 31 23C35 16 43 12 50 14C43 20 40 28 32 33C24 37 21 45 16 52C12 46 10 40 12 36Z"
-        fill="#C9A34E"
-        fillOpacity="0.22"
-        stroke="#9E7828"
-        strokeWidth="1.1"
+        d="M52 12 C44 24 24 26 22 46 C20 60 32 68 40 58 C46 50 38 39 30 45"
+        stroke="#B88D32"
+        strokeWidth="2"
+        strokeLinecap="round"
       />
-      <circle cx="102" cy="8" r="2.4" fill="#C9A34E" />
-      <circle cx="8" cy="102" r="2.4" fill="#C9A34E" />
+      <path
+        d="M20 20 C30 14 44 16 52 24 M20 20 C14 30 16 44 24 52"
+        stroke="#D8B665"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <circle cx="12" cy="84" r="3" fill="#D5B25C" />
+      <circle cx="84" cy="12" r="3" fill="#D5B25C" />
+      <polygon points="12,126 15.5,132 12,138 8.5,132" fill="#E3C474" />
+      <polygon points="126,12 132,15.5 138,12 132,8.5" fill="#E3C474" />
     </svg>
   );
 }
 
-function SectionHeading({
-  kicker,
-  title,
-  metaRight,
-}: {
-  kicker: string;
-  title: string;
-  metaRight?: string;
-}) {
-  return (
-    <div className="border-b border-[#D8C39A] pb-2.5 mb-3.5 flex items-end justify-between gap-4">
-      <div>
-        <div className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-[#8E6A1E]">
-          {kicker}
-        </div>
-        <h2 className="text-[22px] font-bold text-[#800F19] ekasa-book-serif leading-tight mt-0.5">
-          {title}
-        </h2>
-      </div>
-      {metaRight && (
-        <div className="text-right text-[11px] font-sans font-semibold text-[#570A12] shrink-0">
-          {metaRight}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function EkasaParchmentPage({
-  anchorId,
+function ParchmentPage({
+  id,
   pageNumber,
-  totalPages,
-  footerLabel,
   children,
 }: {
-  anchorId: string;
+  id: string;
   pageNumber: number;
-  totalPages: number;
-  footerLabel: string;
   children: ReactNode;
 }) {
   return (
     <section
-      id={anchorId}
-      className="ekasa-page ekasa-book-serif flex flex-col justify-between px-10 py-8 scroll-mt-4"
+      id={id}
+      className="ekasa-page ekasa-book-serif flex flex-col justify-between px-[16mm] pt-[15mm] pb-[11mm]"
+      style={{ backgroundColor: '#FDF8EE', color: '#221C1B' }}
     >
-      <GoldCornerOrnament className="absolute top-2 left-2" />
-      <GoldCornerOrnament className="absolute top-2 right-2 -scale-x-100" />
-      <GoldCornerOrnament className="absolute bottom-2 left-2 -scale-y-100" />
-      <GoldCornerOrnament className="absolute bottom-2 right-2 -scale-x-100 -scale-y-100" />
+      <GoldFlourishCorner className="absolute top-[5mm] left-[5mm]" />
+      <GoldFlourishCorner className="absolute top-[5mm] right-[5mm] -scale-x-100" />
+      <GoldFlourishCorner className="absolute bottom-[5mm] left-[5mm] -scale-y-100" />
+      <GoldFlourishCorner className="absolute bottom-[5mm] right-[5mm] -scale-x-100 -scale-y-100" />
 
       <div className="relative z-10 flex-1 flex flex-col">{children}</div>
 
-      <div className="relative z-10 pt-2.5 mt-2 border-t border-[#E1D1B0] flex items-center justify-between gap-3 text-[10px] font-sans text-[#6B5A4D]">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <PoweredByApw variant="inline" className="shrink-0" />
-          <span className="text-[#C9A34E]" aria-hidden="true">·</span>
-          <span className="truncate">{footerLabel}</span>
-        </div>
-        <span className="font-mono font-semibold text-[#800F19] tabular-nums shrink-0">
-          Page {pageNumber} / {totalPages}
-        </span>
-      </div>
+      <footer className="relative z-10 pt-2 text-center text-[13px] font-serif text-[#2C2422] tabular-nums">
+        {pageNumber}
+      </footer>
     </section>
   );
 }
 
-function SplitBrainGraphic({ leftPct, rightPct }: { leftPct: number; rightPct: number }) {
+function StarDivider() {
   return (
-    <div className="relative flex items-center justify-center my-1.5">
-      <div className="w-20 h-20 rounded-full bg-[#FBF1F2] border-2 border-[#800F19] flex flex-col items-center justify-center -mr-3 z-10 shadow-xs">
-        <span className="text-base font-bold text-[#800F19] font-mono tabular-nums">{leftPct}%</span>
-        <span className="text-[8.5px] font-sans font-bold uppercase tracking-wider text-[#570A12]">
-          Left Brain
-        </span>
+    <div className="flex items-center justify-center gap-3 my-4 px-8">
+      <div className="flex-1 h-[1.4px] bg-[#2C2422]" />
+      <div className="flex items-center gap-2 text-[#2C2422] text-[13px] leading-none">
+        <span>★</span>
+        <span>★</span>
+        <span>★</span>
       </div>
-
-      <svg viewBox="0 0 220 220" className="w-40 h-40 z-20" aria-label="Left and right brain hemisphere split">
-        <path
-          d="M107 24 C74 22 46 44 42 75 C32 88 31 112 40 128 C34 148 44 176 68 188 C82 195 98 194 107 186 Z"
-          fill="#F5DDE0"
-          stroke="#800F19"
-          strokeWidth="2.4"
-        />
-        <path
-          d="M98 44 C78 46 66 58 64 74 M98 72 C76 74 58 86 56 104 M98 106 C74 108 58 122 58 140 M98 144 C78 146 66 160 72 174"
-          fill="none"
-          stroke="#800F19"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M113 24 C146 22 174 44 178 75 C188 88 189 112 180 128 C186 148 176 176 152 188 C138 195 122 194 113 186 Z"
-          fill="url(#rightBrainGoldGrad)"
-          stroke="#9E7828"
-          strokeWidth="2.4"
-        />
-        <defs>
-          <linearGradient id="rightBrainGoldGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#F9E5A3" />
-            <stop offset="100%" stopColor="#DEC06B" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M122 44 C142 46 154 58 156 74 M122 72 C144 74 162 86 164 104 M122 106 C146 108 162 122 162 140 M122 144 C142 146 154 160 148 174"
-          fill="none"
-          stroke="#8E6A1E"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      </svg>
-
-      <div className="w-20 h-20 rounded-full bg-[#FCF6E7] border-2 border-[#C9A34E] flex flex-col items-center justify-center -ml-3 z-10 shadow-xs">
-        <span className="text-base font-bold text-[#8E6A1E] font-mono tabular-nums">{rightPct}%</span>
-        <span className="text-[8.5px] font-sans font-bold uppercase tracking-wider text-[#5B4D3E]">
-          Right Brain
-        </span>
-      </div>
+      <div className="flex-1 h-[1.4px] bg-[#2C2422]" />
     </div>
   );
 }
 
-function VakDonutChart({
-  visual,
-  auditory,
-  kinesthetic,
-}: {
-  visual: number;
-  auditory: number;
-  kinesthetic: number;
-}) {
-  const r = 46;
-  const circ = 2 * Math.PI * r;
-  const vLen = (visual / 100) * circ;
-  const aLen = (auditory / 100) * circ;
-  const kLen = (kinesthetic / 100) * circ;
+function GoldFiligreeDivider() {
   return (
-    <div className="flex items-center gap-4">
-      <svg viewBox="0 0 130 130" className="w-26 h-26 shrink-0">
-        <circle cx="65" cy="65" r={r} fill="none" stroke="#EFE6D5" strokeWidth="18" />
-        <circle
-          cx="65"
-          cy="65"
-          r={r}
-          fill="none"
-          stroke="#800F19"
-          strokeWidth="18"
-          strokeDasharray={`${vLen} ${circ}`}
-          transform="rotate(-90 65 65)"
+    <svg viewBox="0 0 420 34" className="w-[300px] h-7 mx-auto my-2" fill="none" aria-hidden="true">
+      <line x1="16" y1="17" x2="112" y2="17" stroke="#C89D3D" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="12" cy="17" r="3.5" fill="#C89D3D" />
+      <line x1="308" y1="17" x2="404" y2="17" stroke="#C89D3D" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="408" cy="17" r="3.5" fill="#C89D3D" />
+      <path
+        d="M118 17 C134 5 154 6 164 17 C174 28 192 27 210 17 C228 27 246 28 256 17 C266 6 286 5 302 17"
+        stroke="#C89D3D"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M188 17 C192 5 206 3 210 13 C214 3 228 5 232 17 C224 26 214 25 210 18 C206 25 196 26 188 17 Z"
+        stroke="#B98A28"
+        strokeWidth="2"
+        fill="#F4E1AA"
+      />
+      <circle cx="144" cy="17" r="3" fill="#C89D3D" />
+      <circle cx="276" cy="17" r="3" fill="#C89D3D" />
+    </svg>
+  );
+}
+
+function CrimsonOliveBranches({ flip = false }: { flip?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 320 44"
+      className={`w-[250px] h-9 mx-auto ${flip ? 'scale-y-[-1]' : ''}`}
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Left branch */}
+      <path d="M152 34 C122 24 84 18 32 8" stroke="#8A1219" strokeWidth="1.8" strokeLinecap="round" />
+      {[
+        [136, 28, -28], [116, 23, -24], [94, 19, -20], [72, 15, -18], [50, 11, -16],
+        [124, 32, 26], [100, 29, 28], [76, 26, 30], [54, 22, 32],
+      ].map(([cx, cy, rot], idx) => (
+        <ellipse
+          key={`l-${idx}`}
+          cx={cx}
+          cy={cy}
+          rx="10"
+          ry="4.2"
+          transform={`rotate(${rot} ${cx} ${cy})`}
+          stroke="#8A1219"
+          strokeWidth="1.4"
+          fill="#FDF8EE"
         />
-        <circle
-          cx="65"
-          cy="65"
-          r={r}
-          fill="none"
-          stroke="#0F6B4E"
-          strokeWidth="18"
-          strokeDasharray={`${aLen} ${circ}`}
-          strokeDashoffset={-vLen}
-          transform="rotate(-90 65 65)"
+      ))}
+      {/* Right branch */}
+      <path d="M168 34 C198 24 236 18 288 8" stroke="#8A1219" strokeWidth="1.8" strokeLinecap="round" />
+      {[
+        [184, 28, 28], [204, 23, 24], [226, 19, 20], [248, 15, 18], [270, 11, 16],
+        [196, 32, -26], [220, 29, -28], [244, 26, -30], [266, 22, -32],
+      ].map(([cx, cy, rot], idx) => (
+        <ellipse
+          key={`r-${idx}`}
+          cx={cx}
+          cy={cy}
+          rx="10"
+          ry="4.2"
+          transform={`rotate(${rot} ${cx} ${cy})`}
+          stroke="#8A1219"
+          strokeWidth="1.4"
+          fill="#FDF8EE"
         />
-        <circle
-          cx="65"
-          cy="65"
-          r={r}
-          fill="none"
-          stroke="#C9A34E"
-          strokeWidth="18"
-          strokeDasharray={`${kLen} ${circ}`}
-          strokeDashoffset={-(vLen + aLen)}
-          transform="rotate(-90 65 65)"
-        />
-        <text
-          x="65"
-          y="62"
-          textAnchor="middle"
-          className="text-[11px] font-sans font-bold fill-[#292323]"
-        >
-          VAK
-        </text>
-        <text
-          x="65"
-          y="76"
-          textAnchor="middle"
-          className="text-[9px] font-mono fill-[#6B5A4D]"
-        >
-          100%
-        </text>
-      </svg>
-      <div className="space-y-2 flex-1 font-sans text-xs">
-        {[
-          { label: 'Visual', pct: visual, color: '#800F19' },
-          { label: 'Auditory', pct: auditory, color: '#0F6B4E' },
-          { label: 'Kinesthetic', pct: kinesthetic, color: '#C9A34E' },
-        ].map((item) => (
-          <div key={item.label} className="space-y-0.5">
-            <div className="flex justify-between items-center">
-              <span className="font-semibold text-[#292323]">{item.label}</span>
-              <span className="font-mono font-bold text-[#292323] tabular-nums">{item.pct}%</span>
-            </div>
-            <div className="h-1.5 bg-[#EFE6D5] rounded-full overflow-hidden">
-              <div
-                className="h-full rounded-full"
-                style={{ width: `${item.pct}%`, backgroundColor: item.color }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
+      ))}
+    </svg>
+  );
+}
+
+function EkasaFlowerDiagram() {
+  const nodes: Array<{ label: string[]; color: string; angleDeg: number }> = [
+    { label: ['Personality', 'Type'], color: '#F97316', angleDeg: -90 },
+    { label: ['Personality', 'Trait'], color: '#4ADE80', angleDeg: -60 },
+    { label: ['Brain', 'Dominance'], color: '#CA8A04', angleDeg: -30 },
+    { label: ['Learning', 'Type'], color: '#C084FC', angleDeg: 0 },
+    { label: ['Knowledge', 'Acquiring', 'Method'], color: '#B48800', angleDeg: 30 },
+    { label: ['Leadership', 'Style'], color: '#DC5349', angleDeg: 60 },
+    { label: ['Hobby', 'Skills'], color: '#9C7F70', angleDeg: 90 },
+    { label: ['Subjective', 'Skills'], color: '#BE3455', angleDeg: 120 },
+    { label: ["IEAC'S", 'Analysis'], color: '#0EA5E9', angleDeg: 150 },
+    { label: ['Handwriting', 'Analysis'], color: '#B93C3C', angleDeg: 180 },
+    { label: ['Astrology,', 'Numerology,', 'Chakra'], color: '#9D7A6E', angleDeg: 210 },
+    { label: ['Life Story', '& Word', 'Picture'], color: '#D97706', angleDeg: 240 },
+  ];
+
+  const cx = 260;
+  const cy = 190;
+  const iconR = 112;
+  const labelR = 158;
+
+  return (
+    <svg viewBox="0 0 520 385" className="w-[465px] max-w-full mx-auto" role="img" aria-label="EKASA Flower 12 dimensions">
+      {/* Radial spokes */}
+      {nodes.map((n, i) => {
+        const rad = (n.angleDeg * Math.PI) / 180;
+        const x1 = cx + Math.cos(rad) * 48;
+        const y1 = cy + Math.sin(rad) * 48;
+        const x2 = cx + Math.cos(rad) * 84;
+        const y2 = cy + Math.sin(rad) * 84;
+        const ax = cx + Math.cos(rad) * 90;
+        const ay = cy + Math.sin(rad) * 90;
+        const perpX = -Math.sin(rad) * 6;
+        const perpY = Math.cos(rad) * 6;
+        return (
+          <g key={`spoke-${i}`}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#D1D5DB" strokeWidth="7" />
+            <polygon
+              points={`${ax},${ay} ${x2 + perpX},${y2 + perpY} ${x2 - perpX},${y2 - perpY}`}
+              fill="#D1D5DB"
+            />
+          </g>
+        );
+      })}
+
+      {/* Center Hub */}
+      <circle cx={cx} cy={cy} r="49" fill="#E5E7EB" />
+      <text x={cx} y={cy - 4} textAnchor="middle" fontSize="18" fontWeight="800" fill="#1F2937" fontFamily="sans-serif">
+        EKASA
+      </text>
+      <text x={cx} y={cy + 17} textAnchor="middle" fontSize="17" fontWeight="800" fill="#1F2937" fontFamily="sans-serif">
+        Flower
+      </text>
+
+      {/* 12 Outer Nodes */}
+      {nodes.map((n, i) => {
+        const rad = (n.angleDeg * Math.PI) / 180;
+        const ix = cx + Math.cos(rad) * iconR;
+        const iy = cy + Math.sin(rad) * iconR;
+        const lx = cx + Math.cos(rad) * (n.angleDeg === -90 || n.angleDeg === 90 ? 156 : labelR);
+        const ly = cy + Math.sin(rad) * (n.angleDeg === -90 || n.angleDeg === 90 ? 152 : labelR - 4);
+        const anchor =
+          Math.abs(Math.cos(rad)) < 0.2 ? 'middle' : Math.cos(rad) > 0 ? 'start' : 'end';
+        const tx =
+          anchor === 'start' ? lx - 14 : anchor === 'end' ? lx + 14 : lx;
+
+        return (
+          <g key={`node-${i}`}>
+            <circle cx={ix} cy={iy} r="20" fill={n.color} />
+            <circle cx={ix} cy={iy} r="10" fill="none" stroke="#FFFFFF" strokeWidth="1.6" strokeDasharray={i % 2 === 0 ? 'none' : '3 2'} />
+            <circle cx={ix} cy={iy} r="3.2" fill="#FFFFFF" />
+            {n.label.map((line, li) => (
+              <text
+                key={li}
+                x={tx}
+                y={ly + (li - (n.label.length - 1) / 2) * 14}
+                textAnchor={anchor}
+                fontSize="11.5"
+                fontWeight="700"
+                fill={n.color}
+                fontFamily="sans-serif"
+              >
+                {line}
+              </text>
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function ScallopedBox({
+  fill,
+  children,
+}: {
+  fill: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="relative mx-auto max-w-[540px] rounded-[24px] px-9 py-6 text-[14.5px] leading-relaxed text-[#1E1A18]"
+      style={{
+        backgroundColor: fill,
+        boxShadow: `0 0 0 4px ${fill}`,
+        border: '2px dashed rgba(255,255,255,0.45)',
+      }}
+    >
+      {children}
     </div>
   );
 }
@@ -351,1520 +535,2042 @@ export function EkasaSeedReportBook({
   mediaMap,
   includeBrandPages,
   showAllTenCareers = true,
-  showSkillLedger = true,
-  brandConfig,
+  brandConfig = DEFAULT_REPORT_BRAND_CONFIG,
   onQuickUploadMedia,
 }: EkasaSeedReportBookProps) {
-  const brand = { ...DEFAULT_REPORT_BRAND_CONFIG, ...(brandConfig || {}) };
   const { coreData, phrasing } = report;
-  const firstName = (assessment.clientName || 'Client').trim().split(/\s+/)[0] || 'Client';
-  const innerProfile = BIRD_ARCHETYPE_PROFILES[coreData.innerBird];
-  const outerProfile = BIRD_ARCHETYPE_PROFILES[coreData.outerBird];
-  const primaryBirdImage = EKASA_BIRD_ARTWORK[coreData.innerBird];
-  const secondaryBirdImage = EKASA_BIRD_ARTWORK[coreData.outerBird];
+  const firstName = getFirstName(assessment.clientName);
+  const primaryBird = coreData.innerBird;
+  const secondaryBird = coreData.outerBird;
+  const primaryName = formatBirdName(primaryBird);
+  const secondaryName = formatBirdName(secondaryBird);
+  const primaryMeta = BIRD_ARCHETYPE_META[primaryBird];
+  const secondaryMeta = BIRD_ARCHETYPE_META[secondaryBird];
+  const pairLabel = `${primaryName}-${secondaryName}`;
 
-  const clientPortraitUrl = mediaMap.face?.dataUrl || '';
-  const handwritingImageUrl = mediaMap.handwriting?.dataUrl || '';
+  const facePhotoUrl = mediaMap.face?.dataUrl?.startsWith('data:image/')
+    ? mediaMap.face.dataUrl
+    : undefined;
+  const handwritingPhotoUrl = mediaMap.handwriting?.dataUrl?.startsWith('data:image/')
+    ? mediaMap.handwriting.dataUrl
+    : undefined;
 
-  const birdDist: Record<BirdType, number> = coreData.birdDistribution || {
-    Eagle: coreData.innerBird === 'Eagle' ? 42 : coreData.outerBird === 'Eagle' ? 28 : 15,
-    Peacock: coreData.innerBird === 'Peacock' ? 42 : coreData.outerBird === 'Peacock' ? 28 : 15,
-    Dove: coreData.innerBird === 'Dove' ? 42 : coreData.outerBird === 'Dove' ? 28 : 15,
-    Owl: coreData.innerBird === 'Owl' ? 42 : coreData.outerBird === 'Owl' ? 28 : 15,
-  };
-
-  const brainDominance = coreData.brainDominance || {
-    leftBrainPct: 52,
-    rightBrainPct: 48,
-    dominantSide: 'Whole-Brain Balanced' as const,
-    leftBrainStrengths: ['Analytical sequencing', 'Structured planning', 'Logical verification'],
-    rightBrainStrengths: ['Pattern synthesis', 'Creative visualization', 'Intuitive empathy'],
-    summary: 'Balanced bilateral processing supporting structured execution and adaptive insight.',
-  };
-
-  const learningProfile = coreData.learningProfile || {
-    cognitivePct: 28,
-    affectivePct: 24,
-    reflectivePct: 25,
-    integrativePct: 23,
-    primaryStyle: 'Cognitive Learner' as const,
-    secondaryStyle: 'Reflective Learner' as const,
-    summary: 'Absorbs new mastery best through clear concepts combined with structured reflection.',
-  };
-
-  const knowledgeAcquiring = coreData.knowledgeAcquiring || {
-    visualPct: 42,
-    auditoryPct: 26,
-    kinestheticPct: 32,
-    primaryChannel: 'Visual' as const,
-    secondaryChannel: 'Kinesthetic' as const,
-    recommendations: [
-      'Use visual mind-maps, structured diagrams, and color-coded summaries.',
-      'Reinforce concepts through hands-on practice and real case application.',
-    ],
-  };
-
-  const leadershipPairs = coreData.leadershipPairs || {
-    relationshipPct: Math.round(
-      (coreData.leadership.relationshipOriented /
-        Math.max(1, coreData.leadership.relationshipOriented + coreData.leadership.taskOriented)) *
-        100
-    ),
-    taskPct: Math.round(
-      (coreData.leadership.taskOriented /
-        Math.max(1, coreData.leadership.relationshipOriented + coreData.leadership.taskOriented)) *
-        100
-    ),
-    objectDrivenPct: Math.round(
-      (coreData.leadership.objectDriven /
-        Math.max(1, coreData.leadership.objectDriven + coreData.leadership.conceptDriven)) *
-        100
-    ),
-    conceptDrivenPct: Math.round(
-      (coreData.leadership.conceptDriven /
-        Math.max(1, coreData.leadership.objectDriven + coreData.leadership.conceptDriven)) *
-        100
-    ),
-    peopleVsTaskLabel: 'Balanced People & Execution Focus',
-    objectVsConceptLabel: 'Balanced Systems & Strategy Focus',
-  };
-
-  const iaceqItems = [
-    {
-      code: 'IQ',
-      title: 'Intelligence Quotient',
-      score: coreData.iaceq.iq,
-      color: '#570A12',
-      desc: phrasing.iaceqExplanations.iq,
-    },
-    {
-      code: 'AQ',
-      title: 'Adversity Quotient',
-      score: coreData.iaceq.aq,
-      color: '#800F19',
-      desc: phrasing.iaceqExplanations.aq,
-    },
-    {
-      code: 'CQ',
-      title: 'Creativity Quotient',
-      score: coreData.iaceq.cq,
-      color: '#C9A34E',
-      desc: phrasing.iaceqExplanations.cq,
-    },
-    {
-      code: 'EQ',
-      title: 'Emotional Quotient',
-      score: coreData.iaceq.eq,
-      color: '#0F6B4E',
-      desc: phrasing.iaceqExplanations.eq,
-    },
-  ];
-  const topQuotient = [...iaceqItems].sort((a, b) => b.score - a.score)[0];
-
-  const assessmentDateLabel = formatOrdinalDate(
+  const assessmentDateFormatted = formatReadableDate(
     assessment.reportGeneratedAt || coreData.calculatedAtIso
   );
-  const dobLabel = formatOrdinalDate(assessment.birthDate);
+  const dobFormatted = formatReadableDate(assessment.birthDate);
+
+  // Page numbering respects includeBrandPages
+  const pageNum = (canonicalPage: number) =>
+    includeBrandPages ? canonicalPage : canonicalPage - 4;
+
+  // Brain Dominance
+  const brain = coreData.brainDominance ?? {
+    leftBrainPct: 50,
+    rightBrainPct: 50,
+    dominantSide: 'Whole-Brain Balanced' as const,
+    leftBrainStrengths: [],
+    rightBrainStrengths: [],
+    summary: '',
+  };
+
+  // Learning Type (Top 3 sorted by %)
+  const lp = coreData.learningProfile ?? {
+    cognitivePct: 32,
+    reflectivePct: 29,
+    affectivePct: 20,
+    integrativePct: 19,
+    primaryStyle: 'Cognitive Learner' as const,
+    secondaryStyle: 'Reflective Learner' as const,
+    summary: '',
+  };
+  const learningEntries = [
+    {
+      name: 'Cognitive Learner',
+      pct: lp.cognitivePct,
+      bg: '#E1FDE3',
+      desc: `${firstName}, you learn best by understanding how and why things work. Clear logic, structured explanations and facts you can verify help you grow.`,
+    },
+    {
+      name: 'Reflective Learner',
+      pct: lp.reflectivePct,
+      bg: '#E4E3FA',
+      desc: 'You also like to think things over quietly and in depth. Time to read, reflect and connect ideas brings out your best.',
+    },
+    {
+      name: 'Affective Learner',
+      pct: lp.affectivePct,
+      bg: '#F6E99C',
+      desc: 'A respectful, supportive setting and a clear purpose keep you motivated and engaged.',
+    },
+    {
+      name: 'Integrative Learner',
+      pct: lp.integrativePct,
+      bg: '#E0F2FE',
+      desc: 'Connecting theory with real-life examples helps you turn insight into confident action.',
+    },
+  ].sort((a, b) => b.pct - a.pct);
+  const top3Learning = learningEntries.slice(0, 3);
+
+  // VAK Knowledge Acquiring
+  const vak = coreData.knowledgeAcquiring ?? {
+    visualPct: 39,
+    auditoryPct: 30,
+    kinestheticPct: 31,
+    primaryChannel: 'Visual' as const,
+    secondaryChannel: 'Kinesthetic' as const,
+    recommendations: [],
+  };
+  const vakEntries = [
+    {
+      key: 'Visual' as const,
+      pct: vak.visualPct,
+      tip: 'Mind maps, diagrams and flowcharts help you see the whole picture.',
+    },
+    {
+      key: 'Kinesthetic' as const,
+      pct: vak.kinestheticPct,
+      tip: 'Hands-on practice and movement help you turn ideas into action.',
+    },
+    {
+      key: 'Auditory' as const,
+      pct: vak.auditoryPct,
+      tip: 'You learn best by listening and talking it through.',
+    },
+  ].sort((a, b) => b.pct - a.pct);
+  const vakPrimary = vakEntries[0];
+  const vakSecond = vakEntries[1];
+  const vakThird = vakEntries[2];
+
+  // Leadership chevrons (Page 11)
+  const relLead = coreData.leadershipPairs?.relationshipPct ?? coreData.leadership.relationshipOriented ?? 52;
+  const taskLead = coreData.leadershipPairs?.taskPct ?? coreData.leadership.taskOriented ?? 48;
+  const objLead = coreData.leadershipPairs?.objectDrivenPct ?? coreData.leadership.objectDriven ?? 56;
+  const conLead = coreData.leadershipPairs?.conceptDrivenPct ?? coreData.leadership.conceptDriven ?? 44;
+
+  // Hobby skills normalized to sum to 100.0% (Page 12)
+  const rawHobbies = (
+    coreData.hobbySkillScores && coreData.hobbySkillScores.length > 0
+      ? coreData.hobbySkillScores
+      : coreData.hobbySkills.map((skill, idx) => ({
+          skill,
+          fitPct: Math.max(76, 92 - idx * 3),
+          category: 'Personality Alignment',
+        }))
+  ).slice(0, 5);
+  const hobbySum = Math.max(1, rawHobbies.reduce((acc, h) => acc + h.fitPct, 0));
+  const hobbyBars = rawHobbies.map((h) => ({
+    ...h,
+    sharePct: Number(((h.fitPct / hobbySum) * 100).toFixed(1)),
+  }));
+
+  // 10 Subjective / Career Skills table (Page 13)
+  const subjectiveRows = (
+    coreData.careerDomains && coreData.careerDomains.length > 0
+      ? coreData.careerDomains.slice(0, showAllTenCareers ? 10 : 6).map((c, idx) => ({
+          skillArea: c.domain,
+          rating: c.alignmentScore >= 86 || idx < 5 ? '(5/5)' : '(4/5)',
+          description: phrasing.careerRationales[idx]?.rationale || c.skillBasis,
+        }))
+      : (coreData.subjectiveSkills || []).slice(0, 10).map((s, idx) => ({
+          skillArea: s.skill,
+          rating: s.scorePct >= 86 || idx < 5 ? '(5/5)' : '(4/5)',
+          description: s.basis,
+        }))
+  );
+
+  // IEACS normalized to 100.0% (Page 14)
+  const iqRaw = coreData.iaceq.iq || 80;
+  const aqRaw = coreData.iaceq.aq || 75;
+  const cqRaw = coreData.iaceq.cq || 72;
+  const eqRaw = coreData.iaceq.eq || 82;
+  const ieacsSum = Math.max(1, iqRaw + aqRaw + cqRaw + eqRaw);
+  const esPct = Number(((eqRaw / ieacsSum) * 100).toFixed(1));
+  const isPct = Number(((iqRaw / ieacsSum) * 100).toFixed(1));
+  const asPct = Number(((aqRaw / ieacsSum) * 100).toFixed(1));
+  const csPct = Number((100 - esPct - isPct - asPct).toFixed(1));
+  const ieacsRanking = [
+    { code: 'ES', pct: esPct },
+    { code: 'IS', pct: isPct },
+    { code: 'AS', pct: asPct },
+    { code: 'CS', pct: csPct },
+  ]
+    .sort((a, b) => b.pct - a.pct)
+    .map((x) => x.code)
+    .join(' > ');
+
+  // 12 Personality Traits (Page 7) — combine engine traits + archetype set cleanly to 12 short words
+  const primaryTraits = ARCHETYPE_12_TRAITS[primaryBird];
+  const secondaryTraits = ARCHETYPE_12_TRAITS[secondaryBird];
+  const traits12 =
+    primaryBird === secondaryBird
+      ? primaryTraits
+      : [
+          primaryTraits[0], primaryTraits[1], secondaryTraits[0],
+          primaryTraits[2], primaryTraits[3], secondaryTraits[1],
+          primaryTraits[4], primaryTraits[5], secondaryTraits[2],
+          primaryTraits[6], primaryTraits[7], secondaryTraits[3],
+        ];
+
+  // Astrology & Dasha (Pages 16–17)
+  const dashas = (coreData.dashaTimeline || []).slice(0, 6);
   const currentYear = new Date().getFullYear();
   const activeDasha =
     coreData.dashaTimeline.find((d) => currentYear >= d.startYear && currentYear <= d.endYear) ||
     coreData.dashaTimeline[0];
+  const moonPos = coreData.astrologySummary.planetaryPositions?.find((p) =>
+    p.body.toLowerCase().includes('moon')
+  );
+  const moonDegStr = moonPos
+    ? `${Math.floor(moonPos.degree)}°${String(Math.round((moonPos.degree % 1) * 60)).padStart(2, '0')}′`
+    : '';
 
-  const skillOutputs = coreData.skillModelOutputs || [];
-  const frontBrandCount = includeBrandPages ? 2 : 0;
-  const totalPages = frontBrandCount + 9;
-  let pNum = frontBrandCount;
-  const nextPage = () => {
-    pNum += 1;
-    return pNum;
-  };
+  // Numerology (Page 18)
+  const num = coreData.numerology;
+  const destinyFormula = computeDestinyMathBreakdown(assessment.birthDate, num.lifePathNumber);
 
-  const footerText = brand.footerContact || `${brand.companyName} · EKASA Global`;
+  // Chakras (Page 19)
+  const chakraProvided = Boolean(coreData.chakraProvided && coreData.chakraCenters && coreData.chakraCenters.length === 7);
+  const chakraCenters = coreData.chakraCenters || [];
+  const totalChakraEnergy = chakraProvided
+    ? Math.round(chakraCenters.reduce((a, c) => a + c.balanceScore, 0) / 7)
+    : null;
+
+  const chakraLayout = [
+    { key: 'Crown', sanskrit: 'SAHASRARA', eng: '(Crown)', side: 'left' as const, color: '#D946EF', glyph: 'ॐ', idx: 6 },
+    { key: 'Third Eye', sanskrit: 'AJNA', eng: '(Third Eye)', side: 'right' as const, color: '#6366F1', glyph: 'ॐ', idx: 5 },
+    { key: 'Throat', sanskrit: 'VISHUDDHA', eng: '(Throat)', side: 'left' as const, color: '#38BDF8', glyph: 'हं', idx: 4 },
+    { key: 'Heart', sanskrit: 'ANAHATA', eng: '(Heart)', side: 'right' as const, color: '#84CC16', glyph: 'यं', idx: 3 },
+    { key: 'Solar Plexus', sanskrit: 'MANIPURA', eng: '(Solar Plexus)', side: 'left' as const, color: '#FACC15', glyph: 'रं', idx: 2 },
+    { key: 'Sacral', sanskrit: 'SVADHISHTHANA', eng: '(Sacral)', side: 'right' as const, color: '#FB923C', glyph: 'वं', idx: 1 },
+    { key: 'Root', sanskrit: 'MULADHARA', eng: '(Root)', side: 'left' as const, color: '#EF4444', glyph: 'लं', idx: 0 },
+  ];
+
+  const hobbyNamesText = hobbyBars
+    .slice(0, 3)
+    .map((h) => h.skill.toLowerCase())
+    .join(', ');
+  const topCareerNames = subjectiveRows
+    .slice(0, 5)
+    .map((r) => r.skillArea.split('/')[0].trim())
+    .join(', ');
+
+  // Optional Add-On Skill Models
+  const customSkillOutputs = (coreData.skillModelOutputs || []).filter((m) => m.isCustom);
 
   return (
-    <div className="print-sheet space-y-6 print:space-y-0">
-      {/* ===================================================================== */}
-      {/* FRONT BRAND PAGES (Zero-Duplication Royal Cover + Personalized Welcome) */}
-      {/* ===================================================================== */}
+    <div className="ekasa-report-book space-y-6 print:space-y-0">
+      {/* ==================== PAGE 1: CRIMSON GOLD MEDALLION COVER ==================== */}
       {includeBrandPages && (
-        <>
-          <section
-            id="report-page-cover"
-            className="ekasa-page p-0 bg-[#570A12] scroll-mt-4"
+        <section
+          id="report-page-01"
+          className="ekasa-page relative overflow-hidden"
+          style={{ backgroundColor: '#72080E' }}
+        >
+          <img
+            src="/assets/ekasa-seed/page-01.jpg"
+            alt="EKASA Report Cover"
+            className="w-full h-full object-cover absolute inset-0 select-none"
+          />
+          {/* Clean crimson cover mask over the template bottom caption, displaying bold gold Client Name */}
+          <div
+            className="absolute inset-x-[18mm] bottom-[15mm] py-4 flex items-center justify-center text-center"
+            style={{
+              background:
+                'radial-gradient(ellipse at center, #6F070D 58%, rgba(111,7,13,0.95) 85%, rgba(111,7,13,0) 100%)',
+            }}
           >
-            <img
-              src="/assets/ekasa-seed/page-01.jpg"
-              alt="EKASA SEED Official Cover"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover block"
-            />
-            <div className="absolute top-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2">
-              {brand.logoDataUrl ? (
-                <div className="bg-white/95 px-4 py-2 rounded-md shadow-md border border-[#C9A34E]">
-                  <img
-                    src={brand.logoDataUrl}
-                    alt={brand.companyName}
-                    className="h-10 max-w-[180px] object-contain"
-                  />
-                </div>
-              ) : (
-                <div
-                  className="px-6 py-2.5 rounded-md border border-[#C9A34E]/80 shadow-lg flex flex-col items-center"
-                  style={{
-                    background: 'radial-gradient(ellipse at center, rgba(128,15,25,0.92) 0%, rgba(65,7,14,0.96) 100%)',
-                  }}
-                >
-                  <EkasaMainLogo size="lg" tone="dark-bg" />
-                </div>
-              )}
-            </div>
             <div
-              className="absolute left-[9%] right-[9%] bottom-[4%] py-4 px-6 text-center rounded-sm border border-[#C9A34E]/65"
+              className="ekasa-book-display text-[28px] font-bold tracking-[0.06em] uppercase"
               style={{
-                background: 'radial-gradient(ellipse at center, #800F19 0%, #570A12 100%)',
+                color: '#F5CA3F',
+                textShadow: '0 2px 6px rgba(0,0,0,0.45)',
               }}
             >
-              <div className="ekasa-book-display text-[22px] font-bold tracking-[0.12em] text-[#F4CD4A] uppercase leading-tight">
-                {brand.reportSubtitle || 'EKASA SEED REPORT'}
-              </div>
-              <div className="mt-1.5 ekasa-book-display text-[19px] font-semibold tracking-[0.1em] text-[#FFF8E9] uppercase">
-                {assessment.clientName}
-              </div>
-              <div className="mt-1 flex items-center justify-center gap-2.5 text-[11px] font-mono tracking-[0.12em] text-[#E6C57A]/95 uppercase">
-                <span>{assessment.clientCode}</span>
-                <span>·</span>
-                <span>{coreData.birdCombinationLabel}</span>
-                <span>·</span>
-                <span>{assessmentDateLabel}</span>
-              </div>
-              <div className="mt-2.5 flex justify-center">
-                <PoweredByApw variant="dark" />
-              </div>
+              {assessment.clientName}
             </div>
-          </section>
-
-          <EkasaParchmentPage
-            anchorId="report-page-welcome"
-            pageNumber={2}
-            totalPages={totalPages}
-            footerLabel={footerText}
-          >
-            <div className="flex-1 flex flex-col justify-between gap-4">
-              <div className="text-center border-b border-[#D8C39A] pb-4 flex flex-col items-center">
-                {brand.logoDataUrl ? (
-                  <img
-                    src={brand.logoDataUrl}
-                    alt={brand.companyName}
-                    className="h-11 mx-auto mb-2 object-contain"
-                  />
-                ) : (
-                  <EkasaMainLogo size="md" tone="light-bg" className="items-center mb-1.5" />
-                )}
-                <PoweredByApw variant="report" className="mb-2" />
-                <h2 className="text-[24px] font-bold text-[#800F19] ekasa-book-serif mt-0.5">
-                  Dear {firstName}, Welcome to Your EKASA Blueprint
-                </h2>
-                <p className="text-[12.5px] font-sans text-[#5B493C] mt-1">{brand.tagline}</p>
-              </div>
-
-              <div className="bg-[#FCF6E7] border border-[#DFC99B] rounded-lg p-5 space-y-2.5">
-                <div className="text-[10.5px] font-sans font-bold uppercase tracking-widest text-[#800F19]">
-                  Message from Leadership
-                </div>
-                <p className="text-[13px] leading-[1.7] text-[#292323] whitespace-pre-line">
-                  {brand.founderMessage}
-                </p>
-                <div className="pt-1 text-[12px] font-sans font-semibold text-[#800F19]">
-                  — {brand.founderName}{' '}
-                  <span className="font-normal text-[#6B5A4D]">({brand.founderTitle})</span>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="text-[10.5px] font-sans font-bold uppercase tracking-widest text-[#8E6A1E]">
-                  Multi-Modal Quantitative Methodology
-                </div>
-                <p className="text-[12.5px] leading-[1.65] text-[#292323]">
-                  {brand.aboutParagraph}
-                </p>
-              </div>
-
-              {brand.testimonials.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-[10.5px] font-sans font-bold uppercase tracking-widest text-[#8E6A1E]">
-                    Client Voices
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    {brand.testimonials.slice(0, 3).map((t, idx) => (
-                      <div
-                        key={idx}
-                        className="bg-white/90 border border-[#E2D3B5] rounded-md p-3 flex flex-col justify-between gap-2"
-                      >
-                        <p className="text-[11px] leading-relaxed text-[#292323] italic">
-                          &ldquo;{t.quote}&rdquo;
-                        </p>
-                        <div className="font-sans">
-                          <div className="text-[11px] font-bold text-[#800F19]">{t.author}</div>
-                          <div className="text-[10px] text-[#6B5A4D]">{t.role}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </EkasaParchmentPage>
-        </>
+          </div>
+        </section>
       )}
 
-      {/* ===================================================================== */}
-      {/* 01: CLIENT IDENTITY & EXECUTIVE QUANTITATIVE SCORECARD                */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-01"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-3">
-          <SectionHeading
-            kicker="01 · Personal Profile & Executive Summary"
-            title="Client Identity & At-a-Glance Scorecard"
-            metaRight={assessment.clientCode}
-          />
+      {/* ==================== PAGE 2: WELCOMES YOU TO EKASA ==================== */}
+      {includeBrandPages && (
+        <ParchmentPage id="report-page-02" pageNumber={2}>
+          <div className="flex flex-col items-center text-center pt-1">
+            {/* Top Arch Point Logo */}
+            <div className="mb-3 flex flex-col items-center">
+              <svg viewBox="0 0 320 74" className="h-[52px] w-auto" role="img" aria-label="Arch Point">
+                <path d="M40 50 C76 14 146 2 206 20 C228 27 244 37 254 46" stroke="#0A4B94" strokeWidth="5.5" fill="none" strokeLinecap="round" />
+                <path d="M52 50 C88 22 150 13 206 29 C226 35 240 42 250 49" stroke="#F8BE00" strokeWidth="8" fill="none" strokeLinecap="round" />
+                <path d="M36 56 L47 56 L43 70 L32 70 Z" fill="#030764" />
+                <path d="M51 56 L70 56 L64 70 L47 70 Z" fill="#EE7812" />
+                <circle cx="261" cy="51" r="4.5" fill="#EE7812" />
+                <text x="80" y="65" fontFamily="Arial, sans-serif" fontWeight="900" fontSize="22" letterSpacing="1" fill="#18181B">
+                  ARCH POINT
+                </text>
+              </svg>
+              <div className="text-[11px] italic text-[#3B3330] -mt-1">
+                {brandConfig.tagline || 'Your dream is our mission'}
+              </div>
+            </div>
 
-          {/* 3-Column Identity Row: Primary Bird (Left) · Client Info (Center) · Verified Portrait (Right) */}
-          <div className="grid grid-cols-12 items-center gap-3">
-            <div className="col-span-4 flex flex-col items-center">
-              <div className="w-[158px] h-[158px] rounded-full p-1.5 border-[3px] border-[#C9A34E] bg-[#FFF8E9] shadow-xs">
-                <div className="w-full h-full rounded-full border border-[#DFC076] overflow-hidden bg-[#FFF8E9]">
+            <div className="text-[21px] font-bold text-[#141110] mt-2">Welcomes you to</div>
+
+            <h1
+              className="ekasa-book-display text-[46px] font-semibold tracking-[0.06em] mt-2 leading-none"
+              style={{ color: '#8A1219' }}
+            >
+              EKASA
+            </h1>
+
+            <p className="text-[15.5px] mt-2" style={{ color: '#8A1219' }}>
+              Emotional, Knowledge, Aptitude &amp; Strength Awareness
+            </p>
+
+            <p className="mt-5 max-w-[565px] text-justify text-[15.5px] leading-[1.62] text-[#1A1615]">
+              EKASA is a comprehensive and transformative self-discovery solution that helps
+              individuals gain a deeper understanding of themselves. EKASA reconnects you with your
+              inner strengths, identifies your unique abilities, and guides you toward a clearer
+              path to fulfillment. Through scientific assessments such as personality, handwriting
+              awareness and much more, it reveals your personality type, key traits, natural
+              learning style, and dominant brain side, enabling you to make better decisions, and
+              work in a way that feels more natural, confident, and effective.
+            </p>
+
+            <div className="mt-4 w-full flex justify-center">
+              <EkasaFlowerDiagram />
+            </div>
+          </div>
+        </ParchmentPage>
+      )}
+
+      {/* ==================== PAGE 3: CONGRATULATIONS ==================== */}
+      {includeBrandPages && (
+        <ParchmentPage id="report-page-03" pageNumber={3}>
+          <div className="flex-1 flex flex-col justify-between py-4">
+            <div className="text-center space-y-5">
+              <div className="text-[22px] italic font-semibold text-[#231D1C]">
+                Your Dream is our mission...
+              </div>
+              <div className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+                Dear {firstName}
+              </div>
+
+              {/* Celebratory CONGRATULATIONS ribbon */}
+              <div className="py-1 flex justify-center">
+                <svg viewBox="0 0 360 110" className="w-[270px] h-[86px]" aria-label="Congratulations">
+                  {/* Top starburst rays */}
+                  <line x1="118" y1="22" x2="106" y2="11" stroke="#8A1219" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="136" y1="16" x2="134" y2="4" stroke="#8A1219" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="156" y1="16" x2="162" y2="5" stroke="#8A1219" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="175" y1="22" x2="188" y2="14" stroke="#8A1219" strokeWidth="2.4" strokeLinecap="round" />
+                  {/* Bottom starburst rays */}
+                  <line x1="196" y1="86" x2="186" y2="96" stroke="#8A1219" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="215" y1="90" x2="214" y2="103" stroke="#8A1219" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="234" y1="90" x2="241" y2="101" stroke="#8A1219" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="252" y1="83" x2="266" y2="91" stroke="#8A1219" strokeWidth="2.4" strokeLinecap="round" />
+                  {/* Ribbon swoosh */}
+                  <path d="M26 78 C110 42 232 96 322 44" stroke="#8A1219" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+                  <path d="M56 34 C142 18 228 60 330 22" stroke="#8A1219" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+                  <text
+                    x="180"
+                    y="64"
+                    textAnchor="middle"
+                    fontSize="27"
+                    fontWeight="900"
+                    letterSpacing="1.5"
+                    fill="#FFFFFF"
+                    stroke="#8A1219"
+                    strokeWidth="2.4"
+                    paintOrder="stroke"
+                    fontFamily="sans-serif"
+                  >
+                    CONGRATULATIONS
+                  </text>
+                  <circle cx="92" cy="18" r="2.2" fill="#8A1219" />
+                  <circle cx="272" cy="76" r="2.2" fill="#8A1219" />
+                  <circle cx="152" cy="88" r="2.2" fill="#8A1219" />
+                </svg>
+              </div>
+
+              <div className="max-w-[540px] mx-auto space-y-6 text-[16px] leading-[1.68] text-[#1D1816]">
+                <p>
+                  On taking this empowering step with EKASA!
+                  <br />
+                  Your report is more than just insights, it&apos;s a guide to help you discover
+                  your strengths, potential, and the path that truly aligns with your unique
+                  abilities.
+                </p>
+
+                <p>
+                  &ldquo;The path to self-discovery begins with clarity. Trust your journey, embrace
+                  your strengths, and let your potential shine.&rdquo;
+                </p>
+
+                <p>
+                  Wishing you growth, clarity, and endless possibilities as you explore your
+                </p>
+
+                <div className="pt-1 text-[15px] tracking-[0.04em] text-[#1A1615]">
+                  <div>EKASA</div>
+                  <div className="mt-1">EMOTIONAL KNOWLEDGE APTITUDE &amp; STRENGTH AWARENESS</div>
+                </div>
+
+                <div className="pt-4">
+                  <div>Warm regards,</div>
+                  <div className="font-bold mt-1">Arch Point Wellness</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-8 pl-2 text-[17px] font-bold text-[#1A1615] leading-snug">
+              <div>Founder</div>
+              <div>Arch Point Wellness</div>
+            </div>
+          </div>
+        </ParchmentPage>
+      )}
+
+      {/* ==================== PAGE 4: FOUNDER'S MESSAGE (AUTHENTIC ARCH POINT PAGE) ==================== */}
+      {includeBrandPages && (
+        <section
+          id="report-page-04"
+          className="ekasa-page relative overflow-hidden"
+          style={{ backgroundColor: '#FDF8EE' }}
+        >
+          <img
+            src="/assets/ekasa-seed/page-04.jpg"
+            alt="Founder's Message — Ar. Amit Khandelwal & Ar. Poonam Jain"
+            className="w-full h-full object-cover select-none"
+          />
+        </section>
+      )}
+
+      {/* ==================== PAGE 5: DATE & PLACE OF ASSESSMENT + PROFILE ==================== */}
+      <ParchmentPage id="report-page-05" pageNumber={pageNum(5)}>
+        <div className="flex-1 flex flex-col justify-between pt-2">
+          <div>
+            <div className="text-center">
+              <h2 className="text-[24px] font-semibold" style={{ color: '#8A1219' }}>
+                Date &amp; Place of Assessment
+              </h2>
+              <div className="text-[16px] text-[#221C1B] mt-1">
+                {assessmentDateFormatted} - {assessment.birthPlace || 'Jaipur'}
+              </div>
+            </div>
+
+            {/* Dual Gold Circular Frames + Center Identity */}
+            <div className="grid grid-cols-12 items-center gap-3 mt-7">
+              {/* Left: Primary Bird Emblem */}
+              <div className="col-span-4 flex justify-center">
+                <div className="w-[172px] h-[172px] rounded-full p-[4px] border-[2.5px] border-[#C9A24B] bg-[#FDF8EE] flex items-center justify-center">
+                  <div className="w-full h-full rounded-full border border-[#D9B86A] overflow-hidden bg-[#FDF8EE] flex items-center justify-center">
+                    <img
+                      src={EKASA_BIRD_ARTWORK[primaryBird]}
+                      alt={`${primaryName} Personality Bird`}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Center: Client Name, DOB, Birth Place */}
+              <div className="col-span-4 text-center space-y-2.5 px-1">
+                <div className="text-[17px] font-bold uppercase tracking-[0.03em] text-[#141110]">
+                  {assessment.clientName}
+                </div>
+                <div className="text-[13.5px] text-[#2B2422] leading-relaxed">
+                  <div>DOB: {dobFormatted}</div>
+                  <div>Birth Place : {assessment.birthPlace || '—'}</div>
+                </div>
+              </div>
+
+              {/* Right: Client Face Portrait */}
+              <div className="col-span-4 flex justify-center">
+                <div className="relative group w-[172px] h-[172px] rounded-full p-[4px] border-[2.5px] border-[#C9A24B] bg-[#FDF8EE] flex items-center justify-center">
+                  <div className="w-full h-full rounded-full border border-[#D9B86A] overflow-hidden bg-slate-100 flex items-center justify-center">
+                    {facePhotoUrl ? (
+                      <img
+                        src={facePhotoUrl}
+                        alt={assessment.clientName}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    ) : (
+                      <div className="text-center px-3 text-[11px] text-slate-500">
+                        Client Portrait
+                      </div>
+                    )}
+                  </div>
+                  {onQuickUploadMedia && (
+                    <label className="no-print absolute bottom-1 right-1 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#1E3A5F] text-white text-[10px] font-sans font-medium cursor-pointer shadow opacity-90 hover:opacity-100">
+                      <Upload className="w-3 h-3" />
+                      <span>{facePhotoUrl ? 'Edit' : 'Upload'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void onQuickUploadMedia('face', f);
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-center text-[22px] text-[#1D1816] mt-9">
+              Smile brightly! Something fantastic is on its way
+            </div>
+          </div>
+
+          <div className="space-y-2 pb-2">
+            <StarDivider />
+
+            <div className="text-center px-6">
+              <h3 className="text-[26px] font-normal" style={{ color: '#8A1219' }}>
+                Vision
+              </h3>
+              <p className="mt-2 text-[14.5px] font-semibold leading-[1.68] text-[#1D1816]">
+                Arch Point Wellness is a structured wellness and life-clarity platform that helps
+                individuals transform confusion into clarity at every stage of life. Through a
+                holistic yet scientific approach, we empower people with self-awareness, balance,
+                and actionable insights, enabling confident decisions, healthier lifestyles, and
+                purposeful growth across education, career, relationships, and life.
+              </p>
+            </div>
+
+            <StarDivider />
+
+            <div className="text-center px-8">
+              <h3 className="text-[26px] font-normal" style={{ color: '#8A1219' }}>
+                Disclaimer
+              </h3>
+              <p className="mt-2 text-[14px] font-semibold leading-[1.65] text-[#1D1816]">
+                This report is confidential &amp; prepared under the EKASA framework. It provides a
+                comprehensive profile of the individual across the four EKASA axes: Emotion,
+                Knowledge, Aptitude &amp; Strength.
+              </p>
+            </div>
+
+            <StarDivider />
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 6: PERSONALITY TYPE & 6-BRANCH MIND-MAP ==================== */}
+      <ParchmentPage id="report-page-06" pageNumber={pageNum(6)}>
+        <div className="flex-1 flex flex-col justify-between pt-1">
+          <div className="text-center">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Personality Type is {primaryName}
+            </div>
+
+            {/* Twin Birds Perched on Branch */}
+            <div className="relative flex flex-col items-center mt-4">
+              <div className="flex items-end justify-center gap-8 relative z-10">
+                <div className="w-[152px] h-[152px] rounded-full overflow-hidden border border-[#E7D8B6] bg-[#FDF8EE]">
                   <img
-                    src={primaryBirdImage}
-                    alt={coreData.innerBird}
-                    referrerPolicy="no-referrer"
+                    src={EKASA_BIRD_ARTWORK[primaryBird]}
+                    alt={primaryName}
                     className="w-full h-full object-cover"
                   />
                 </div>
-              </div>
-              <div className="mt-1.5 text-center font-sans">
-                <div className="text-[12px] font-bold text-[#800F19] uppercase tracking-wider">
-                  {innerProfile.displayName}
+                <div className="w-[152px] h-[152px] rounded-full overflow-hidden border border-[#E7D8B6] bg-[#FDF8EE]">
+                  <img
+                    src={EKASA_BIRD_ARTWORK[secondaryBird]}
+                    alt={secondaryName}
+                    className="w-full h-full object-cover -scale-x-100"
+                  />
                 </div>
-                <div className="text-[10px] text-[#5B493C]">{innerProfile.discRole}</div>
               </div>
+              {/* Hand-drawn branch under both birds */}
+              <svg viewBox="0 0 420 34" className="w-[380px] h-8 -mt-3 relative z-20" fill="none" aria-hidden="true">
+                <path
+                  d="M28 18 C112 24 270 10 388 18"
+                  stroke="#8B4A1E"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M42 20 C125 25 270 14 374 20"
+                  stroke="#5C2D10"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                <ellipse cx="48" cy="28" rx="10" ry="4.5" transform="rotate(-24 48 28)" fill="#4D9C2E" />
+                <ellipse cx="386" cy="11" rx="10" ry="4.5" transform="rotate(-32 386 11)" fill="#4D9C2E" />
+              </svg>
             </div>
 
-            <div className="col-span-4 text-center space-y-1.5 px-1">
-              <div className="text-[19px] font-bold uppercase tracking-wide text-[#292323] leading-snug">
-                {assessment.clientName}
+            {/* Blush Summary Pill */}
+            <div
+              className="mx-auto mt-3 max-w-[490px] rounded-[34px] px-8 py-5 text-[16px] font-bold leading-relaxed text-[#141110]"
+              style={{ backgroundColor: '#EBD3CA' }}
+            >
+              <div>
+                Primary: {primaryName} ({primaryMeta.discParen})
               </div>
-              <div className="text-[11.5px] font-sans text-[#5B493C] capitalize">
-                {assessment.gender} · ID {assessment.clientCode}
+              <div>
+                Secondary: {secondaryName} ({secondaryMeta.discParen})
               </div>
-              <div className="text-[12.5px] font-sans text-[#292323]">DOB: {dobLabel}</div>
-              <div className="text-[12px] font-sans text-[#292323]">
-                {assessment.birthTime} · {assessment.birthPlace}
-              </div>
-              <div className="text-[10.5px] font-sans text-[#6B5A4D]">
-                Assessed: {assessmentDateLabel}
-              </div>
-              <div className="pt-1">
-                <span className="inline-block px-3 py-1 rounded bg-[#800F19] text-[#FFF8E9] font-sans text-[10.5px] font-bold tracking-wider uppercase border border-[#C9A34E]/60">
-                  {coreData.birdCombinationLabel}
-                </span>
-              </div>
-            </div>
-
-            <div className="col-span-4 flex flex-col items-center">
-              <div className="w-[158px] h-[158px] rounded-full p-1.5 border-[3px] border-[#C9A34E] bg-[#FFF8E9] shadow-xs relative group">
-                <div className="w-full h-full rounded-full border border-[#DFC076] overflow-hidden bg-[#F5EBD8] flex items-center justify-center">
-                  {clientPortraitUrl ? (
-                    <img
-                      src={clientPortraitUrl}
-                      alt={assessment.clientName}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="text-center px-3">
-                      <div className="w-14 h-14 mx-auto rounded-full bg-[#800F19]/10 text-[#800F19] flex items-center justify-center text-xl font-bold ekasa-book-display">
-                        {assessment.clientName
-                          .split(/\s+/)
-                          .slice(0, 2)
-                          .map((w) => w[0]?.toUpperCase() || '')
-                          .join('')}
-                      </div>
-                      <p className="mt-1.5 text-[10px] font-sans text-[#6B5A4D]">Client Portrait</p>
-                    </div>
-                  )}
-                </div>
-                {onQuickUploadMedia && (
-                  <label className="no-print absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer text-white text-[11px] font-sans font-medium">
-                    <Upload className="w-4 h-4 mb-1" />
-                    <span>{clientPortraitUrl ? 'Replace Photo' : 'Upload Photo'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = '';
-                        if (f) void onQuickUploadMedia('face', f);
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-              <div className="mt-1.5 text-center text-[10px] font-sans text-[#5B493C]">
-                Verified Client Portrait
-              </div>
+              <div>{primaryMeta.archetypeTitle}</div>
             </div>
           </div>
 
-          {/* Executive 4-KPI Quantitative Strip */}
-          <div className="grid grid-cols-2 gap-3 font-sans">
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Brain Dominance Split
+          {/* 6-Branch Mind-Map */}
+          <div className="grid grid-cols-12 items-center gap-2 py-4">
+            {/* Left 3 Branches */}
+            <div className="col-span-4 space-y-6 text-center">
+              <div>
+                <div className="rounded-full py-1.5 px-4 text-white text-[13px] font-sans font-semibold bg-[#3B71E8]">
+                  Core Traits
+                </div>
+                <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
+                  <div>{primaryMeta.coreTraits[0]}</div>
+                  <div>{primaryMeta.coreTraits[1]}</div>
+                </div>
               </div>
-              <div className="mt-1 text-[16px] font-bold text-[#800F19] font-mono tabular-nums">
-                {brainDominance.leftBrainPct}% Left / {brainDominance.rightBrainPct}% Right
+              <div>
+                <div className="rounded-full py-1.5 px-4 text-white text-[13px] font-sans font-semibold bg-[#8A4AD8]">
+                  Strengths
+                </div>
+                <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
+                  <div>{primaryMeta.strengths[0]}</div>
+                  <div>{primaryMeta.strengths[1]}</div>
+                </div>
               </div>
-              <div className="text-[11px] text-[#5B493C] mt-0.5">{brainDominance.dominantSide}</div>
-            </div>
-
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Primary Learning &amp; VAK Channel
-              </div>
-              <div className="mt-1 text-[16px] font-bold text-[#0F6B4E]">
-                {knowledgeAcquiring.primaryChannel} (
-                {knowledgeAcquiring.primaryChannel === 'Visual'
-                  ? knowledgeAcquiring.visualPct
-                  : knowledgeAcquiring.primaryChannel === 'Auditory'
-                    ? knowledgeAcquiring.auditoryPct
-                    : knowledgeAcquiring.kinestheticPct}
-                %)
-              </div>
-              <div className="text-[11px] text-[#5B493C] mt-0.5">{learningProfile.primaryStyle}</div>
-            </div>
-
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Leadership Balance
-              </div>
-              <div className="mt-1 text-[15px] font-bold text-[#800F19] font-mono tabular-nums">
-                {leadershipPairs.relationshipPct}% People · {leadershipPairs.taskPct}% Task
-              </div>
-              <div className="text-[11px] text-[#5B493C] mt-0.5">
-                {leadershipPairs.objectDrivenPct}% Object · {leadershipPairs.conceptDrivenPct}% Concept
+              <div>
+                <div className="rounded-full py-1.5 px-4 text-white text-[13px] font-sans font-semibold bg-[#E47824]">
+                  Leadership Style
+                </div>
+                <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
+                  <div>{primaryMeta.leadership[0]}</div>
+                  <div>{primaryMeta.leadership[1]}</div>
+                </div>
               </div>
             </div>
 
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Lead Quotient &amp; Vedic Core
+            {/* Center Crimson Personality Hub with Connector Lines */}
+            <div className="col-span-4 flex items-center justify-center relative">
+              <div className="w-4 h-[230px] border-y-2 border-r-2 border-slate-400 rounded-r-md" />
+              <div className="w-3 h-[2px] bg-slate-400" />
+              <div
+                className="px-4 py-5 rounded-xl text-white text-center text-[13.5px] font-sans font-bold leading-snug shrink-0 shadow-sm"
+                style={{ backgroundColor: '#8A1219' }}
+              >
+                {pairLabel}
+                <br />
+                Personality
               </div>
-              <div className="mt-1 text-[15px] font-bold text-[#292323] font-mono tabular-nums">
-                {topQuotient.code} {topQuotient.score}/100 · {coreData.astrologySummary.moonSign} Moon
-              </div>
-              <div className="text-[11px] text-[#5B493C] mt-0.5">
-                Life Path #{coreData.numerology.lifePathNumber} · {coreData.astrologySummary.nakshatra}
-              </div>
+              <div className="w-3 h-[2px] bg-slate-400" />
+              <div className="w-4 h-[230px] border-y-2 border-l-2 border-slate-400 rounded-l-md" />
             </div>
-          </div>
 
-          {/* Executive Synthesis & Verification Block */}
-          <div className="bg-[#FCF6E7] border border-[#DEC99F] rounded-lg p-4 space-y-2 font-sans">
-            <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#800F19]">
-              Executive Profile Synthesis
-            </div>
-            <p className="text-[12px] text-[#292323] leading-relaxed">
-              <strong>{assessment.clientName}</strong> presents a{' '}
-              <strong>{coreData.birdCombinationLabel}</strong> temperament ({innerProfile.discRole} inner core supported by {outerProfile.discRole} outer expression), anchored in{' '}
-              <strong>{brainDominance.dominantSide.toLowerCase()}</strong> cognition and{' '}
-              <strong>{knowledgeAcquiring.primaryChannel}</strong> knowledge acquisition. Top career alignment peaks in{' '}
-              <strong>{coreData.careerDomains[0]?.domain || 'strategic advisory'}</strong> ({coreData.careerDomains[0]?.alignmentScore ?? 90}% fit) alongside active{' '}
-              <strong>{activeDasha ? `${activeDasha.planet} Mahadasha` : 'growth phase'}</strong>.
-            </p>
-            <div className="pt-2 border-t border-[#E6D6B4] flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#5B493C]">
-              <span>
-                Compiled from <strong>{skillOutputs.length || 6} verified models</strong> · Confidential Advisory Document
-              </span>
-              <span className="font-mono text-[#800F19]">SHA {report.integrityHash.slice(0, 16)}</span>
+            {/* Right 3 Branches */}
+            <div className="col-span-4 space-y-6 text-center">
+              <div>
+                <div className="rounded-full py-1.5 px-4 text-white text-[13px] font-sans font-semibold bg-[#D63F98]">
+                  Communication
+                </div>
+                <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
+                  <div>{primaryMeta.communication[0]}</div>
+                  <div>{primaryMeta.communication[1]}</div>
+                </div>
+              </div>
+              <div>
+                <div className="rounded-full py-1.5 px-4 text-white text-[13px] font-sans font-semibold bg-[#189B87]">
+                  Best Suited For
+                </div>
+                <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
+                  <div>{primaryMeta.bestSuitedFor[0]}</div>
+                  <div>{primaryMeta.bestSuitedFor[1]}</div>
+                </div>
+              </div>
+              <div>
+                <div className="rounded-full py-1.5 px-4 text-white text-[13px] font-sans font-semibold bg-[#5CA22D]">
+                  Growth Areas
+                </div>
+                <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
+                  <div>{primaryMeta.growthAreas[0]}</div>
+                  <div>{primaryMeta.growthAreas[1]}</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </EkasaParchmentPage>
+      </ParchmentPage>
 
-      {/* ===================================================================== */}
-      {/* 02: FOUR-BIRD PERSONALITY MATRIX (DISC / DOPE)                        */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-02"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-3">
-          <SectionHeading
-            kicker="02 · Temperament Architecture"
-            title={`Four-Bird Personality Matrix — ${innerProfile.displayName}`}
-            metaRight={assessment.clientName}
-          />
-
-          {/* Compact Inner/Outer Archetype Pair + Full 100% Four-Bird Bars */}
-          <div className="grid grid-cols-12 gap-4 items-stretch">
-            <div className="col-span-5 bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 flex flex-col justify-between font-sans">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Inner Core vs Outer Expression
-              </div>
-              <div className="flex items-center justify-around gap-2 my-2">
-                <div className="text-center">
-                  <div className="w-22 h-22 rounded-full border-2 border-[#C9A34E] overflow-hidden bg-white mx-auto">
-                    <img src={primaryBirdImage} alt={coreData.innerBird} className="w-full h-full object-cover" />
-                  </div>
-                  <div className="mt-1.5 text-[11px] font-bold text-[#800F19]">
-                    Inner: {innerProfile.displayName}
-                  </div>
-                  <div className="text-[9.5px] text-[#6B5A4D]">{innerProfile.discRole}</div>
-                </div>
-                <div className="text-center">
-                  <div className="w-20 h-20 rounded-full border-2 border-[#800F19]/45 overflow-hidden bg-white mx-auto">
-                    <img src={secondaryBirdImage} alt={coreData.outerBird} className="w-full h-full object-cover" />
-                  </div>
-                  <div className="mt-1.5 text-[11px] font-bold text-[#570A12]">
-                    Outer: {outerProfile.displayName}
-                  </div>
-                  <div className="text-[9.5px] text-[#6B5A4D]">{outerProfile.discRole}</div>
-                </div>
-              </div>
-              <p className="text-[11px] text-[#5B493C] text-center leading-snug">
-                Inner Bird governs authentic motivation; Outer Bird shapes daily social &amp; workplace communication.
-              </p>
+      {/* ==================== PAGE 7: 12 PERSONALITY TRAITS ==================== */}
+      <ParchmentPage id="report-page-07" pageNumber={pageNum(7)}>
+        <div className="flex-1 flex flex-col justify-between items-center pt-1">
+          <div className="text-center">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your personality traits are
             </div>
 
-            <div className="col-span-7 bg-white/95 border border-[#DFCCA6] rounded-lg p-4 space-y-2.5 font-sans">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Four-Bird Energy Distribution (100% Scale)
+            {/* Warm Taupe Mask Emblem */}
+            <div className="mt-4 flex justify-center">
+              <div className="w-[110px] h-[110px] rounded-full bg-[#D1B598] flex items-center justify-center">
+                <svg viewBox="0 0 80 80" className="w-16 h-16" fill="none" stroke="#533928" strokeWidth="2.2">
+                  <path d="M16 26 C18 42 28 48 36 44 C41 40 42 28 38 22 C30 20 22 21 16 26 Z" />
+                  <path d="M42 22 C48 20 56 21 62 26 C60 42 50 48 42 44" />
+                  <path d="M23 31 Q26 28 29 31 M49 31 Q52 28 55 31" strokeLinecap="round" />
+                  <path d="M24 38 Q28 42 33 38 M47 38 Q51 42 56 38" strokeLinecap="round" />
+                  <path d="M24 64 L24 52 C24 49 28 48 32 48 L48 48 C52 48 56 49 56 52 L56 64 Z" />
+                  <path d="M40 48 L36 62 L44 62 Z" />
+                </svg>
               </div>
-              {BIRD_ORDER.map((bird) => {
-                const pct = birdDist[bird] ?? 25;
-                const prof = BIRD_ARCHETYPE_PROFILES[bird];
-                const roleTag =
-                  bird === coreData.innerBird
-                    ? 'Primary'
-                    : bird === coreData.outerBird
-                      ? 'Secondary'
-                      : '';
-                return (
-                  <div key={bird} className="space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="font-semibold text-[#292323]">
-                        {prof.displayName}{' '}
-                        <span className="text-[10.5px] font-normal text-[#6B5A4D]">
-                          · {prof.discRole}
-                          {roleTag ? ` (${roleTag})` : ''}
-                        </span>
-                      </span>
-                      <span className="font-mono font-bold text-[#292323] tabular-nums">{pct}%</span>
-                    </div>
-                    <div className="h-2.5 bg-[#EFE6D5] rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${pct}%`, backgroundColor: BIRD_BAR_COLORS[bird] }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+            </div>
+
+            <div className="mt-2">
+              <CrimsonOliveBranches />
             </div>
           </div>
 
-          {/* Core Strengths / Blind Spots / Best Fit Matrix */}
-          <div className="grid grid-cols-3 gap-3 font-sans">
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#0F6B4E]">
-                Core Strengths
-              </div>
-              <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#292323]">
-                {innerProfile.coreStrengths}. Reinforced by {outerProfile.displayName} traits:{' '}
-                {outerProfile.coreStrengths.toLowerCase()}.
-              </p>
-            </div>
-            <div className="bg-[#FDF1F2] border border-[#E6BDC1] rounded-lg p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#800F19]">
-                Stress Blind Spots
-              </div>
-              <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#292323]">
-                {innerProfile.blindSpots}. Under high stress, monitor for{' '}
-                {outerProfile.blindSpots.toLowerCase()}.
-              </p>
-            </div>
-            <div className="bg-[#FCF6E7] border border-[#DFC99B] rounded-lg p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Best Fit at Work
-              </div>
-              <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#292323]">
-                {innerProfile.bestFitAtWork}. Also delivers high value in{' '}
-                {outerProfile.bestFitAtWork.toLowerCase()}.
-              </p>
-            </div>
-          </div>
-
-          {/* Compact 4-Bird DISC/DOPE Reference Table + Behavioral Traits */}
-          <div className="bg-white/95 border border-[#DFCCA6] rounded-lg overflow-hidden font-sans">
-            <div className="px-3.5 py-1.5 bg-[#FCF6E7] border-b border-[#DFCCA6] flex items-center justify-between">
-              <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#800F19]">
-                Complete Four-Bird Reference Matrix (DISC / DOPE)
-              </span>
-              <span className="text-[9.5px] text-[#6B5A4D]">
-                Primary: {innerProfile.displayName} · Secondary: {outerProfile.displayName}
-              </span>
-            </div>
-            <table className="w-full text-left border-collapse text-[10px]">
-              <thead>
-                <tr className="bg-[#F5EBD8] text-[#570A12] uppercase tracking-wider text-[9px]">
-                  <th className="py-1 px-3">Bird</th>
-                  <th className="py-1 px-2">DISC Role</th>
-                  <th className="py-1 px-2 text-right">Score</th>
-                  <th className="py-1 px-3">Core Strength &amp; Work Fit</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EFE6D5]">
-                {BIRD_ORDER.map((b) => {
-                  const p = BIRD_ARCHETYPE_PROFILES[b];
-                  const isActiveBird = b === coreData.innerBird || b === coreData.outerBird;
-                  return (
-                    <tr key={b} className={isActiveBird ? 'bg-[#FFF8E9]' : 'bg-white'}>
-                      <td className="py-1 px-3 font-bold text-[#800F19] whitespace-nowrap">
-                        {p.displayName}
-                      </td>
-                      <td className="py-1 px-2 text-[#5B493C] whitespace-nowrap">{p.discRole}</td>
-                      <td className="py-1 px-2 text-right font-mono font-bold tabular-nums text-[#292323]">
-                        {birdDist[b] ?? 25}%
-                      </td>
-                      <td className="py-1 px-3 text-[#292323] leading-snug">
-                        {p.coreStrengths} · <span className="text-[#5B493C]">{p.bestFitAtWork}</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Verified Personality Trait Grid */}
-          <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 font-sans">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E] mb-2">
-              Verified Behavioral Traits
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {coreData.personalityTraits.slice(0, 9).map((trait, idx) => (
+          {/* 4x3 Grid of 12 Gold-Framed Pastel Trait Circles */}
+          <div className="grid grid-cols-3 gap-x-5 gap-y-4 my-2">
+            {traits12.map((trait, idx) => (
+              <div
+                key={`${trait}-${idx}`}
+                className="w-[122px] h-[116px] rounded-[16px] p-2 flex items-center justify-center"
+                style={{
+                  border: `4px solid ${idx % 2 === 0 ? '#8C6239' : '#B9922B'}`,
+                  backgroundColor: '#FDF8EE',
+                }}
+              >
                 <div
-                  key={idx}
-                  className="px-2.5 py-1.5 rounded bg-[#FFF8E9] border border-[#E6D6B4] text-[11px] font-medium text-[#292323]"
+                  className="w-[92px] h-[82px] rounded-full flex items-center justify-center text-center px-2 text-[14.5px] font-bold"
+                  style={{
+                    backgroundColor: TRAIT_CIRCLE_COLORS[idx % TRAIT_CIRCLE_COLORS.length],
+                    color: '#5C3016',
+                  }}
                 >
                   {trait}
                 </div>
-              ))}
+              </div>
+            ))}
+          </div>
+
+          <div className="pb-1">
+            <CrimsonOliveBranches flip />
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 8: BRAIN DOMINANCE SCORE ==================== */}
+      <ParchmentPage id="report-page-08" pageNumber={pageNum(8)}>
+        <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-2">
+          <div>
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Brain Dominance Score is
+            </div>
+
+            {/* Split Blue (Left) & Gold-Orange (Right) Brain Diagram */}
+            <div className="mt-6 flex items-center justify-center gap-0">
+              <div className="w-[96px] h-[96px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3]/90 flex items-center justify-center -mr-5 z-0">
+                <span className="text-[19px] font-bold text-[#141110] tabular-nums">
+                  {brain.leftBrainPct}%
+                </span>
+              </div>
+              <svg viewBox="0 0 220 210" className="w-[196px] h-[186px] relative z-10" aria-label="Brain Dominance Illustration">
+                <defs>
+                  <linearGradient id="leftBrainGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#A6E8FA" />
+                    <stop offset="55%" stopColor="#5ECAF2" />
+                    <stop offset="100%" stopColor="#2A9DF4" />
+                  </linearGradient>
+                  <linearGradient id="rightBrainGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#FDE073" />
+                    <stop offset="55%" stopColor="#FBB040" />
+                    <stop offset="100%" stopColor="#F06449" />
+                  </linearGradient>
+                </defs>
+                {/* Left Hemisphere */}
+                <path
+                  d="M106 20 C72 16 40 44 38 78 C22 86 18 112 30 130 C22 152 38 182 68 186 C82 198 100 194 106 180 Z"
+                  fill="url(#leftBrainGrad)"
+                  stroke="#1F2937"
+                  strokeWidth="2.8"
+                />
+                <path d="M98 46 C76 42 64 56 72 70 M94 82 C68 78 52 94 64 110 M98 124 C74 118 52 134 62 152 M96 158 C76 164 68 154 74 144" stroke="#1E3A5F" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+                {/* Right Hemisphere */}
+                <path
+                  d="M114 20 C148 16 180 44 182 78 C198 86 202 112 190 130 C198 152 182 182 152 186 C138 198 120 194 114 180 Z"
+                  fill="url(#rightBrainGrad)"
+                  stroke="#1F2937"
+                  strokeWidth="2.8"
+                />
+                <path d="M122 46 C144 42 156 56 148 70 M126 82 C152 78 168 94 156 110 M122 124 C146 118 168 134 158 152 M124 158 C144 164 152 154 146 144" stroke="#7C2D12" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+              </svg>
+              <div className="w-[96px] h-[96px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3]/90 flex items-center justify-center -ml-5 z-0">
+                <span className="text-[19px] font-bold text-[#141110] tabular-nums">
+                  {brain.rightBrainPct}%
+                </span>
+              </div>
+            </div>
+
+            <div className="text-[24px] font-bold text-[#141110] mt-4">
+              {brain.dominantSide}
+            </div>
+          </div>
+
+          <div className="w-full space-y-6">
+            <div>
+              <div className="text-[22px] font-bold text-[#141110] mb-3">You Have:</div>
+              <ScallopedBox fill="#AEE2EB">
+                <p className="text-left">
+                  {brain.leftBrainPct >= brain.rightBrainPct
+                    ? 'Analytical, logical thinking with a step-by-step approach. Good at expressing things clearly, and stays disciplined, organised and structured in daily work and life.'
+                    : 'A creative, intuitive mind that sees the whole picture. Brings fresh ideas, enjoys art, colour and imagination, and connects easily with people and their feelings.'}
+                </p>
+              </ScallopedBox>
+            </div>
+
+            <div>
+              <div className="text-[22px] font-bold text-[#141110] mb-3">You Also Have:</div>
+              <ScallopedBox fill="#F4BE2A">
+                <p className="text-left">
+                  {brain.leftBrainPct >= brain.rightBrainPct
+                    ? 'A creative, intuitive mind that sees the whole picture. Brings fresh ideas, enjoys art, colour and imagination, and connects easily with people and their feelings.'
+                    : 'Analytical, logical thinking with a step-by-step approach. Good at expressing things clearly, and stays disciplined, organised and structured in daily work and life.'}
+                </p>
+              </ScallopedBox>
             </div>
           </div>
         </div>
-      </EkasaParchmentPage>
+      </ParchmentPage>
 
-      {/* ===================================================================== */}
-      {/* 03: BRAIN DOMINANCE, LEARNING STYLE & VAK CHANNELS                    */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-03"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-3">
-          <SectionHeading
-            kicker="03 · Cognitive & Learning Blueprint"
-            title="Brain Dominance, Learning Style & Knowledge Channels"
-            metaRight={assessment.clientName}
-          />
-
-          <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-4 space-y-2">
-            <div className="flex items-center justify-between font-sans">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#800F19]">
-                Hemispheric Processing — {brainDominance.dominantSide}
-              </span>
-              <span className="text-xs font-mono font-bold text-[#570A12] tabular-nums">
-                Left {brainDominance.leftBrainPct}% · Right {brainDominance.rightBrainPct}%
-              </span>
+      {/* ==================== PAGE 9: LEARNING TYPE ==================== */}
+      <ParchmentPage id="report-page-09" pageNumber={pageNum(9)}>
+        <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-2">
+          <div>
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Learning Type is
             </div>
-            <SplitBrainGraphic
-              leftPct={brainDominance.leftBrainPct}
-              rightPct={brainDominance.rightBrainPct}
-            />
-            <div className="grid grid-cols-2 gap-3 font-sans text-xs pt-1">
-              <div className="bg-[#FBF1F2] border border-[#E6C5C9] rounded p-3">
-                <div className="font-bold text-[#800F19] mb-1">Left-Brain Strengths</div>
-                <ul className="list-disc pl-4 space-y-0.5 text-[#292323]">
-                  {brainDominance.leftBrainStrengths.slice(0, 4).map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ul>
-              </div>
-              <div className="bg-[#FCF6E7] border border-[#E5CF9F] rounded p-3">
-                <div className="font-bold text-[#8E6A1E] mb-1">Right-Brain Strengths</div>
-                <ul className="list-disc pl-4 space-y-0.5 text-[#292323]">
-                  {brainDominance.rightBrainStrengths.slice(0, 4).map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-4 font-sans">
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-4 space-y-2.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Learning Style Distribution (100%)
-              </div>
-              {[
-                { label: 'Cognitive Learner', pct: learningProfile.cognitivePct, color: '#800F19' },
-                { label: 'Affective Learner', pct: learningProfile.affectivePct, color: '#570A12' },
-                { label: 'Reflective Learner', pct: learningProfile.reflectivePct, color: '#0F6B4E' },
-                { label: 'Integrative Learner', pct: learningProfile.integrativePct, color: '#C9A34E' },
-              ].map((st) => (
-                <div key={st.label} className="space-y-0.5">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-medium text-[#292323]">{st.label}</span>
-                    <span className="font-mono font-bold tabular-nums">{st.pct}%</span>
-                  </div>
-                  <div className="h-2 bg-[#EFE6D5] rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${st.pct}%`, backgroundColor: st.color }}
-                    />
-                  </div>
+            {/* Golden Fingerprint Diagram with Top 3 Badges */}
+            <div className="relative mt-7 flex items-center justify-center gap-5">
+              {/* Left Badge */}
+              <div className="flex flex-col items-center">
+                <div className="w-10 h-6 border-t-[6px] border-l-[6px] border-[#333333] self-end -mb-3 mr-1" />
+                <div className="w-[74px] h-[74px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[17px] font-bold tabular-nums">
+                  {top3Learning[0].pct}%
                 </div>
-              ))}
-              <p className="text-[11px] text-[#5B493C] pt-1 leading-relaxed">
-                Primary: <strong>{learningProfile.primaryStyle}</strong> · Secondary:{' '}
-                <strong>{learningProfile.secondaryStyle}</strong>.
-              </p>
-            </div>
-
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-4 flex flex-col justify-between gap-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Knowledge Acquiring Channels (VAK)
-              </div>
-              <VakDonutChart
-                visual={knowledgeAcquiring.visualPct}
-                auditory={knowledgeAcquiring.auditoryPct}
-                kinesthetic={knowledgeAcquiring.kinestheticPct}
-              />
-              <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[#292323]">
-                {knowledgeAcquiring.recommendations.slice(0, 2).map((r, i) => (
-                  <li key={i}>{r}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      </EkasaParchmentPage>
-
-      {/* ===================================================================== */}
-      {/* 04: LEADERSHIP STYLE & IACEQ 4-PILLAR QUOTIENT                        */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-04"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-3">
-          <SectionHeading
-            kicker="04 · Executive Leadership & Quotients"
-            title="Leadership Orientation & IACEQ Scorecard"
-            metaRight={assessment.clientName}
-          />
-
-          <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-4 space-y-3.5 font-sans">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-              Leadership Style Balance (Dual 100% Axes)
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs font-semibold">
-                <span className="text-[#0F6B4E]">
-                  Relationship-Oriented ({leadershipPairs.relationshipPct}%)
-                </span>
-                <span className="text-[#570A12]">
-                  Task-Oriented ({leadershipPairs.taskPct}%)
-                </span>
-              </div>
-              <div className="h-3.5 rounded-full overflow-hidden flex border border-[#D8C39A]">
-                <div
-                  className="bg-[#0F6B4E] h-full"
-                  style={{ width: `${leadershipPairs.relationshipPct}%` }}
-                />
-                <div
-                  className="bg-[#570A12] h-full"
-                  style={{ width: `${leadershipPairs.taskPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs font-semibold">
-                <span className="text-[#800F19]">
-                  Object-Driven ({leadershipPairs.objectDrivenPct}%)
-                </span>
-                <span className="text-[#8E6A1E]">
-                  Concept-Driven ({leadershipPairs.conceptDrivenPct}%)
-                </span>
-              </div>
-              <div className="h-3.5 rounded-full overflow-hidden flex border border-[#D8C39A]">
-                <div
-                  className="bg-[#800F19] h-full"
-                  style={{ width: `${leadershipPairs.objectDrivenPct}%` }}
-                />
-                <div
-                  className="bg-[#C9A34E] h-full"
-                  style={{ width: `${leadershipPairs.conceptDrivenPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-[11px] pt-1">
-              <div className="px-3 py-1.5 rounded bg-[#FFF8E9] border border-[#E6D6B4]">
-                <span className="text-[#6B5A4D]">People vs Task Profile:</span>{' '}
-                <strong className="text-[#292323]">{leadershipPairs.peopleVsTaskLabel}</strong>
-              </div>
-              <div className="px-3 py-1.5 rounded bg-[#FFF8E9] border border-[#E6D6B4]">
-                <span className="text-[#6B5A4D]">Object vs Concept Focus:</span>{' '}
-                <strong className="text-[#292323]">{leadershipPairs.objectVsConceptLabel}</strong>
-              </div>
-            </div>
-
-            <p className="text-[12px] text-[#292323] leading-relaxed pt-1 border-t border-[#EFE6D5]">
-              {phrasing.leadershipSummary}
-            </p>
-          </div>
-
-          {/* Composite IACEQ Summary Strip */}
-          {(() => {
-            const composite = Math.round(
-              (coreData.iaceq.iq + coreData.iaceq.aq + coreData.iaceq.cq + coreData.iaceq.eq) / 4
-            );
-            return (
-              <div className="bg-[#FCF6E7] border border-[#DFC99B] rounded-lg px-4 py-2.5 flex items-center justify-between gap-4 font-sans">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#800F19]">
-                    IACEQ 4-Pillar Composite Index
-                  </div>
-                  <div className="text-[11px] text-[#5B493C]">
-                    Lead Quotient: <strong>{topQuotient.title} ({topQuotient.score}/100)</strong>
-                  </div>
+                <div className="text-[13px] font-bold text-[#1A1615] mt-1 leading-tight">
+                  {top3Learning[0].name.split(' ')[0]}
+                  <br />
+                  Learner
                 </div>
-                <div className="flex items-center gap-3 w-48">
-                  <div className="flex-1 h-2.5 bg-[#EFE6D5] rounded-full overflow-hidden">
-                    <div className="h-full bg-[#800F19] rounded-full" style={{ width: `${composite}%` }} />
-                  </div>
-                  <span className="font-mono font-bold text-sm text-[#800F19] tabular-nums">
-                    {composite}/100
-                  </span>
-                </div>
+                <div className="w-10 h-6 border-b-[6px] border-l-[6px] border-[#333333] self-end mt-1 mr-1" />
               </div>
-            );
-          })()}
 
-          <div className="grid grid-cols-2 gap-3 font-sans">
-            {iaceqItems.map((q) => (
-              <div
-                key={q.code}
-                className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span
-                      className="text-xs font-bold px-2 py-0.5 rounded text-white"
-                      style={{ backgroundColor: q.color }}
-                    >
-                      {q.code}
-                    </span>
-                    <span className="ml-2 text-xs font-bold text-[#292323]">{q.title}</span>
-                  </div>
-                  <span className="text-lg font-mono font-bold text-[#292323] tabular-nums">
-                    {q.score}
-                    <span className="text-[10px] text-[#6B5A4D]">/100</span>
-                  </span>
-                </div>
-                <div className="h-2 bg-[#EFE6D5] rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full"
-                    style={{ width: `${q.score}%`, backgroundColor: q.color }}
+              {/* Center Golden Fingerprint */}
+              <div className="relative flex flex-col items-center">
+                <svg viewBox="0 0 120 175" className="w-[116px] h-[168px]" aria-label="Fingerprint Learning Emblem">
+                  <path
+                    d="M22 162 L18 68 C18 26 40 12 60 12 C80 12 102 26 102 68 L98 162 Z"
+                    fill="#FBD372"
                   />
+                  <path d="M36 66 C36 44 48 34 62 34 C76 34 86 44 86 64 C86 84 74 96 60 98" stroke="#A16F1B" strokeWidth="3" fill="none" strokeLinecap="round" />
+                  <path d="M44 74 C44 54 52 44 62 44 C72 44 78 52 78 66 C78 80 68 90 56 90" stroke="#A16F1B" strokeWidth="3" fill="none" strokeLinecap="round" />
+                  <path d="M52 76 C52 62 56 54 62 54 C68 54 71 60 71 68 C71 76 65 82 58 82" stroke="#A16F1B" strokeWidth="3" fill="none" strokeLinecap="round" />
+                  <path d="M60 66 C60 62 63 62 63 68" stroke="#A16F1B" strokeWidth="3" fill="none" strokeLinecap="round" />
+                  <path d="M36 130 C52 126 68 126 84 130 C76 136 44 136 36 130 Z" fill="#C48F2D" />
+                </svg>
+                {/* Bottom Center Badge */}
+                <div className="-mt-8 flex flex-col items-center">
+                  <div className="w-[70px] h-[70px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[17px] font-bold tabular-nums">
+                    {top3Learning[2].pct}%
+                  </div>
+                  <div className="text-[13px] font-bold text-[#1A1615] mt-1 leading-tight">
+                    {top3Learning[2].name.split(' ')[0]}
+                    <br />
+                    Learner
+                  </div>
                 </div>
-                <p className="text-[11.5px] leading-relaxed text-[#3E3229]">{q.desc}</p>
+              </div>
+
+              {/* Right Badge */}
+              <div className="flex flex-col items-center">
+                <div className="w-10 h-6 border-t-[6px] border-r-[6px] border-[#333333] self-start -mb-3 ml-1" />
+                <div className="w-[74px] h-[74px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[17px] font-bold tabular-nums">
+                  {top3Learning[1].pct}%
+                </div>
+                <div className="text-[13px] font-bold text-[#1A1615] mt-1 leading-tight">
+                  {top3Learning[1].name.split(' ')[0]}
+                  <br />
+                  Learner
+                </div>
+                <div className="w-10 h-6 border-b-[6px] border-r-[6px] border-[#333333] self-start mt-1 ml-1" />
+              </div>
+            </div>
+          </div>
+
+          {/* 3 Stacked Pastel Learning Cards */}
+          <div className="w-full space-y-4 mt-4">
+            {top3Learning.map((item) => (
+              <div
+                key={item.name}
+                className="rounded-[26px] px-8 py-5 text-center"
+                style={{ backgroundColor: item.bg }}
+              >
+                <div className="text-[18px] font-bold text-[#141110]">{item.name}</div>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-[#221C1B]">{item.desc}</p>
               </div>
             ))}
           </div>
         </div>
-      </EkasaParchmentPage>
+      </ParchmentPage>
 
-      {/* ===================================================================== */}
-      {/* 05: CAREER ALIGNMENT, SUBJECTIVE SKILLS & HOBBY PROFILE               */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-05"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-3">
-          <SectionHeading
-            kicker="05 · Career & Capability Matrix"
-            title="Top Career Domains, Subjective Skills & Hobby Fit"
-            metaRight={assessment.clientName}
-          />
-
-          <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 space-y-2 font-sans">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Top 5 Ranked Career Domain Alignment
-              </span>
-              <span className="text-[10px] font-mono text-[#6B5A4D]">100% Quantitative Fit Scale</span>
+      {/* ==================== PAGE 10: KNOWLEDGE & ACQUIRING METHOD (VAK PODIUM) ==================== */}
+      <ParchmentPage id="report-page-10" pageNumber={pageNum(10)}>
+        <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-3">
+          <div>
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[25px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Knowledge &amp; Acquiring Method is
             </div>
-            {coreData.careerDomains.slice(0, 5).map((item, idx) => {
-              const rationale = phrasing.careerRationales.find((r) => r.domain === item.domain)?.rationale;
-              return (
-                <div
-                  key={item.domain}
-                  className="space-y-0.5 pb-1.5 border-b border-[#F2E9D5] last:border-b-0 last:pb-0"
-                >
-                  <div className="flex justify-between items-center text-[11.5px]">
-                    <span className="font-bold text-[#292323]">
-                      {idx + 1}. {item.domain}
-                    </span>
-                    <span className="font-mono font-bold text-[#800F19] tabular-nums">
-                      {item.alignmentScore}% Fit
-                    </span>
-                  </div>
-                  <div className="h-1.5 bg-[#EFE6D5] rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#800F19]"
-                      style={{ width: `${item.alignmentScore}%` }}
-                    />
-                  </div>
-                  <p className="text-[10.5px] text-[#4E4237] leading-snug">
-                    {rationale || item.skillBasis}
-                  </p>
-                </div>
-              );
-            })}
 
-            {showAllTenCareers && coreData.careerDomains.length > 5 && (
-              <div className="pt-2 border-t border-[#DFCCA6]">
-                <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#570A12] mb-1.5">
-                  Secondary Aligned Pathways (Ranks 6–10)
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {coreData.careerDomains.slice(5, 10).map((item, i) => (
-                    <div
-                      key={item.domain}
-                      className="p-2 rounded bg-[#FFF8E9] border border-[#E6D6B4] flex flex-col justify-between gap-1"
-                    >
-                      <div className="text-[9.5px] font-semibold text-[#292323] leading-tight">
-                        {i + 6}. {item.domain}
-                      </div>
-                      <div className="text-[10.5px] font-mono font-bold text-[#800F19] tabular-nums">
-                        {item.alignmentScore}%
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            {/* Study Illustration */}
+            <svg viewBox="0 0 220 130" className="w-[210px] h-[124px] mx-auto mt-3" aria-label="Study Illustration">
+              <ellipse cx="110" cy="70" rx="76" ry="52" fill="#F3EFE6" />
+              <circle cx="145" cy="30" r="14" fill="#F59E0B" />
+              <circle cx="145" cy="30" r="10" fill="#FFFBEB" />
+              <line x1="145" y1="30" x2="145" y2="23" stroke="#D97706" strokeWidth="2" />
+              <line x1="145" y1="30" x2="150" y2="30" stroke="#D97706" strokeWidth="2" />
+              <circle cx="62" cy="44" r="12" fill="none" stroke="#8B7E74" strokeWidth="2.5" />
+              <circle cx="62" cy="44" r="5" fill="#DC2626" />
+              {/* Seated learner with laptop */}
+              <circle cx="110" cy="56" r="12" fill="#3B2F2F" />
+              <path d="M84 102 C86 76 134 76 136 102 Z" fill="#8199C4" />
+              <rect x="92" y="88" width="36" height="22" rx="3" fill="#CBD5E1" stroke="#64748B" strokeWidth="1.5" />
+              <path d="M72 110 C86 102 134 102 148 110 C134 120 86 120 72 110 Z" fill="#2563EB" />
+            </svg>
           </div>
 
-          <div className="grid grid-cols-2 gap-3.5 font-sans">
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 space-y-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Subjective Skill Scores
-              </div>
-              {(coreData.subjectiveSkills || []).slice(0, 6).map((s) => (
-                <div key={s.skill} className="space-y-0.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-[#292323] truncate">{s.skill}</span>
-                    <span className="font-mono font-bold text-[#0F6B4E] tabular-nums shrink-0">
-                      {s.scorePct}%
-                    </span>
-                  </div>
-                  <div className="h-1 bg-[#EFE6D5] rounded-full overflow-hidden">
-                    <div className="h-full bg-[#0F6B4E] rounded-full" style={{ width: `${s.scorePct}%` }} />
-                  </div>
-                </div>
-              ))}
+          <div className="space-y-2">
+            <h3 className="text-[21px] font-bold underline underline-offset-4 text-[#141110]">
+              Primary Learning Style
+            </h3>
+            <div className="text-[20px] font-bold underline underline-offset-4 text-[#141110] pt-2">
+              {vakPrimary.key}
             </div>
+            <p className="text-[15px] text-[#221C1B] max-w-[500px] mx-auto">{vakPrimary.tip}</p>
+          </div>
 
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 space-y-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                Recommended Hobby &amp; Recharge Skills
-              </div>
-              {(coreData.hobbySkillScores && coreData.hobbySkillScores.length > 0
-                ? coreData.hobbySkillScores.slice(0, 6)
-                : coreData.hobbySkills.slice(0, 6).map((h, i) => ({
-                    skill: h,
-                    fitPct: Math.max(72, 92 - i * 3),
-                    category: 'Personal Recharge',
-                  }))
-              ).map((h) => (
-                <div key={h.skill} className="space-y-0.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-[#292323] truncate">{h.skill}</span>
-                    <span className="font-mono font-bold text-[#800F19] tabular-nums shrink-0">
-                      {h.fitPct}%
-                    </span>
-                  </div>
-                  <div className="h-1 bg-[#EFE6D5] rounded-full overflow-hidden">
-                    <div className="h-full bg-[#C9A34E] rounded-full" style={{ width: `${h.fitPct}%` }} />
-                  </div>
+          {/* 3-Step Colorful Podium */}
+          <div className="w-full max-w-[520px] mx-auto pt-2">
+            <div className="grid grid-cols-3 items-end gap-0">
+              {/* Left (2nd place) */}
+              <div className="flex flex-col items-center">
+                <div className="text-[26px] mb-1">
+                  {vakSecond.key === 'Visual' ? '👁️' : vakSecond.key === 'Auditory' ? '🎧' : '📋'}
                 </div>
-              ))}
+                <div
+                  className="w-full rounded-t-md pt-3 pb-6 text-center text-[#141110]"
+                  style={{ backgroundColor: '#8EC038', height: '108px' }}
+                >
+                  <div className="text-[13px] font-bold">{vakSecond.key}</div>
+                  <div className="text-[22px] font-bold mt-2 tabular-nums">{vakSecond.pct}%</div>
+                </div>
+              </div>
+
+              {/* Center (1st place) */}
+              <div className="flex flex-col items-center">
+                <div className="text-[28px] mb-1">
+                  {vakPrimary.key === 'Visual' ? '👁️' : vakPrimary.key === 'Auditory' ? '🎧' : '📋'}
+                </div>
+                <div
+                  className="w-full rounded-t-md pt-3 pb-8 text-center text-[#141110] border-x-2 border-[#FDF8EE]"
+                  style={{ backgroundColor: '#36C275', height: '140px' }}
+                >
+                  <div className="text-[14px] font-bold">{vakPrimary.key}</div>
+                  <div className="text-[24px] font-bold mt-3 tabular-nums">{vakPrimary.pct}%</div>
+                </div>
+              </div>
+
+              {/* Right (3rd place) */}
+              <div className="flex flex-col items-center">
+                <div className="text-[26px] mb-1">
+                  {vakThird.key === 'Visual' ? '👁️' : vakThird.key === 'Auditory' ? '🎧' : '📋'}
+                </div>
+                <div
+                  className="w-full rounded-t-md pt-3 pb-4 text-center text-[#141110]"
+                  style={{ backgroundColor: '#1E9FD8', height: '84px' }}
+                >
+                  <div className="text-[13px] font-bold">{vakThird.key}</div>
+                  <div className="text-[20px] font-bold mt-1.5 tabular-nums">{vakThird.pct}%</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4 pb-2">
+            <h3 className="text-[21px] font-bold underline underline-offset-4 text-[#141110]">
+              Secondary Styles
+            </h3>
+            <div>
+              <div className="text-[19px] font-bold underline underline-offset-4 text-[#141110]">
+                {vakSecond.key}
+              </div>
+              <p className="text-[14.5px] text-[#221C1B] mt-1">{vakSecond.tip}</p>
+            </div>
+            <div>
+              <div className="text-[19px] font-bold underline underline-offset-4 text-[#141110]">
+                {vakThird.key}
+              </div>
+              <p className="text-[14.5px] text-[#221C1B] mt-1">{vakThird.tip}</p>
             </div>
           </div>
         </div>
-      </EkasaParchmentPage>
+      </ParchmentPage>
 
-      {/* ===================================================================== */}
-      {/* 06: MULTI-MODAL EVIDENCE — HANDWRITING, VOICE & ALL SKILL MODELS      */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-06"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-3">
-          <SectionHeading
-            kicker="06 · Multi-Modal Evidence"
-            title="Handwriting Graphology, Voice & Model Ledger"
-            metaRight={assessment.clientName}
-          />
+      {/* ==================== PAGE 11: LEADERSHIP STYLE ==================== */}
+      <ParchmentPage id="report-page-11" pageNumber={pageNum(11)}>
+        <div className="flex-1 flex flex-col justify-between pt-1 pb-2">
+          <div className="text-center">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Leadership Style is
+            </div>
+          </div>
 
-          <div className="grid grid-cols-12 gap-3 bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 font-sans">
-            <div className="col-span-5 flex flex-col justify-between">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E] mb-1.5">
-                Handwriting Sample
+          {/* 4-Branch Leader's Style Profile Analysis Diagram */}
+          <div className="grid grid-cols-12 items-center gap-2 my-3 font-sans">
+            <div className="col-span-4 space-y-6 text-right pr-2">
+              <div className="border-r-[3px] border-[#D99B38] pr-3">
+                <div className="text-[14px] font-bold text-[#1F2937]">Concept-Driven</div>
+                <div className="text-[11.5px] text-[#4B5563] mt-1 space-y-0.5">
+                  <div>Abstract Ideas</div>
+                  <div>Long-Term Vision</div>
+                  <div>Innovation</div>
+                </div>
               </div>
-              <div className="aspect-[4/3] bg-[#FFF8E9] border border-[#DFCCA6] rounded overflow-hidden flex items-center justify-center relative group">
-                {handwritingImageUrl ? (
+              <div className="border-r-[3px] border-[#D95D52] pr-3">
+                <div className="text-[14px] font-bold text-[#1F2937]">Object-Driven Motive</div>
+                <div className="text-[11.5px] text-[#4B5563] mt-1 space-y-0.5">
+                  <div>Clear Objectives</div>
+                  <div>Pragmatic Approach</div>
+                  <div>Results-Driven</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="col-span-4 flex justify-center">
+              <div className="rounded-lg bg-[#5A5A5A] text-white px-5 py-4 text-center text-[14px] font-semibold leading-snug shadow-sm">
+                Leader&apos;s Style
+                <br />
+                Profile Analysis
+              </div>
+            </div>
+
+            <div className="col-span-4 space-y-6 text-left pl-2">
+              <div className="border-l-[3px] border-[#C95AA0] pl-3">
+                <div className="text-[14px] font-bold text-[#1F2937]">Task-Oriented Leading</div>
+                <div className="text-[11.5px] text-[#4B5563] mt-1 space-y-0.5">
+                  <div>Organizing Work</div>
+                  <div>Assigning Duties</div>
+                  <div>Ensuring Task Completion</div>
+                </div>
+              </div>
+              <div className="border-l-[3px] border-[#7FB542] pl-3">
+                <div className="text-[14px] font-bold text-[#1F2937]">Relationship-Oriented</div>
+                <div className="text-[11.5px] text-[#4B5563] mt-1 space-y-0.5">
+                  <div>Empathy</div>
+                  <div>Communication</div>
+                  <div>Team Morale</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4 Interlocking Colorful Chevrons */}
+          <div className="pb-4">
+            <svg viewBox="0 0 600 265" className="w-full max-w-[570px] mx-auto" aria-label="Leadership Style Percentages">
+              {/* Chevron 1: Relationship-oriented */}
+              <polygon points="10,12 135,12 178,108 135,204 10,204 53,108" fill="#8CC63F" />
+              <text x="98" y="156" textAnchor="middle" fontSize="27" fontWeight="700" fill="#141110" fontFamily="Georgia, serif">
+                {relLead}%
+              </text>
+              <text x="86" y="232" textAnchor="middle" fontSize="13.5" fill="#77AA2D" fontFamily="Georgia, serif">
+                Relationship-
+              </text>
+              <text x="86" y="248" textAnchor="middle" fontSize="13.5" fill="#77AA2D" fontFamily="Georgia, serif">
+                oriented
+              </text>
+
+              {/* Chevron 2: Concept-driven */}
+              <polygon points="154,34 278,34 318,112 278,190 154,190 194,112" fill="#FA9A2B" />
+              <text x="242" y="148" textAnchor="middle" fontSize="26" fontWeight="700" fill="#141110" fontFamily="Georgia, serif">
+                {conLead}%
+              </text>
+              <text x="234" y="220" textAnchor="middle" fontSize="13.5" fill="#DE7C16" fontFamily="Georgia, serif">
+                Concept-driven
+              </text>
+
+              {/* Chevron 3: Object-driven */}
+              <polygon points="298,48 418,48 454,114 418,180 298,180 334,114" fill="#F86962" />
+              <text x="382" y="146" textAnchor="middle" fontSize="25" fontWeight="700" fill="#141110" fontFamily="Georgia, serif">
+                {objLead}%
+              </text>
+              <text x="374" y="208" textAnchor="middle" fontSize="13.5" fill="#DC4A42" fontFamily="Georgia, serif">
+                Object-driven
+              </text>
+
+              {/* Chevron 4: Task-oriented */}
+              <polygon points="438,56 554,56 588,116 554,176 438,176 472,116" fill="#F466BF" />
+              <text x="518" y="145" textAnchor="middle" fontSize="24" fontWeight="700" fill="#141110" fontFamily="Georgia, serif">
+                {taskLead}%
+              </text>
+              <text x="510" y="202" textAnchor="middle" fontSize="13.5" fill="#D4489F" fontFamily="Georgia, serif">
+                Task-oriented
+              </text>
+            </svg>
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 12: HOBBY SKILLS ==================== */}
+      <ParchmentPage id="report-page-12" pageNumber={pageNum(12)}>
+        <div className="flex-1 flex flex-col justify-between pt-1 pb-2">
+          <div className="text-center">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Hobby Skills are
+            </div>
+          </div>
+
+          <div className="space-y-8 px-4 my-6">
+            {hobbyBars.map((hobby, idx) => {
+              const barWidth = Math.max(44, Math.min(92, Math.round(hobby.sharePct * 3.4)));
+              return (
+                <div key={`${hobby.skill}-${idx}`} className="grid grid-cols-12 items-center gap-4">
+                  <div className="col-span-5 text-left text-[15px] font-sans font-bold text-[#141110]">
+                    {hobby.skill}
+                  </div>
+                  <div className="col-span-7">
+                    <div
+                      className="rounded-lg px-4 py-2.5 text-white text-[14px] font-sans font-bold tabular-nums shadow-sm"
+                      style={{
+                        backgroundColor: HOBBY_BAR_COLORS[idx % HOBBY_BAR_COLORS.length],
+                        width: `${barWidth}%`,
+                      }}
+                    >
+                      {hobby.sharePct.toFixed(1)}%
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Bottom Creative Thinker Illustration */}
+          <div className="flex justify-center pb-2">
+            <svg viewBox="0 0 220 150" className="w-[185px] h-[126px]" aria-label="Hobby Skills Illustration">
+              <circle cx="110" cy="34" r="14" fill="#FBBF24" stroke="#18181B" strokeWidth="2" />
+              <circle cx="62" cy="70" r="14" fill="#F59E0B" stroke="#18181B" strokeWidth="2" />
+              <circle cx="154" cy="48" r="14" fill="#FBBF24" stroke="#18181B" strokeWidth="2" />
+              <rect x="156" y="76" width="22" height="26" rx="3" transform="rotate(14 156 76)" fill="#F59E0B" stroke="#18181B" strokeWidth="2" />
+              <circle cx="110" cy="92" r="14" fill="#F3C9A8" />
+              <path d="M98 84 C104 72 126 74 126 88 C118 90 108 88 98 84 Z" fill="#18181B" />
+              <path d="M56 106 L82 126 L138 126 L164 106 L146 142 L74 142 Z" fill="#27272A" />
+            </svg>
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 13: SUBJECTIVE SKILLS (10-ROW TABLE) ==================== */}
+      <ParchmentPage id="report-page-13" pageNumber={pageNum(13)}>
+        <div className="flex-1 flex flex-col pt-1">
+          <div className="relative text-center mb-5">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Subjective Skills are
+            </div>
+            {/* Top-right target magnifier emblem */}
+            <svg
+              viewBox="0 0 70 70"
+              className="w-16 h-16 absolute -top-1 right-2"
+              fill="none"
+              stroke="#141110"
+              strokeWidth="2.8"
+              aria-hidden="true"
+            >
+              <circle cx="30" cy="30" r="20" />
+              <circle cx="30" cy="30" r="12" />
+              <circle cx="30" cy="30" r="4" fill="#141110" />
+              <line x1="45" y1="45" x2="60" y2="60" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="30" y1="30" x2="54" y2="30" />
+            </svg>
+          </div>
+
+          <table className="w-full border-collapse border border-[#1E1A18] text-[12px] font-sans">
+            <thead>
+              <tr style={{ backgroundColor: '#F6ECE4' }}>
+                <th className="border border-[#1E1A18] px-2.5 py-2 text-left font-bold w-[28%]">
+                  Skill Area
+                </th>
+                <th className="border border-[#1E1A18] px-2 py-2 text-center font-bold w-[14%]">
+                  Rating
+                </th>
+                <th className="border border-[#1E1A18] px-2.5 py-2 text-left font-bold w-[58%]">
+                  Description
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {subjectiveRows.map((row, idx) => (
+                <tr
+                  key={`${row.skillArea}-${idx}`}
+                  style={{ backgroundColor: idx % 2 === 0 ? '#FAF1EC' : '#FDF8F4' }}
+                >
+                  <td className="border border-[#1E1A18] px-2.5 py-2 font-semibold text-[#141110] align-middle">
+                    {row.skillArea}
+                  </td>
+                  <td className="border border-[#1E1A18] px-2 py-2 text-center font-bold text-[#141110] align-middle tabular-nums">
+                    {row.rating}
+                  </td>
+                  <td className="border border-[#1E1A18] px-2.5 py-2 text-[#1F1A18] leading-snug align-middle">
+                    {row.description}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 14: IEACS SCORE ==================== */}
+      <ParchmentPage id="report-page-14" pageNumber={pageNum(14)}>
+        <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-4">
+          <div>
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your IEACS Score is
+            </div>
+
+            {/* 4-Quadrant Colorful Emblem */}
+            <svg viewBox="0 0 180 180" className="w-[156px] h-[156px] mx-auto mt-4" aria-label="IEACS Emblem">
+              <path d="M84 84 L12 84 A72 72 0 0 1 84 12 Z" fill="#F59E0B" />
+              <path d="M96 84 L96 12 A72 72 0 0 1 168 84 Z" fill="#A23982" />
+              <path d="M84 96 L84 168 A72 72 0 0 1 12 96 Z" fill="#E61C7B" />
+              <path d="M96 96 L168 96 A72 72 0 0 1 96 168 Z" fill="#0EA5E9" />
+              <circle cx="56" cy="56" r="14" fill="none" stroke="#FFFFFF" strokeWidth="3" />
+              <circle cx="124" cy="56" r="14" fill="none" stroke="#FFFFFF" strokeWidth="3" />
+              <circle cx="124" cy="56" r="6" fill="none" stroke="#FFFFFF" strokeWidth="2.5" />
+              <rect x="44" y="114" width="22" height="24" rx="2" fill="none" stroke="#FFFFFF" strokeWidth="3" />
+              <path d="M112 138 L112 122 M124 138 L124 114 M136 138 L136 126" stroke="#FFFFFF" strokeWidth="4.5" strokeLinecap="round" />
+            </svg>
+          </div>
+
+          {/* 4 Pastel Cards with Dotted Trails & Centered Ranking */}
+          <div className="w-full max-w-[540px] mx-auto">
+            <div className="grid grid-cols-11 items-center">
+              <div className="col-span-5 rounded-[18px] p-5 min-h-[175px] border border-[#D4D2F0] flex flex-col justify-center" style={{ backgroundColor: '#E5E3FA' }}>
+                <div className="text-[16px] font-bold text-[#141110] tabular-nums">
+                  ES: {esPct.toFixed(1)}%
+                </div>
+                <p className="mt-2.5 text-[14px] leading-relaxed text-[#221C1B]">
+                  Emotional strength. You understand people, stay calm and care for others.
+                </p>
+              </div>
+              <div className="col-span-1 flex justify-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#E5E3FA] border border-[#C7C4EA]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#E5E3FA] border border-[#C7C4EA]" />
+              </div>
+              <div className="col-span-5 rounded-[18px] p-5 min-h-[175px] border border-[#DCB8C3] flex flex-col justify-center" style={{ backgroundColor: '#EAD0D7' }}>
+                <div className="text-[16px] font-bold text-[#141110] tabular-nums">
+                  IS: {isPct.toFixed(1)}%
+                </div>
+                <p className="mt-2.5 text-[14px] leading-relaxed text-[#221C1B]">
+                  Intellectual strength. You think clearly, analyse deeply and learn from structure and evidence.
+                </p>
+              </div>
+            </div>
+
+            {/* Center Ranking Row */}
+            <div className="grid grid-cols-11 items-center py-3">
+              <div className="col-span-3 flex flex-col items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#DCFCE7] border border-[#A7DFB8]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#DCFCE7] border border-[#A7DFB8]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#DCFCE7] border border-[#A7DFB8]" />
+              </div>
+              <div className="col-span-5 text-center">
+                <div className="text-[17px] font-bold text-[#141110]">Your</div>
+                <div className="text-[18px] font-bold text-[#141110] mt-0.5 tracking-wide">
+                  {ieacsRanking}
+                </div>
+              </div>
+              <div className="col-span-3 flex flex-col items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#EAD0D7] border border-[#D4ACB8]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#EAD0D7] border border-[#D4ACB8]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#EAD0D7] border border-[#D4ACB8]" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-11 items-center">
+              <div className="col-span-5 rounded-[18px] p-5 min-h-[175px] border border-[#BFE6C9] flex flex-col justify-center" style={{ backgroundColor: '#E3F8E3' }}>
+                <div className="text-[16px] font-bold text-[#141110] tabular-nums">
+                  CS: {csPct.toFixed(1)}%
+                </div>
+                <p className="mt-2.5 text-[14px] leading-relaxed text-[#221C1B]">
+                  Creative strength. Fresh angles and new approaches give your thinking room to grow.
+                </p>
+              </div>
+              <div className="col-span-1 flex justify-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#DCF0FE] border border-[#B3D8F5]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#DCF0FE] border border-[#B3D8F5]" />
+              </div>
+              <div className="col-span-5 rounded-[18px] p-5 min-h-[175px] border border-[#BFE0F8] flex flex-col justify-center" style={{ backgroundColor: '#DCF0FE' }}>
+                <div className="text-[16px] font-bold text-[#141110] tabular-nums">
+                  AS: {asPct.toFixed(1)}%
+                </div>
+                <p className="mt-2.5 text-[14px] leading-relaxed text-[#221C1B]">
+                  Adversity strength. You stay steady in tough times and keep going.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 15: HANDWRITING ANALYSIS ==================== */}
+      <ParchmentPage id="report-page-15" pageNumber={pageNum(15)}>
+        <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-4">
+          <div className="w-full">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Handwriting Analysis
+            </div>
+
+            <div className="mt-4">
+              <GoldFiligreeDivider />
+              <div className="relative my-3 min-h-[168px] max-h-[210px] flex items-center justify-center">
+                {handwritingPhotoUrl ? (
                   <img
-                    src={handwritingImageUrl}
-                    alt="Client handwriting sample"
-                    className="w-full h-full object-contain"
+                    src={handwritingPhotoUrl}
+                    alt={`${assessment.clientName} handwriting sample`}
+                    className="max-h-[195px] max-w-[460px] object-contain rounded mix-blend-multiply"
                   />
                 ) : (
-                  <span className="text-[11px] text-[#6B5A4D] px-3 text-center">
-                    No handwriting scan attached
-                  </span>
+                  <div className="border border-dashed border-[#C9A24B] rounded-lg px-8 py-10 text-xs text-slate-500">
+                    Handwriting sample will appear here once uploaded.
+                  </div>
                 )}
                 {onQuickUploadMedia && (
-                  <label className="no-print absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center cursor-pointer text-white text-[11px]">
-                    <Upload className="w-4 h-4 mb-1" />
-                    <span>{handwritingImageUrl ? 'Replace Scan' : 'Upload Scan'}</span>
+                  <label className="no-print absolute top-1 right-4 inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#1E3A5F] text-white text-[10px] font-sans font-medium cursor-pointer shadow">
+                    <Upload className="w-3 h-3" />
+                    <span>{handwritingPhotoUrl ? 'Replace' : 'Upload Sample'}</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       className="hidden"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
-                        e.target.value = '';
                         if (f) void onQuickUploadMedia('handwriting', f);
                       }}
                     />
                   </label>
                 )}
               </div>
-            </div>
-
-            <div className="col-span-7 space-y-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#800F19]">
-                Graphology &amp; Voice Acoustic Synthesis
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 text-[10.5px]">
-                <div className="bg-[#FFF8E9] p-2 rounded border border-[#E6D6B4]">
-                  <div className="text-[#6B5A4D]">Pressure</div>
-                  <div className="font-bold text-[#292323]">
-                    {coreData.handwritingSignalSummary.pressureStyle}
-                  </div>
-                </div>
-                <div className="bg-[#FFF8E9] p-2 rounded border border-[#E6D6B4]">
-                  <div className="text-[#6B5A4D]">Spacing</div>
-                  <div className="font-bold text-[#292323]">
-                    {coreData.handwritingSignalSummary.socialSpacing}
-                  </div>
-                </div>
-                <div className="bg-[#FFF8E9] p-2 rounded border border-[#E6D6B4]">
-                  <div className="text-[#6B5A4D]">Slant</div>
-                  <div className="font-bold text-[#292323]">
-                    {coreData.handwritingSignalSummary.emotionalOrientation}
-                  </div>
-                </div>
-              </div>
-              <p className="text-[11.5px] leading-relaxed text-[#292323]">
-                {phrasing.handwritingParagraph}
-              </p>
-              <div className="pt-1.5 border-t border-[#EFE6D5] grid grid-cols-3 gap-1.5 text-[10px] font-mono text-[#5B493C]">
-                <div>
-                  <span className="text-[#8E6A1E] font-sans font-semibold">Pitch:</span>{' '}
-                  {Math.round(coreData.voiceSummary.pitchHzMean)} Hz
-                </div>
-                <div>
-                  <span className="text-[#8E6A1E] font-sans font-semibold">Pause:</span>{' '}
-                  {Math.round((coreData.voiceSummary.pauseRatio || 0) * 100)}%
-                </div>
-                <div>
-                  <span className="text-[#8E6A1E] font-sans font-semibold">Cadence:</span>{' '}
-                  {(coreData.voiceSummary.onsetRatePerSec || 0).toFixed(1)}/s
-                </div>
-              </div>
-              <div className="text-[10.5px] font-sans text-[#5B493C]">
-                <strong>Vocal Profile:</strong> {coreData.voiceSummary.vocalProfileLabel}
-              </div>
+              <GoldFiligreeDivider />
             </div>
           </div>
 
-          {/* Unified Complete Skill Model Contribution Table (Core + All Add-On Models) */}
-          {showSkillLedger && (
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg overflow-hidden font-sans">
-              <div className="px-3.5 py-2 bg-[#FCF6E7] border-b border-[#DFCCA6] flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#800F19]">
-                  Verified Skill Model Contributions ({skillOutputs.length} Models)
-                </span>
-                <span className="text-[10px] font-mono text-[#6B5A4D]">
-                  Deterministic Weighted Synthesis
-                </span>
-              </div>
-              <table className="w-full text-left border-collapse text-[10.5px]">
-                <thead>
-                  <tr className="bg-[#F5EBD8] text-[#570A12] uppercase tracking-wider text-[9.5px]">
-                    <th className="py-1.5 px-3">Skill Model</th>
-                    <th className="py-1.5 px-2 text-right">Wt</th>
-                    <th className="py-1.5 px-2">Bird</th>
-                    <th className="py-1.5 px-2 text-right">Score</th>
-                    <th className="py-1.5 px-3">Key Observation</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EFE6D5]">
-                  {skillOutputs.map((m) => (
-                    <tr key={m.skillId} className="bg-white">
-                      <td className="py-1.5 px-3 font-bold text-[#800F19] whitespace-nowrap">
-                        {m.reportSectionTitle || m.skillTitle}
-                        {m.isCustom && (
-                          <span className="ml-1 text-[9px] font-semibold text-[#8E6A1E]">
-                            (Add-On)
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-1.5 px-2 text-right font-mono tabular-nums text-[#5B493C]">
-                        {m.weightPct}%
-                      </td>
-                      <td className="py-1.5 px-2 font-semibold text-[#292323] whitespace-nowrap">
-                        {m.signalBird}
-                      </td>
-                      <td className="py-1.5 px-2 text-right font-mono font-bold tabular-nums text-[#0F6B4E]">
-                        {m.confidenceScore}
-                      </td>
-                      <td className="py-1.5 px-3 text-[#3E3229] leading-snug">
-                        {m.outputSummary}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Custom Add-On Skill Model Key Metrics (Rendered only when Add-On Models are active) */}
-          {(() => {
-            const customWithMetrics = skillOutputs.filter(
-              (m) => m.isCustom && m.keyMetrics && m.keyMetrics.length > 0
-            );
-            if (customWithMetrics.length === 0) return null;
-            return (
-              <div className="bg-[#FCF6E7] border border-[#DFC99B] rounded-lg p-3 font-sans space-y-1.5">
-                <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#800F19]">
-                  Add-On Skill Model Metrics
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-[10.5px]">
-                  {customWithMetrics.slice(0, 4).map((m) => (
-                    <div key={m.skillId} className="bg-white/90 border border-[#E6D6B4] rounded p-2">
-                      <div className="font-bold text-[#800F19] mb-1">
-                        {m.reportSectionTitle || m.skillTitle}
-                      </div>
-                      <div className="space-y-0.5">
-                        {m.keyMetrics.slice(0, 3).map((km, idx) => (
-                          <div key={idx} className="flex justify-between gap-2 text-[10px]">
-                            <span className="text-[#5B493C] truncate">{km.label}</span>
-                            <span className="font-mono font-semibold text-[#292323] shrink-0">
-                              {km.value}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
+          {/* Sky-Blue Graphology Summary Card */}
+          <div
+            className="w-full max-w-[540px] rounded-[34px] px-10 py-12 text-center space-y-6 text-[16px] leading-[1.68] text-[#141110] mb-4"
+            style={{ backgroundColor: '#DFF0FE' }}
+          >
+            <p>{phrasing.handwritingParagraph}</p>
+            <p>
+              This writing pattern harmonizes with your{' '}
+              <strong>{formatBirdPairLabel(primaryBird, secondaryBird)}</strong> personality and{' '}
+              <strong>{coreData.handwritingSignalSummary.emotionalOrientation}</strong>. Your
+              growth path is to pair this natural steadiness with open, confident expression so
+              people appreciate both your clarity and warmth.
+            </p>
+          </div>
         </div>
-      </EkasaParchmentPage>
+      </ParchmentPage>
 
-      {/* ===================================================================== */}
-      {/* 07: VEDIC EPHEMERIS & NUMEROLOGY BLUEPRINT                            */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-07"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-3">
-          <SectionHeading
-            kicker="07 · Vedic Ephemeris & Numerology"
-            title="Astrological Chart Summary & Numerology Profile"
-            metaRight={assessment.clientName}
-          />
+      {/* ==================== PAGE 16: ASTROLOGICAL AWARENESS (DASHA TABLE) ==================== */}
+      <ParchmentPage id="report-page-16" pageNumber={pageNum(16)}>
+        <div className="flex-1 flex flex-col items-center pt-1">
+          <div className="text-center">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Astrological Awareness is
+            </div>
 
-          <div className="grid grid-cols-4 gap-2.5 font-sans">
-            {[
-              { label: 'Sun Sign', val: coreData.astrologySummary.sunSign },
-              { label: 'Moon Sign', val: coreData.astrologySummary.moonSign },
-              { label: 'Ascendant (Lagna)', val: coreData.astrologySummary.ascendantSign },
-              {
-                label: 'Nakshatra',
-                val: `${coreData.astrologySummary.nakshatra}${
-                  coreData.astrologySummary.nakshatraPada
-                    ? ` · P${coreData.astrologySummary.nakshatraPada}`
-                    : ''
-                }`,
-              },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="bg-white/95 border border-[#DFCCA6] rounded-md p-3 text-center"
-              >
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                  {item.label}
+            {/* Zodiac Wheel Emblem */}
+            <svg viewBox="0 0 180 180" className="w-[152px] h-[152px] mx-auto mt-3" aria-label="Zodiac Wheel">
+              <circle cx="90" cy="90" r="82" fill="#F9EBC8" stroke="#2C2422" strokeWidth="1.8" />
+              <circle cx="90" cy="90" r="60" fill="#FDF8EE" stroke="#2C2422" strokeWidth="1.5" />
+              <circle cx="90" cy="90" r="36" fill="#1E293B" stroke="#C9A24B" strokeWidth="2" />
+              {Array.from({ length: 12 }).map((_, i) => {
+                const a = (i * 30 * Math.PI) / 180;
+                return (
+                  <line
+                    key={i}
+                    x1={90 + Math.cos(a) * 36}
+                    y1={90 + Math.sin(a) * 36}
+                    x2={90 + Math.cos(a) * 82}
+                    y2={90 + Math.sin(a) * 82}
+                    stroke="#2C2422"
+                    strokeWidth="1.2"
+                  />
+                );
+              })}
+              <circle cx="80" cy="90" r="14" fill="#FACC15" />
+              <circle cx="96" cy="84" r="11" fill="#93C5FD" />
+              <circle cx="101" cy="82" r="8" fill="#1E293B" />
+            </svg>
+
+            <h3 className="text-[20px] font-bold text-[#141110] mt-2 mb-4">Dasha Awareness</h3>
+          </div>
+
+          <div className="w-full space-y-2.5 text-[13.5px]">
+            {/* Header Row */}
+            <div className="grid grid-cols-12 gap-2 text-center font-bold text-[#141110]">
+              <div className="col-span-2 py-4 px-2 flex items-center justify-center" style={{ backgroundColor: '#E5E3FA' }}>
+                Period
+              </div>
+              <div className="col-span-3 py-4 px-2 flex items-center justify-center" style={{ backgroundColor: '#E5E3FA' }}>
+                Mahadasha
+              </div>
+              <div className="col-span-3 py-4 px-2 flex items-center justify-center" style={{ backgroundColor: '#E5E3FA' }}>
+                Key Theme
+              </div>
+              <div className="col-span-4 py-4 px-2 flex items-center justify-center" style={{ backgroundColor: '#E5E3FA' }}>
+                EKASA Growth Focus
+              </div>
+            </div>
+
+            {dashas.map((d, idx) => (
+              <div key={`${d.planet}-${idx}`} className="grid grid-cols-12 gap-2 text-center">
+                <div className="col-span-2 py-4 px-2 flex items-center justify-center font-sans text-[12.5px] font-medium tabular-nums" style={{ backgroundColor: '#E5E3FA' }}>
+                  {d.startYear} – {d.endYear}
                 </div>
-                <div className="mt-1 text-sm font-bold text-[#800F19]">{item.val}</div>
+                <div className="col-span-3 py-4 px-2 flex items-center justify-center font-medium" style={{ backgroundColor: '#E2C3A8' }}>
+                  {d.planet}
+                </div>
+                <div className="col-span-3 py-4 px-2 flex items-center justify-center leading-snug" style={{ backgroundColor: '#E2C3A8' }}>
+                  {d.theme}
+                </div>
+                <div className="col-span-4 py-4 px-3 flex items-center justify-center leading-snug text-[13px]" style={{ backgroundColor: '#E2C3A8' }}>
+                  {d.focusGuidance}
+                </div>
               </div>
             ))}
           </div>
-
-          {coreData.astrologySummary.planetaryPositions &&
-            coreData.astrologySummary.planetaryPositions.length > 0 && (
-              <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 font-sans">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E] mb-2">
-                  Planetary Longitudes at Birth ({assessment.birthDate} · {assessment.birthTime})
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  {coreData.astrologySummary.planetaryPositions.slice(0, 9).map((p) => (
-                    <div
-                      key={p.body}
-                      className="flex items-center justify-between px-2.5 py-1.5 bg-[#FFF8E9] rounded border border-[#E6D6B4]"
-                    >
-                      <span className="font-bold text-[#292323]">{p.body}</span>
-                      <span className="font-mono text-[11px] text-[#5B493C] tabular-nums">
-                        {p.sign} {p.degree.toFixed(1)}°
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-          <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-4 space-y-3 font-sans">
-            <div className="flex items-center justify-between border-b border-[#EFE6D5] pb-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                  Numerology Blueprint
-                </div>
-                <div className="text-sm font-bold text-[#800F19]">
-                  {coreData.numerology.coreArchetype}
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="text-center px-3 py-1 bg-[#FBF1F2] rounded border border-[#E6C5C9]">
-                  <div className="text-[9.5px] uppercase text-[#5B493C]">Birth No.</div>
-                  <div className="text-lg font-mono font-bold text-[#800F19]">
-                    {coreData.numerology.birthNumber}
-                  </div>
-                </div>
-                <div className="text-center px-3 py-1 bg-[#FCF6E7] rounded border border-[#DEC99F]">
-                  <div className="text-[9.5px] uppercase text-[#5B493C]">Life Path</div>
-                  <div className="text-lg font-mono font-bold text-[#8E6A1E]">
-                    {coreData.numerology.lifePathNumber}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-4 gap-2 text-[11px]">
-              <div className="bg-[#FFF8E9] p-2.5 rounded border border-[#EAE0C8]">
-                <div className="font-bold text-[#800F19]">Lucky Numbers</div>
-                <div className="mt-0.5 font-mono text-[#292323]">
-                  {coreData.numerology.luckyNumbers.join(', ')}
-                </div>
-              </div>
-              <div className="bg-[#FFF8E9] p-2.5 rounded border border-[#EAE0C8]">
-                <div className="font-bold text-[#800F19]">Lucky Colors</div>
-                <div className="mt-0.5 text-[#292323]">
-                  {coreData.numerology.luckyColors.join(', ')}
-                </div>
-              </div>
-              <div className="bg-[#FFF8E9] p-2.5 rounded border border-[#EAE0C8]">
-                <div className="font-bold text-[#800F19]">Lucky Days</div>
-                <div className="mt-0.5 text-[#292323]">
-                  {coreData.numerology.luckyDays.join(', ')}
-                </div>
-              </div>
-              <div className="bg-[#FFF8E9] p-2.5 rounded border border-[#EAE0C8]">
-                <div className="font-bold text-[#800F19]">Lucky Letters</div>
-                <div className="mt-0.5 font-mono text-[#292323]">
-                  {coreData.numerology.luckyAlphabets.join(', ')}
-                </div>
-              </div>
-            </div>
-
-            <p className="text-[11.5px] leading-relaxed text-[#292323]">
-              {phrasing.numerologyBehavior}
-            </p>
-
-            {(coreData.numerology.strengths?.length > 0 || coreData.numerology.challenges?.length > 0) && (
-              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#EFE6D5] text-[10.5px]">
-                <div className="bg-[#FFF8E9] border border-[#E6D6B4] rounded p-2.5">
-                  <div className="font-bold text-[#0F6B4E] uppercase text-[9.5px] tracking-wider mb-1">
-                    Numerology Strengths
-                  </div>
-                  <ul className="list-disc pl-4 space-y-0.5 text-[#292323]">
-                    {(coreData.numerology.strengths || []).slice(0, 3).map((s, i) => (
-                      <li key={i}>{s}</li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="bg-[#FDF1F2] border border-[#E6BDC1] rounded p-2.5">
-                  <div className="font-bold text-[#800F19] uppercase text-[9.5px] tracking-wider mb-1">
-                    Growth Challenges to Balance
-                  </div>
-                  <ul className="list-disc pl-4 space-y-0.5 text-[#292323]">
-                    {(coreData.numerology.challenges || []).slice(0, 3).map((c, i) => (
-                      <li key={i}>{c}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
-          </div>
         </div>
-      </EkasaParchmentPage>
+      </ParchmentPage>
 
-      {/* ===================================================================== */}
-      {/* 08: 0–80 YEAR VIMSHOTTARI DASHA ROADMAP (& VERIFIED CHAKRA IF SCANNED) */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-08"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-3">
-          <SectionHeading
-            kicker="08 · Life Timing & Strategic Cycles"
-            title="0–80 Year Vimshottari Dasha Roadmap"
-            metaRight={assessment.clientName}
-          />
+      {/* ==================== PAGE 17: CURRENT ASTROLOGICAL PHASE ==================== */}
+      <ParchmentPage id="report-page-17" pageNumber={pageNum(17)}>
+        <div className="flex-1 flex flex-col justify-between pt-1 pb-3">
+          <div className="text-center">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your Current Astrological Phase
+            </div>
 
-          <div className="bg-white/95 border border-[#DFCCA6] rounded-lg overflow-hidden font-sans">
-            <table className="w-full text-left border-collapse text-[11px]">
-              <thead>
-                <tr className="bg-[#800F19] text-[#FFF8E9] uppercase tracking-wider text-[10px]">
-                  <th className="py-2 px-3">Mahadasha</th>
-                  <th className="py-2 px-2">Ages</th>
-                  <th className="py-2 px-2">Years</th>
-                  <th className="py-2 px-3">Core Theme &amp; Strategic Guidance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EFE6D5]">
-                {coreData.dashaTimeline.slice(0, 9).map((d, idx) => {
-                  const isCurrent = currentYear >= d.startYear && currentYear <= d.endYear;
-                  return (
-                    <tr
-                      key={`${d.planet}-${idx}`}
-                      className={isCurrent ? 'bg-[#FCF6E7] font-semibold' : 'bg-white'}
-                    >
-                      <td className="py-2 px-3 text-[#800F19] font-bold whitespace-nowrap">
-                        {d.planet}
-                        {isCurrent && (
-                          <span className="ml-1.5 px-1.5 py-0.5 text-[9px] bg-[#800F19] text-[#FFF8E9] rounded uppercase">
-                            Active
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 px-2 font-mono tabular-nums whitespace-nowrap">
-                        {d.startAge}–{d.endAge}
-                      </td>
-                      <td className="py-2 px-2 font-mono tabular-nums whitespace-nowrap">
-                        {d.startYear}–{d.endYear}
-                      </td>
-                      <td className="py-2 px-3 text-[#292323]">
-                        <span className="font-semibold">{d.theme}:</span> {d.focusGuidance}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="mt-4 text-[14.5px] font-sans font-bold text-[#141110] leading-relaxed">
+              <div>
+                Moon in {coreData.astrologySummary.moonSign}
+                {moonDegStr ? ` (about ${moonDegStr})` : ''}, {coreData.astrologySummary.nakshatra}{' '}
+                Nakshatra, Pada {coreData.astrologySummary.nakshatraPada}
+              </div>
+              <div>
+                Current period (as of {assessmentDateFormatted}):{' '}
+                {activeDasha ? `${activeDasha.planet} Mahadasha` : 'Active Mahadasha'}
+              </div>
+            </div>
+
+            <p className="mt-3 text-[11.5px] italic text-[#4B4440] max-w-[500px] mx-auto">
+              The following interpretations are traditional astrology themes for reflection, rather
+              than established personality findings or guaranteed predictions.
+            </p>
           </div>
 
-          {/* Render 7-Chakra Matrix ONLY when verified scan data exists; otherwise highlight Active Dasha window */}
-          {coreData.chakraProvided && coreData.chakraCenters && coreData.chakraCenters.length > 0 ? (
-            <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 font-sans space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                  Verified 7-Chakra Energy Matrix
-                </span>
-                <span className="text-[10px] font-semibold text-[#0F6B4E]">Scan Attached</span>
-              </div>
-              <div className="grid grid-cols-7 gap-1.5 text-center">
-                {coreData.chakraCenters.map((c) => (
-                  <div
-                    key={c.name}
-                    className="p-2 rounded bg-[#FFF8E9] border border-[#E6D6B4]"
-                  >
-                    <div className="text-[9.5px] font-bold text-[#292323] truncate">
-                      {c.name.split(' ')[0]}
-                    </div>
-                    <div className="text-sm font-mono font-bold text-[#800F19] tabular-nums mt-0.5">
-                      {c.balanceScore}%
-                    </div>
-                    <div className="text-[9px] text-[#6B5A4D]">{c.state}</div>
-                  </div>
-                ))}
-              </div>
-              <p className="text-[11px] text-[#3E3229]">{phrasing.chakraNarrative}</p>
+          <div className="space-y-5 mt-3">
+            {/* Characteristics Sky-Blue Card */}
+            <div className="rounded-[22px] px-8 py-6" style={{ backgroundColor: '#DFF0FE' }}>
+              <h3 className="text-center text-[18px] font-bold mb-3" style={{ color: '#8A1219' }}>
+                Characteristics
+              </h3>
+              <ul className="list-disc pl-5 space-y-2.5 text-[14px] font-sans leading-relaxed text-[#141110]">
+                <li>
+                  <strong>Nakshatra reflection:</strong> {coreData.astrologySummary.nakshatra}{' '}
+                  symbolism invites awareness of your deeper inner rhythm, purpose and curiosity.
+                </li>
+                <li>
+                  <strong>Lunar &amp; Rising balance:</strong> Moon in{' '}
+                  {coreData.astrologySummary.moonSign} with {coreData.astrologySummary.ascendantSign}{' '}
+                  Ascendant and Sun in {coreData.astrologySummary.sunSign} blends intuitive clarity
+                  with purposeful outward expression.
+                </li>
+                <li>
+                  <strong>Structure with insight:</strong> Numerology {num.birthNumber}/
+                  {num.lifePathNumber} ({num.coreArchetype}) adds a symbolic theme of steady growth
+                  paired with authentic communication.
+                </li>
+                <li>
+                  <strong>Balance in action:</strong> Set clear priorities, honour your{' '}
+                  {primaryName} strengths alongside trusted counsel, and make space for rest and
+                  enrichment.
+                </li>
+              </ul>
             </div>
-          ) : activeDasha ? (
-            <div className="bg-[#FCF6E7] border border-[#DFC99B] rounded-lg p-4 font-sans space-y-1.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#800F19]">
-                Current Active Cycle Spotlight — {activeDasha.planet} Mahadasha ({activeDasha.startYear}–{activeDasha.endYear})
+
+            {/* Mahadasha Awareness Blush Card */}
+            <div
+              className="rounded-[22px] px-8 py-7 text-center"
+              style={{ backgroundColor: '#EBD3CA' }}
+            >
+              <h3 className="text-[18px] font-bold mb-3" style={{ color: '#8A1219' }}>
+                Mahadasha Awareness
+              </h3>
+              <div className="text-[14px] font-sans leading-relaxed text-[#141110] space-y-1.5 max-w-[500px] mx-auto">
+                <div className="font-semibold">
+                  {activeDasha ? `${activeDasha.planet} Mahadasha` : 'Current Life Cycle'}
+                </div>
+                {activeDasha && (
+                  <div>
+                    Approximately {activeDasha.startYear} to {activeDasha.endYear} (Age{' '}
+                    {activeDasha.startAge}–{activeDasha.endAge})
+                  </div>
+                )}
+                <p className="pt-1">
+                  Traditionally associated with{' '}
+                  <strong>{activeDasha?.theme || 'purposeful inner growth'}</strong>. A constructive
+                  focus is to {activeDasha?.focusGuidance?.toLowerCase() || 'align daily action with clarity and wellbeing'}.
+                </p>
               </div>
-              <p className="text-[12px] text-[#292323] leading-relaxed">
-                <strong>Primary Theme:</strong> {activeDasha.theme}. {activeDasha.focusGuidance}
+            </div>
+
+            {/* Deep Crimson Quote Banner */}
+            <div
+              className="rounded-[22px] px-8 py-7 text-center text-white"
+              style={{ backgroundColor: '#8A1219' }}
+            >
+              <div className="text-[18px] font-bold">EKASA Awareness for the Current Phase</div>
+              <p className="mt-2.5 text-[15px] italic text-[#FDF8EE]">
+                &ldquo;{primaryMeta.quote}&rdquo;
               </p>
             </div>
-          ) : null}
+          </div>
         </div>
-      </EkasaParchmentPage>
+      </ParchmentPage>
 
-      {/* ===================================================================== */}
-      {/* 09: STRATEGIC ACTION ROADMAP & OFFICIAL COUNSELLOR SIGN-OFF           */}
-      {/* ===================================================================== */}
-      <EkasaParchmentPage
-        anchorId="report-page-09"
-        pageNumber={nextPage()}
-        totalPages={totalPages}
-        footerLabel={footerText}
-      >
-        <div className="flex-1 flex flex-col justify-between gap-4">
-          <SectionHeading
-            kicker="09 · Strategic Next Steps & Certification"
-            title="Personalized Action Plan & Official Sign-Off"
-            metaRight={assessment.clientName}
+      {/* ==================== PAGE 18: PSYCHIC NUMBER / DESTINY NUMBER ==================== */}
+      <ParchmentPage id="report-page-18" pageNumber={pageNum(18)}>
+        <div className="flex-1 flex flex-col justify-between items-center pt-1 pb-1">
+          <div className="text-center">
+            <h2 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[24px] font-bold mt-0.5" style={{ color: '#8A1219' }}>
+              Your Psychic Number / Destiny Number is
+            </div>
+
+            <div
+              className="text-[54px] font-sans font-bold leading-none mt-3 tabular-nums"
+              style={{ color: '#8A1219' }}
+            >
+              {num.birthNumber} / {num.lifePathNumber}
+            </div>
+
+            <div className="text-[17px] font-bold text-[#141110] mt-2">{num.coreArchetype}</div>
+
+            <div className="text-[11.5px] font-sans text-[#2C2422] mt-1.5 leading-snug">
+              <div>Date of Birth: {dobFormatted}</div>
+              <div>Psychic Number: {num.birthNumber}</div>
+              <div>Destiny Number: {destinyFormula}</div>
+              <div className="text-[#4B4440]">
+                The descriptions below are traditional numerology themes for reflection.
+              </div>
+            </div>
+          </div>
+
+          <table
+            className="w-full border-collapse border border-[#1E1A18] text-[13px] my-3"
+            style={{ backgroundColor: '#F6E89F' }}
+          >
+            <thead>
+              <tr>
+                <th className="border border-[#1E1A18] px-3 py-2.5 text-center font-bold w-[28%]">
+                  Aspect
+                </th>
+                <th className="border border-[#1E1A18] px-3 py-2.5 text-center font-bold w-[72%]">
+                  Description
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ['Traits', traits12.slice(0, 5).join(', ')],
+                ['Key Strengths', num.strengths.join(', ')],
+                ['Challenges', num.challenges.join(', ')],
+                ['Lucky Numbers', num.luckyNumbers.join(', ')],
+                ['Lucky Alphabets', num.luckyAlphabets.join(', ')],
+                ['Lucky Color', num.luckyColors.join(', ')],
+                ['Lucky Days', num.luckyDays.join(', ')],
+                ['Behaviour', `${primaryMeta.coreTraits[0]}, ${primaryMeta.coreTraits[1]}`],
+                ['Work Style', topCareerNames || 'Planning, Guiding, Designing, Communicating'],
+              ].map(([aspect, desc]) => (
+                <tr key={aspect}>
+                  <td className="border border-[#1E1A18] px-3 py-2.5 text-center font-bold text-[#141110]">
+                    {aspect}
+                  </td>
+                  <td className="border border-[#1E1A18] px-3 py-2.5 text-center text-[#1F1A18]">
+                    {desc}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* Bottom Bracketed Crimson Quote */}
+          <div className="relative border-[2px] border-[#141110] px-8 py-3 my-1 max-w-[330px] text-center">
+            <span className="absolute -top-4 left-2 bg-[#FDF8EE] px-1 text-[24px] font-serif leading-none">
+              “
+            </span>
+            <p className="text-[13px] italic font-bold" style={{ color: '#8A1219' }}>
+              &ldquo;{primaryMeta.quote}&rdquo;
+            </p>
+            <span className="absolute -bottom-5 right-2 bg-[#FDF8EE] px-1 text-[24px] font-serif leading-none">
+              ”
+            </span>
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 19: 7 CHAKRAS ASSESSMENT ==================== */}
+      <ParchmentPage id="report-page-19" pageNumber={pageNum(19)}>
+        <div className="flex-1 flex flex-col justify-between items-center pt-1 pb-3">
+          <div className="text-center">
+            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+              {firstName}
+            </h2>
+            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+              Your 7 Chakras Assessment
+            </div>
+
+            {/* Saffron Om Emblem */}
+            <div
+              className="text-[76px] leading-none font-serif mt-2 select-none"
+              style={{ color: '#EA722C' }}
+            >
+              ॐ
+            </div>
+
+            <div className="mt-2 text-[20px] font-bold text-[#141110] tabular-nums">
+              Total Energy:
+              <div>{totalChakraEnergy !== null ? `${totalChakraEnergy}%` : '__%'}</div>
+            </div>
+          </div>
+
+          {/* Seated Meditating Silhouette + 7 Chakra Medallions */}
+          <div className="relative w-full max-w-[540px] mx-auto my-2 py-2">
+            {/* Subtle gray meditating figure behind central spine */}
+            <svg
+              viewBox="0 0 360 440"
+              className="w-[340px] h-[420px] mx-auto opacity-30 pointer-events-none select-none"
+              aria-hidden="true"
+            >
+              <circle cx="180" cy="68" r="46" fill="#9CA3AF" />
+              <path
+                d="M116 140 C135 124 225 124 244 140 L264 268 C264 290 248 308 228 312 L132 312 C112 308 96 290 96 268 Z"
+                fill="#9CA3AF"
+              />
+              <path
+                d="M96 312 C48 330 34 388 76 410 L284 410 C326 388 312 330 264 312 Z"
+                fill="#9CA3AF"
+              />
+            </svg>
+
+            {/* 7 Stacked Chakras aligned vertically over silhouette */}
+            <div className="absolute inset-0 flex flex-col justify-between py-2">
+              {chakraLayout.map((c) => {
+                const measured = chakraProvided ? chakraCenters[c.idx] : undefined;
+                return (
+                  <div key={c.sanskrit} className="grid grid-cols-11 items-center">
+                    {/* Left Callout */}
+                    <div className="col-span-5 pr-2">
+                      {c.side === 'left' && (
+                        <div>
+                          <div className="flex items-baseline justify-between border-b border-[#3B3330] pb-0.5 text-[12px]">
+                            <span className="tracking-wide text-[#4B4440]">{c.sanskrit}</span>
+                            <span className="font-semibold text-[#141110]">{c.eng}</span>
+                          </div>
+                          <div className="text-[11.5px] font-sans mt-0.5">
+                            <span style={{ color: c.color }} className="font-bold">
+                              Balance: {measured ? `${measured.balanceScore}%` : '__%'}
+                            </span>
+                            <div className="text-[#2C2422]">
+                              {measured ? measured.state : 'To be added.'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Center Colored Chakra Medallion */}
+                    <div className="col-span-1 flex justify-center">
+                      <div
+                        className="w-[46px] h-[46px] rounded-full border-[3px] border-white shadow flex items-center justify-center text-[17px] font-bold text-[#1F2937]"
+                        style={{
+                          backgroundColor: `${c.color}33`,
+                          boxShadow: `0 0 0 3px ${c.color}`,
+                        }}
+                      >
+                        {c.glyph}
+                      </div>
+                    </div>
+
+                    {/* Right Callout */}
+                    <div className="col-span-5 pl-2">
+                      {c.side === 'right' && (
+                        <div className="text-right">
+                          <div className="flex items-baseline justify-between border-b border-[#3B3330] pb-0.5 text-[12px]">
+                            <span className="font-semibold text-[#141110]">{c.eng}</span>
+                            <span className="tracking-wide text-[#4B4440]">{c.sanskrit}</span>
+                          </div>
+                          <div className="text-[11.5px] font-sans mt-0.5">
+                            <span style={{ color: c.color }} className="font-bold">
+                              Balance: {measured ? `${measured.balanceScore}%` : '__%'}
+                            </span>
+                            <div className="text-[#2C2422]">
+                              {measured ? measured.state : 'To be added.'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 20: EKASA GROWTH MESSAGE ==================== */}
+      <ParchmentPage id="report-page-20" pageNumber={pageNum(20)}>
+        <div className="flex-1 flex flex-col justify-between items-center text-center py-4">
+          <div className="max-w-[530px]">
+            <h2 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
+              EKASA Growth Message
+            </h2>
+            <p className="mt-4 text-[16.5px] leading-[1.68] text-[#141110]">
+              Your greatest strengths are {BIRD_ARCHETYPE_PROFILES[primaryBird].coreStrengths.toLowerCase()}.{' '}
+              Focus on {primaryMeta.growthAreas[0].toLowerCase()},{' '}
+              {primaryMeta.growthAreas[1].toLowerCase()}, and sharing your ideas openly. As you
+              harmonise your {primaryName} clarity with your {secondaryName} influence, you will
+              grow into a trusted leader who builds lasting impact and quiet confidence.
+            </p>
+          </div>
+
+          <div className="max-w-[520px]">
+            <h3 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
+              EKASA Growth Direction for {firstName}
+            </h3>
+            <div className="mt-3 space-y-1.5 text-[16px] leading-[1.6] text-[#141110]">
+              <div>-{primaryMeta.growthAreas[0]}.</div>
+              <div>-Share your ideas early in every discussion.</div>
+              <div>-{primaryMeta.growthAreas[1]}.</div>
+              <div>-Make time for {hobbyNamesText || 'creative learning and renewal'}.</div>
+              <div>-Review your goals every week.</div>
+            </div>
+          </div>
+
+          {/* Upward Growth Staircase Illustration */}
+          <svg viewBox="0 0 220 130" className="w-[180px] h-[110px]" aria-label="Growth Illustration">
+            <path
+              d="M36 108 L108 108 L108 72 L166 72 L166 36"
+              stroke="#6366F1"
+              strokeWidth="12"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <polygon points="166,18 182,42 150,42" fill="#6366F1" />
+            <circle cx="80" cy="48" r="9" fill="#FDF8EE" stroke="#18181B" strokeWidth="2" />
+            <path d="M80 57 L74 82 M80 62 L94 42 M74 82 L60 98 M74 82 L90 96" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="136" cy="28" r="9" fill="#FDF8EE" stroke="#18181B" strokeWidth="2" />
+            <path d="M136 37 L130 62 M136 42 L152 34 M130 62 L114 74 M130 62 L148 72" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />
+          </svg>
+
+          <div className="max-w-[510px]">
+            <h3 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
+              One-Line EKASA Future
+            </h3>
+            <p className="mt-2.5 text-[16px] leading-relaxed text-[#141110]">
+              {primaryMeta.affirmation}
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
+              Core Life Theme
+            </h3>
+            <div className="mt-2 text-[17px] text-[#141110]">{primaryMeta.coreLifeTheme}</div>
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 21: CAREER & WORK DIRECTION + RELATIONSHIPS ==================== */}
+      <ParchmentPage id="report-page-21" pageNumber={pageNum(21)}>
+        <div className="flex-1 flex flex-col justify-between py-6">
+          {/* Top Block: Career & Work Direction */}
+          <div className="grid grid-cols-12 items-center gap-4">
+            <div className="col-span-8 space-y-5">
+              <h2 className="text-[23px] font-bold uppercase tracking-wide" style={{ color: '#8A1219' }}>
+                CAREER &amp; WORK DIRECTION
+              </h2>
+              <ul className="list-disc pl-5 space-y-5 text-[16px] leading-[1.65] text-[#141110]">
+                <li>{primaryMeta.careerHeadline}</li>
+                <li>
+                  Career Direction: you may do well in {topCareerNames || primaryMeta.bestSuitedFor.join(' ')}.
+                </li>
+              </ul>
+            </div>
+            <div className="col-span-4 flex justify-center">
+              <svg viewBox="0 0 180 150" className="w-[165px] h-[140px]" aria-label="Career Growth Illustration">
+                {[
+                  { x: 18, h: 28, c: '#334155' },
+                  { x: 58, h: 40, c: '#1D4ED8' },
+                  { x: 102, h: 26, c: '#475569' },
+                  { x: 138, h: 24, c: '#B91C1C' },
+                ].map((p, i) => (
+                  <g key={i}>
+                    <rect x={p.x} y={136 - p.h} width="26" height={p.h} rx="2" fill="#EA580C" />
+                    <circle cx={p.x + 13} cy={136 - p.h - 32} r="7" fill="#F3C9A8" />
+                    <rect x={p.x + 5} y={136 - p.h - 24} width="16" height="24" rx="4" fill={p.c} />
+                  </g>
+                ))}
+                <path d="M126 32 L152 20 L164 42 L138 54 Z" fill="#991B1B" />
+                <line x1="126" y1="42" x2="106" y2="56" stroke="#991B1B" strokeWidth="4" />
+              </svg>
+            </div>
+          </div>
+
+          {/* Bottom Block: Relationships & Life Skills */}
+          <div className="grid grid-cols-12 items-center gap-4 pb-4">
+            <div className="col-span-5 flex justify-center">
+              <svg viewBox="0 0 210 175" className="w-[190px] h-[160px]" aria-label="Relationships Illustration">
+                <ellipse cx="44" cy="36" rx="22" ry="14" fill="#F9A8D4" stroke="#18181B" strokeWidth="2" />
+                <ellipse cx="105" cy="26" rx="22" ry="14" fill="#F9A8D4" stroke="#18181B" strokeWidth="2" />
+                <ellipse cx="166" cy="36" rx="22" ry="14" fill="#F9A8D4" stroke="#18181B" strokeWidth="2" />
+                <circle cx="52" cy="76" r="14" fill="#F3C9A8" stroke="#18181B" strokeWidth="2" />
+                <circle cx="105" cy="68" r="14" fill="#F3C9A8" stroke="#18181B" strokeWidth="2" />
+                <circle cx="158" cy="76" r="14" fill="#F3C9A8" stroke="#18181B" strokeWidth="2" />
+                <rect x="44" y="92" width="122" height="12" rx="3" fill="#B47B3D" stroke="#18181B" strokeWidth="2" />
+                <rect x="96" y="104" width="18" height="52" fill="#B47B3D" stroke="#18181B" strokeWidth="2" />
+                <path d="M36 92 C32 122 52 130 68 130" stroke="#DC2626" strokeWidth="18" strokeLinecap="round" fill="none" />
+                <path d="M174 92 C178 122 158 130 142 130" stroke="#2563EB" strokeWidth="18" strokeLinecap="round" fill="none" />
+              </svg>
+            </div>
+            <div className="col-span-7 space-y-4">
+              <h2 className="text-[22px] font-bold uppercase tracking-wide" style={{ color: '#8A1219' }}>
+                RELATIONSHIPS &amp; LIFE SKILLS
+              </h2>
+
+              <div>
+                <div className="text-[16px] font-semibold text-[#141110]">Relationship Style</div>
+                <ul className="list-disc pl-5 mt-1.5 space-y-1.5 text-[15.5px] leading-snug text-[#141110]">
+                  {primaryMeta.relationshipStyle.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="pt-1">
+                <div className="text-[16px] font-semibold text-[#141110]">Life Skills</div>
+                <ul className="list-disc pl-5 mt-1.5 space-y-1.5 text-[15.5px] leading-snug text-[#141110]">
+                  <li>{primaryMeta.coreTraits[1]}.</li>
+                  <li>{primaryMeta.lifeSkillsExtra}</li>
+                  <li>Enjoys {hobbyNamesText || 'focused learning and meaningful pursuits'}.</li>
+                  <li>Grows by deciding with confidence.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 22: WORD PICTURE & LIFE STORY ==================== */}
+      <ParchmentPage id="report-page-22" pageNumber={pageNum(22)}>
+        <div className="flex-1 flex flex-col justify-between items-center py-3">
+          <div className="w-full space-y-6">
+            <h2 className="text-center text-[25px] font-bold" style={{ color: '#8A1219' }}>
+              Word Picture &amp; Life Story
+            </h2>
+
+            <div
+              className="mx-auto max-w-[490px] py-4 px-6 text-center italic text-[40px] font-serif text-[#141110]"
+              style={{ backgroundColor: '#E5E3FA' }}
+            >
+              {firstName}
+            </div>
+
+            <div className="max-w-[530px] mx-auto space-y-4 text-[16px] leading-[1.68] text-[#141110] text-justify">
+              <p>
+                {firstName}, you are a{' '}
+                {traits12
+                  .slice(0, 3)
+                  .map((t) => t.toLowerCase())
+                  .join(', ')}{' '}
+                person who brings {primaryMeta.coreTraits[0].toLowerCase()} energy to everything
+                you do. As a{' '}
+                <strong>{formatBirdPairLabel(primaryBird, secondaryBird)}</strong> personality with{' '}
+                <strong>{brain.dominantSide}</strong> ({brain.leftBrainPct}% Left /{' '}
+                {brain.rightBrainPct}% Right), you combine{' '}
+                {primaryMeta.strengths[0].toLowerCase()} with natural curiosity in{' '}
+                {hobbyNamesText || 'meaningful learning'}.
+              </p>
+              <p>
+                With the confidence to {primaryMeta.growthAreas[0].toLowerCase()} and trust your
+                own decisions, you have the potential to excel in {topCareerNames || 'your chosen calling'}{' '}
+                as a trusted voice and builder of lasting impact.
+              </p>
+            </div>
+
+            <div className="text-center pt-4 max-w-[500px] mx-auto">
+              <div className="text-[16px] font-bold italic text-[#141110]">Daily Affirmation</div>
+              <p className="mt-1.5 text-[16px] font-bold italic text-[#141110] leading-relaxed">
+                {primaryMeta.affirmation}
+              </p>
+            </div>
+          </div>
+
+          {/* Lavender Gratitude & Best Wishes Card */}
+          <div
+            className="w-full max-w-[540px] rounded-[28px] px-10 py-8 text-center mb-3"
+            style={{ backgroundColor: '#DFDCFA' }}
+          >
+            <h3 className="text-[20px] font-bold" style={{ color: '#8A1219' }}>
+              Gratitude &amp; Best Wishes
+            </h3>
+            <p className="mt-3 text-[16px] leading-[1.62] text-[#141110]">
+              Thank you for trusting EKASA in your journey of self-discovery. May these insights
+              guide you toward clarity, confident choices, and steady growth as you move forward on
+              your unique path.
+            </p>
+            <div className="mt-5 text-[19px] font-bold text-[#141110]">
+              सबका अपना पथ, सबकी अपनी मंजिल
+            </div>
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== OPTIONAL ADD-ON SKILL MODELS PAGE (ONLY IF CUSTOM MODELS EXIST) ==================== */}
+      {customSkillOutputs.length > 0 && (
+        <ParchmentPage id="report-page-addons" pageNumber={pageNum(23)}>
+          <div className="flex-1 flex flex-col pt-2 space-y-5">
+            <div className="text-center">
+              <h2 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
+                {firstName}
+              </h2>
+              <div className="text-[22px] font-bold mt-1" style={{ color: '#8A1219' }}>
+                Additional Skill Model Observations
+              </div>
+            </div>
+            <div className="space-y-4">
+              {customSkillOutputs.map((custom) => (
+                <div
+                  key={custom.skillId}
+                  className="rounded-xl border border-[#D8B665] bg-white/75 p-4 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[15px] font-bold text-[#8A1219]">
+                      {custom.reportSectionTitle || custom.skillTitle}
+                    </div>
+                    <div className="text-[12px] font-sans font-semibold text-[#1E3A5F]">
+                      {formatBirdName(custom.signalBird)} · {custom.confidenceScore}/100 · Weight{' '}
+                      {custom.weightPct}%
+                    </div>
+                  </div>
+                  <p className="text-[13.5px] leading-relaxed text-[#221C1B]">
+                    {custom.outputSummary}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </ParchmentPage>
+      )}
+
+      {/* ==================== PAGE 23: NOTES ==================== */}
+      <ParchmentPage id="report-page-23" pageNumber={pageNum(23)}>
+        <div className="flex-1 flex flex-col pt-2 px-3">
+          <h2 className="text-center text-[28px] font-bold mb-6" style={{ color: '#8A1219' }}>
+            Notes
+          </h2>
+
+          {assessment.counsellingNotes && assessment.counsellingNotes.trim().length > 0 && (
+            <div className="mb-4 p-4 rounded-lg bg-[#F7F1E3] border border-[#DEC998] text-[13.5px] leading-relaxed text-[#2C2422]">
+              <div className="text-[11px] font-sans font-bold uppercase tracking-wide text-[#8A1219] mb-1">
+                Counsellor Notes
+              </div>
+              <p className="whitespace-pre-line">{assessment.counsellingNotes}</p>
+            </div>
+          )}
+
+          <div className="flex-1 flex flex-col justify-between py-2">
+            {Array.from({ length: assessment.counsellingNotes?.trim() ? 12 : 17 }).map((_, idx) => (
+              <div key={idx} className="w-full border-b-[1.6px] border-[#261F1D] h-8" />
+            ))}
+          </div>
+        </div>
+      </ParchmentPage>
+
+      {/* ==================== PAGE 24: CRIMSON BACK COVER ==================== */}
+      {includeBrandPages && (
+        <section
+          id="report-page-24"
+          className="ekasa-page relative overflow-hidden"
+          style={{ backgroundColor: '#72080E' }}
+        >
+          <img
+            src="/assets/ekasa-seed/page-24.jpg"
+            alt="EKASA Back Cover — Arch Point Wellness Jaipur"
+            className="w-full h-full object-cover select-none"
           />
-
-          <div className="space-y-3 font-sans">
-            {/* Concrete 30 / 60 / 90-Day Strategic Action Plan */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 space-y-1.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#0F6B4E]">
-                  Days 1–30 · Foundation &amp; Strengths
-                </div>
-                <p className="text-[11.5px] text-[#292323] leading-relaxed">
-                  Anchor daily decisions in your <strong>{innerProfile.displayName}</strong> core ({innerProfile.bestFitAtWork.toLowerCase()}) and structure study/work using your{' '}
-                  <strong>{knowledgeAcquiring.primaryChannel}</strong> intake channel.
-                </p>
-              </div>
-              <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 space-y-1.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#800F19]">
-                  Days 31–60 · Blind-Spot Safeguard
-                </div>
-                <p className="text-[11.5px] text-[#292323] leading-relaxed">
-                  Actively balance stress blind spots ({innerProfile.blindSpots.toLowerCase()}) via weekly{' '}
-                  <strong>{learningProfile.primaryStyle}</strong> reflection and recharge habits in{' '}
-                  <strong>{coreData.hobbySkills[0] || 'creative restoration'}</strong>.
-                </p>
-              </div>
-              <div className="bg-white/95 border border-[#DFCCA6] rounded-lg p-3.5 space-y-1.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E6A1E]">
-                  Days 61–90 · Career &amp; Cycle Mastery
-                </div>
-                <p className="text-[11.5px] text-[#292323] leading-relaxed">
-                  Build tangible portfolio milestones toward{' '}
-                  <strong>{coreData.careerDomains[0]?.domain || 'top-aligned roles'}</strong>
-                  {activeDasha
-                    ? ` aligned with your active ${activeDasha.planet} Mahadasha (${activeDasha.startYear}–${activeDasha.endYear}).`
-                    : '.'}
-                </p>
-              </div>
-            </div>
-
-            {(assessment.counsellingNotes || assessment.reportNotes) && (
-              <div className="bg-white/95 border border-[#C9A34E] rounded-lg p-4 space-y-1.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#800F19]">
-                  Counsellor Personalized Guidance
-                </div>
-                <p className="text-[12px] leading-relaxed text-[#292323] whitespace-pre-wrap">
-                  {assessment.counsellingNotes || assessment.reportNotes}
-                </p>
-              </div>
-            )}
-
-            <div className="bg-[#FCF6E7] border border-[#E6D6B4] rounded-md px-3.5 py-2.5 text-[10.5px] text-[#5B493C] leading-relaxed">
-              <strong className="text-[#800F19]">Confidential Advisory Notice:</strong> This EKASA Global blueprint is prepared exclusively for {assessment.clientName} based on verified multi-modal practitioner inputs. Use alongside scheduled counselling sessions for educational, personal, and career guidance.
-            </div>
-          </div>
-
-          <div className="mt-auto pt-5 border-t-2 border-[#C9A34E] flex items-end justify-between gap-6 font-sans">
-            <div className="space-y-1.5 text-xs text-[#5B493C]">
-              <EkasaMainLogo size="xs" tone="light-bg" />
-              <PoweredByApw variant="report" />
-              <div className="pt-0.5">Client ID: <strong className="font-mono text-[#292323]">{assessment.clientCode}</strong></div>
-              <div className="font-mono text-[10.5px]">
-                Integrity Hash: {report.integrityHash.slice(0, 18)}
-              </div>
-            </div>
-
-            <div className="text-right space-y-1">
-              {brand.counsellorSignatureDataUrl ? (
-                <img
-                  src={brand.counsellorSignatureDataUrl}
-                  alt="Counsellor signature"
-                  className="h-14 ml-auto object-contain"
-                />
-              ) : (
-                <div className="h-10 border-b border-[#292323] w-48 ml-auto" />
-              )}
-              <div className="text-sm font-bold text-[#292323]">
-                {brand.counsellorName}
-              </div>
-              <div className="text-[11px] text-[#5B493C]">{brand.counsellorTitle}</div>
-              <div className="text-[10.5px] text-[#6B5A4D]">Date: {assessmentDateLabel}</div>
-            </div>
-          </div>
-        </div>
-      </EkasaParchmentPage>
+        </section>
+      )}
     </div>
   );
 }

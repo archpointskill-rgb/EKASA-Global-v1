@@ -14,21 +14,21 @@ import {
   Image as ImageIcon,
   Eye,
   X,
-  ZoomIn,
-  ZoomOut,
   RotateCcw,
   RotateCw,
   SunMedium,
   Trash2,
   ChevronLeft,
   ChevronRight,
-  Maximize2,
   Plus,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   BIRD_ARCHETYPE_PROFILES,
   CORE_SKILL_IDS,
+  DEFAULT_SKILL_WEIGHTS,
   VOLUMETRIC_LIMITS,
+  formatBirdPairLabel,
   type AssessmentMediaId,
   type AssessmentMediaRecord,
   type AstrologyData,
@@ -42,6 +42,7 @@ import {
   type PalmReadingData,
   type SkillId,
   type SkillVerificationRecord,
+  type SkillWeightConfig,
   type TeamMember,
   type VoiceAcousticData,
 } from '../types/ekasa';
@@ -49,7 +50,14 @@ import { ApiClient, type SkillDefinitionSummary } from '../services/ApiClient';
 import { AudioAnalyzer } from '../services/AudioAnalyzer';
 import { AssessmentRepository } from '../services/AssessmentRepository';
 import { compressImageFile } from '../utils/imageCompression';
-import { auditImageQuality, type ImageQualityAudit, type QualityGateSlot } from '../utils/imageQualityGate';
+import {
+  auditImageQuality,
+  getDefaultRoiForSlot,
+  type ImageQualityAudit,
+  type NormalizedRoi,
+  type QualityGateSlot,
+} from '../utils/imageQualityGate';
+import { InteractiveMediaInspector } from './InteractiveMediaInspector';
 
 interface SkillWorkbenchProps {
   assessment: ClientAssessment;
@@ -177,18 +185,57 @@ export function SkillWorkbench({
   const [crmMedia, setCrmMedia] = useState<Partial<Record<AssessmentMediaId, AssessmentMediaRecord>>>({});
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [zoomedMedia, setZoomedMedia] = useState<AssessmentMediaRecord | null>(null);
-  const [sideZoom, setSideZoom] = useState<number>(1);
   const [sideRotation, setSideRotation] = useState<number>(0);
   const [sideEnhance, setSideEnhance] = useState<boolean>(false);
-  const [sideRoiMask, setSideRoiMask] = useState<boolean>(true);
   const [deletingMediaId, setDeletingMediaId] = useState<AssessmentMediaId | null>(null);
   const [palmViewSlot, setPalmViewSlot] = useState<'palm_front' | 'palm_secondary'>('palm_front');
   const [imageUploads, setImageUploads] = useState<
     Partial<Record<'face' | 'palm' | 'handwriting', { base64: string; mimeType: string; previewUrl: string }>>
   >({});
   const [mediaAudits, setMediaAudits] = useState<Partial<Record<QualityGateSlot, ImageQualityAudit>>>({});
+  const [roiBySlot, setRoiBySlot] = useState<Record<QualityGateSlot, NormalizedRoi>>(() => ({
+    face: getDefaultRoiForSlot('face'),
+    palm: getDefaultRoiForSlot('palm'),
+    handwriting: getDefaultRoiForSlot('handwriting'),
+  }));
 
-  // Run local pixel-level Subject & Quality Validation Gate whenever Face / Palm / Handwriting images change
+  // Configurable Skill Weighting for Personality Type & Brain Dominance
+  const [weightsOpen, setWeightsOpen] = useState<boolean>(false);
+  const [skillWeights, setSkillWeights] = useState<SkillWeightConfig>(() => {
+    try {
+      const saved = localStorage.getItem('ekasa_skill_weights_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<SkillWeightConfig>;
+        if (parsed.personality && parsed.brainDominance) {
+          return {
+            personality: { ...DEFAULT_SKILL_WEIGHTS.personality, ...parsed.personality },
+            brainDominance: { ...DEFAULT_SKILL_WEIGHTS.brainDominance, ...parsed.brainDominance },
+          };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_SKILL_WEIGHTS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ekasa_skill_weights_v1', JSON.stringify(skillWeights));
+    } catch {
+      // ignore storage errors
+    }
+  }, [skillWeights]);
+
+  useEffect(() => {
+    setRoiBySlot({
+      face: getDefaultRoiForSlot('face'),
+      palm: getDefaultRoiForSlot('palm'),
+      handwriting: getDefaultRoiForSlot('handwriting'),
+    });
+  }, [assessment.id]);
+
+  // Run local pixel-level Subject & Quality Validation Gate inside the user's editable ROI box
   useEffect(() => {
     let cancelled = false;
     const activeFaceUrl = imageUploads.face?.previewUrl || crmMedia.face?.dataUrl || '';
@@ -202,14 +249,17 @@ export function SkillWorkbench({
 
     const runAudits = async () => {
       const next: Partial<Record<QualityGateSlot, ImageQualityAudit>> = {};
-      if (activeFaceUrl) next.face = await auditImageQuality(activeFaceUrl, 'face');
-      if (activePalmUrl) next.palm = await auditImageQuality(activePalmUrl, 'palm');
-      if (activeHwUrl) next.handwriting = await auditImageQuality(activeHwUrl, 'handwriting');
+      if (activeFaceUrl) next.face = await auditImageQuality(activeFaceUrl, 'face', roiBySlot.face);
+      if (activePalmUrl) next.palm = await auditImageQuality(activePalmUrl, 'palm', roiBySlot.palm);
+      if (activeHwUrl) next.handwriting = await auditImageQuality(activeHwUrl, 'handwriting', roiBySlot.handwriting);
       if (!cancelled) setMediaAudits(next);
     };
-    void runAudits();
+    const timer = window.setTimeout(() => {
+      void runAudits();
+    }, 120);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [
     imageUploads.face?.previewUrl,
@@ -220,7 +270,48 @@ export function SkillWorkbench({
     crmMedia.palm_secondary?.dataUrl,
     crmMedia.handwriting?.dataUrl,
     palmViewSlot,
+    roiBySlot,
   ]);
+
+  const handleApplyCroppedMedia = async (
+    mediaId: AssessmentMediaId,
+    slotKey: QualityGateSlot,
+    cropped: { dataUrl: string; base64: string; mimeType: string }
+  ) => {
+    setErrorBanner(null);
+    const existingName = crmMedia[mediaId]?.fileName || `${mediaId}-cropped.jpg`;
+    await AssessmentRepository.saveAssessmentMediaItem(assessment.id, {
+      mediaId,
+      fileName: existingName,
+      mimeType: cropped.mimeType,
+      dataUrl: cropped.dataUrl,
+    });
+    setCrmMedia((prev) => ({
+      ...prev,
+      [mediaId]: {
+        mediaId,
+        fileName: existingName,
+        mimeType: cropped.mimeType,
+        dataUrl: cropped.dataUrl,
+        uploadedAt: new Date().toISOString(),
+      },
+    }));
+    const uploadSlot: 'face' | 'palm' | 'handwriting' =
+      mediaId === 'face' ? 'face' : mediaId === 'handwriting' ? 'handwriting' : 'palm';
+    setImageUploads((prev) => ({
+      ...prev,
+      [uploadSlot]: {
+        base64: cropped.base64,
+        mimeType: cropped.mimeType,
+        previewUrl: cropped.dataUrl,
+      },
+    }));
+    setRoiBySlot((prev) => ({
+      ...prev,
+      [slotKey]: { x: 0.04, y: 0.04, width: 0.92, height: 0.92 },
+    }));
+    setStatusMessage(`Saved cropped ${slotKey} selection to client dossier & Final Report.`);
+  };
 
   const handleDeleteJunkMedia = async (mediaId: AssessmentMediaId) => {
     setDeletingMediaId(mediaId);
@@ -264,224 +355,51 @@ export function SkillWorkbench({
     mimeType: string;
     showPalmToggle?: boolean;
   }) => {
-    const hasAltPalm =
-      Boolean(params.showPalmToggle && crmMedia.palm_front?.dataUrl && crmMedia.palm_secondary?.dataUrl);
+    const slotKey: QualityGateSlot =
+      params.mediaId === 'face'
+        ? 'face'
+        : params.mediaId === 'handwriting'
+          ? 'handwriting'
+          : 'palm';
+    const hasAltPalm = Boolean(
+      params.showPalmToggle && crmMedia.palm_front?.dataUrl && crmMedia.palm_secondary?.dataUrl
+    );
+
     return (
-      <div className="bg-slate-50 border border-slate-200 rounded-md overflow-hidden lg:sticky lg:top-4">
-        <div className="px-3 py-2 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[11px] font-semibold text-slate-700 truncate">{params.title}</span>
-            {hasAltPalm && (
-              <div className="inline-flex rounded border border-slate-200 overflow-hidden text-[10px] font-medium">
-                <button
-                  type="button"
-                  onClick={() => setPalmViewSlot('palm_front')}
-                  className={`px-2 py-0.5 ${
-                    palmViewSlot === 'palm_front' ? 'bg-[#1E3A5F] text-white' : 'bg-white text-slate-600'
-                  }`}
-                >
-                  Palm 1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPalmViewSlot('palm_secondary')}
-                  className={`px-2 py-0.5 ${
-                    palmViewSlot === 'palm_secondary' ? 'bg-[#1E3A5F] text-white' : 'bg-white text-slate-600'
-                  }`}
-                >
-                  Palm 2
-                </button>
-              </div>
-            )}
-          </div>
-          {params.url && (
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => setSideZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
-                className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100"
-                title="Zoom out"
-              >
-                <ZoomOut className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-[11px] font-mono text-slate-600 w-9 text-center tabular-nums">
-                {Math.round(sideZoom * 100)}%
-              </span>
-              <button
-                type="button"
-                onClick={() => setSideZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
-                className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100"
-                title="Zoom in"
-              >
-                <ZoomIn className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setSideRotation((r) => (r + 90) % 360)}
-                className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100"
-                title="Rotate 90°"
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setSideEnhance((e) => !e)}
-                className={`p-1 rounded ${
-                  sideEnhance
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-                title="Enhance clarity (contrast & brightness)"
-              >
-                <SunMedium className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setSideRoiMask((m) => !m)}
-                className={`p-1 rounded ${
-                  sideRoiMask
-                    ? 'bg-[#EEF3F8] text-[#1E3A5F]'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-                title="Toggle ROI Focus Mask (isolates face/palm/text from background & clothing)"
-              >
-                <Eye className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSideZoom(1);
-                  setSideRotation(0);
-                  setSideEnhance(false);
-                }}
-                className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100"
-                title="Reset zoom, rotation & clarity"
-              >
-                <RotateCcw className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setZoomedMedia({
-                    mediaId: params.mediaId,
-                    fileName: params.fileName,
-                    mimeType: params.mimeType,
-                    dataUrl: params.url!,
-                    uploadedAt: crmMedia[params.mediaId]?.uploadedAt || '',
-                  })
-                }
-                className="p-1 text-[#1E3A5F] hover:bg-slate-100 rounded"
-                title="Open fullscreen"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
-              {!isLockedFinal && (
-                <button
-                  type="button"
-                  disabled={deletingMediaId === params.mediaId}
-                  onClick={() => void handleDeleteJunkMedia(params.mediaId)}
-                  className="p-1 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
-                  title="Delete junk photo"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        {params.url ? (
-          <>
-            <div className="relative h-72 lg:h-80 overflow-auto bg-slate-900/5 flex items-center justify-center p-2">
-              <img
-                src={params.url}
-                alt={params.fileName}
-                style={{
-                  width: `${Math.round(sideZoom * 100)}%`,
-                  maxWidth: sideZoom === 1 ? '100%' : 'none',
-                  transform: `rotate(${sideRotation}deg)`,
-                  filter: sideEnhance ? 'contrast(1.24) brightness(1.08)' : 'none',
-                  transition: 'width 150ms ease, transform 180ms ease, filter 150ms ease',
-                }}
-                className="rounded border border-slate-200 bg-white select-none object-contain"
-              />
-              {sideRoiMask && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
-                >
-                  {params.mediaId === 'face' ? (
-                    <div
-                      className="w-[54%] h-[68%] -mt-6 rounded-full border-2 border-dashed border-teal-400/90"
-                      style={{ boxShadow: '0 0 0 999px rgba(15, 23, 42, 0.36)' }}
-                    />
-                  ) : params.mediaId === 'handwriting' ? (
-                    <div
-                      className="w-[84%] h-[76%] rounded-md border-2 border-dashed border-teal-400/90"
-                      style={{ boxShadow: '0 0 0 999px rgba(15, 23, 42, 0.28)' }}
-                    />
-                  ) : (
-                    <div
-                      className="w-[64%] h-[76%] rounded-2xl border-2 border-dashed border-teal-400/90"
-                      style={{ boxShadow: '0 0 0 999px rgba(15, 23, 42, 0.36)' }}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-            {(() => {
-              const slotKey: QualityGateSlot =
-                params.mediaId === 'face'
-                  ? 'face'
-                  : params.mediaId === 'handwriting'
-                    ? 'handwriting'
-                    : 'palm';
-              const audit = mediaAudits[slotKey];
-              if (!audit) return null;
-              return (
-                <div
-                  className={`px-3 py-2.5 border-t text-[11px] space-y-1.5 ${
-                    audit.status === 'fail'
-                      ? 'bg-red-50 border-red-200 text-red-900'
-                      : audit.status === 'warn'
-                        ? 'bg-amber-50 border-amber-200 text-amber-900'
-                        : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 font-semibold">
-                    <span>
-                      Quality Gate:{' '}
-                      {audit.status === 'pass'
-                        ? 'Clear Subject'
-                        : audit.status === 'warn'
-                          ? 'Review Occlusion / Background'
-                          : 'Flagged — Possible Invalid Photo'}
-                    </span>
-                    <span className="font-mono tabular-nums">{audit.score}/100</span>
-                  </div>
-                  <div className="text-[10.5px] opacity-85 font-mono">
-                    {audit.width}×{audit.height}px · Sharpness {audit.sharpnessScore}% · Bg Clutter{' '}
-                    {audit.backgroundClutterPct}%
-                    {slotKey === 'face' ? ` · Eye Glare ${audit.glarePct}%` : ''}
-                  </div>
-                  {audit.issues.length > 0 && (
-                    <ul className="list-disc pl-4 space-y-0.5 leading-snug">
-                      {audit.issues.map((issue, idx) => (
-                        <li key={idx}>{issue}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="text-[10.5px] opacity-90">{audit.guidance[0]}</div>
-                </div>
-              );
-            })()}
-          </>
-        ) : (
-          <div className="h-44 flex flex-col items-center justify-center text-center px-4 text-xs text-slate-400">
-            <ImageIcon className="w-6 h-6 mb-1.5 opacity-60" />
-            <span>No {params.title.toLowerCase()} uploaded yet. Upload above to inspect side-by-side.</span>
-          </div>
-        )}
-      </div>
+      <InteractiveMediaInspector
+        title={params.title}
+        mediaId={params.mediaId}
+        slotKey={slotKey}
+        url={params.url}
+        fileName={params.fileName}
+        mimeType={params.mimeType}
+        audit={mediaAudits[slotKey]}
+        roi={roiBySlot[slotKey]}
+        onRoiChange={(next) => setRoiBySlot((prev) => ({ ...prev, [slotKey]: next }))}
+        onApplyCrop={
+          !isLockedFinal
+            ? (cropped) => handleApplyCroppedMedia(params.mediaId, slotKey, cropped)
+            : undefined
+        }
+        onOpenFullscreen={() => {
+          if (!params.url) return;
+          setZoomedMedia({
+            mediaId: params.mediaId,
+            fileName: params.fileName,
+            mimeType: params.mimeType,
+            dataUrl: params.url,
+            uploadedAt: crmMedia[params.mediaId]?.uploadedAt || '',
+          });
+        }}
+        onDelete={
+          !isLockedFinal ? () => void handleDeleteJunkMedia(params.mediaId) : undefined
+        }
+        deleting={deletingMediaId === params.mediaId}
+        locked={isLockedFinal}
+        showPalmToggle={hasAltPalm}
+        palmViewSlot={palmViewSlot}
+        onPalmSlotChange={(slot) => setPalmViewSlot(slot)}
+      />
     );
   };
 
@@ -934,6 +852,7 @@ export function SkillWorkbench({
         voice: voiceForm,
         chakra: chakraForm,
         customSkills,
+        weights: skillWeights,
       });
 
       const placeholderPhrasing: LockedReportDocument['phrasing'] = lockedReport?.phrasing ?? {
@@ -1033,6 +952,7 @@ export function SkillWorkbench({
         voice: voiceForm,
         chakra: chakraForm,
         customSkills,
+        weights: skillWeights,
       });
 
       const phrasing = await ApiClient.phraseLockedReport({
@@ -1559,7 +1479,7 @@ export function SkillWorkbench({
                     <option value="calm_receptive">Calm &amp; Receptive (Dove)</option>
                     <option value="piercing_analytical">Piercing &amp; Analytical (Eagle)</option>
                     <option value="warm_radiant">Warm &amp; Radiant (Peacock)</option>
-                    <option value="steady_observant">Steady &amp; Observant (Owl)</option>
+                    <option value="steady_observant">Steady &amp; Observant (Kingfisher)</option>
                   </select>
                 </div>
                 <div>
@@ -1585,7 +1505,7 @@ export function SkillWorkbench({
                   >
                     <option value="Dove">Dove</option>
                     <option value="Eagle">Eagle</option>
-                    <option value="Owl">Owl</option>
+                    <option value="Owl">Kingfisher</option>
                     <option value="Peacock">Peacock</option>
                   </select>
                 </div>
@@ -1743,7 +1663,7 @@ export function SkillWorkbench({
                   >
                     <option value="Dove">Dove</option>
                     <option value="Eagle">Eagle</option>
-                    <option value="Owl">Owl</option>
+                    <option value="Owl">Kingfisher</option>
                     <option value="Peacock">Peacock</option>
                   </select>
                 </div>
@@ -1899,7 +1819,7 @@ export function SkillWorkbench({
                   >
                     <option value="Dove">Dove</option>
                     <option value="Eagle">Eagle</option>
-                    <option value="Owl">Owl</option>
+                    <option value="Owl">Kingfisher</option>
                     <option value="Peacock">Peacock</option>
                   </select>
                 </div>
@@ -2002,7 +1922,7 @@ export function SkillWorkbench({
                       >
                         <option value="Dove">Dove</option>
                         <option value="Eagle">Eagle</option>
-                        <option value="Owl">Owl</option>
+                        <option value="Owl">Kingfisher</option>
                         <option value="Peacock">Peacock</option>
                       </select>
                     </div>
@@ -2146,7 +2066,7 @@ export function SkillWorkbench({
                   >
                     <option value="Dove">Dove</option>
                     <option value="Eagle">Eagle</option>
-                    <option value="Owl">Owl</option>
+                    <option value="Owl">Kingfisher</option>
                     <option value="Peacock">Peacock</option>
                   </select>
                 </div>
@@ -2324,9 +2244,9 @@ export function SkillWorkbench({
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
                       >
                         <option value="Eagle">Eagle — D (Dominance)</option>
-                        <option value="Peacock">Peacock / Parrot — I (Influence)</option>
+                        <option value="Peacock">Peacock — I (Influence)</option>
                         <option value="Dove">Dove — S (Steadiness)</option>
-                        <option value="Owl">Owl — C (Conscientiousness)</option>
+                        <option value="Owl">Kingfisher — C (Compliant)</option>
                       </select>
                     </div>
 
@@ -2621,6 +2541,18 @@ export function SkillWorkbench({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setWeightsOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border whitespace-nowrap ${
+                weightsOpen
+                  ? 'bg-[#EEF3F8] text-[#1E3A5F] border-[#1E3A5F]/30'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Skill Weights</span>
+            </button>
+            <button
+              type="button"
               disabled={!allFiveConfirmed || isLockedFinal || Boolean(busyAction)}
               onClick={() => void handleGenerateEkasaGlobalReport()}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
@@ -2665,13 +2597,121 @@ export function SkillWorkbench({
           </div>
         </div>
 
+        {/* Editable Skill Weighting & Methodology Matrix */}
+        {weightsOpen && (() => {
+          const p = skillWeights.personality;
+          const b = skillWeights.brainDominance;
+          const pTotal = Math.max(1, p.face + p.handwriting + p.astrology + p.palm + p.voice);
+          const bTotal = Math.max(1, b.palm + b.handwriting + b.face + b.astrology + b.voice);
+          const norm = (v: number, t: number) => Math.round((v / t) * 100);
+          const rows: Array<{
+            key: keyof SkillWeightConfig['personality'];
+            label: string;
+            hint: string;
+          }> = [
+            { key: 'face', label: 'Face Photo (Mianxiang)', hint: 'Primary for Personality' },
+            { key: 'handwriting', label: 'Handwriting (7-Feature)', hint: 'Primary for Personality' },
+            { key: 'astrology', label: 'Horoscope (Sidereal / Dasha)', hint: 'Primary for Personality' },
+            { key: 'palm', label: 'Palmistry (Lines & Mounts)', hint: 'Primary for Brain Dominance' },
+            { key: 'voice', label: 'Voice Acoustics', hint: 'Supporting cadence & tone' },
+          ];
+          return (
+            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wide">
+                    EKASA Weighted Synthesis Methodology
+                  </h3>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Adjust how much each verified skill contributes to Personality Type (Eagle / Peacock / Dove / Kingfisher) and Brain Dominance (Left vs Right). Values normalize to 100% automatically.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSkillWeights(DEFAULT_SKILL_WEIGHTS)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded hover:bg-slate-100"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset EKASA Defaults</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#1E3A5F]">
+                    <span>Personality Type Weights (Four-Bird)</span>
+                    <span className="font-mono text-[11px] text-slate-500">Total 100%</span>
+                  </div>
+                  {rows.map((r) => (
+                    <div key={`p-${r.key}`} className="flex items-center gap-3 text-xs">
+                      <div className="w-44 shrink-0">
+                        <div className="font-medium text-slate-800">{r.label}</div>
+                        <div className="text-[10px] text-slate-400">{r.hint}</div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={70}
+                        step={5}
+                        disabled={isLockedFinal}
+                        value={p[r.key]}
+                        onChange={(e) =>
+                          setSkillWeights((prev) => ({
+                            ...prev,
+                            personality: { ...prev.personality, [r.key]: Number(e.target.value) },
+                          }))
+                        }
+                        className="flex-1 accent-[#1E3A5F]"
+                      />
+                      <span className="w-11 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                        {norm(p[r.key], pTotal)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#0F766E]">
+                    <span>Brain Dominance Weights (Left vs Right)</span>
+                    <span className="font-mono text-[11px] text-slate-500">Total 100%</span>
+                  </div>
+                  {rows.map((r) => (
+                    <div key={`b-${r.key}`} className="flex items-center gap-3 text-xs">
+                      <div className="w-44 shrink-0">
+                        <div className="font-medium text-slate-800">{r.label}</div>
+                        <div className="text-[10px] text-slate-400">{r.hint}</div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={70}
+                        step={5}
+                        disabled={isLockedFinal}
+                        value={b[r.key]}
+                        onChange={(e) =>
+                          setSkillWeights((prev) => ({
+                            ...prev,
+                            brainDominance: { ...prev.brainDominance, [r.key]: Number(e.target.value) },
+                          }))
+                        }
+                        className="flex-1 accent-[#0F766E]"
+                      />
+                      <span className="w-11 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                        {norm(b[r.key], bTotal)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {lockedReport && (
           <div className="space-y-5">
             <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
                 <div className="text-xs text-slate-500">Four-Bird Type</div>
                 <div className="text-sm font-semibold text-slate-900 mt-0.5">
-                  {lockedReport.coreData.birdCombinationLabel}
+                  {formatBirdPairLabel(lockedReport.coreData.innerBird, lockedReport.coreData.outerBird)}
                 </div>
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
@@ -2711,6 +2751,45 @@ export function SkillWorkbench({
                 </div>
               </div>
             </div>
+
+            {lockedReport.coreData.parameterAudit && lockedReport.coreData.parameterAudit.length > 0 && (
+              <div className="border border-slate-200 rounded-md overflow-hidden">
+                <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-800">
+                    Parameter-by-Parameter Synthesis Audit (How Personality &amp; Brain Dominance Were Computed)
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500">
+                    {lockedReport.coreData.birdDistribution
+                      ? `Eagle ${lockedReport.coreData.birdDistribution.Eagle}% · Peacock ${lockedReport.coreData.birdDistribution.Peacock}% · Dove ${lockedReport.coreData.birdDistribution.Dove}% · Kingfisher ${lockedReport.coreData.birdDistribution.Owl}%`
+                      : ''}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-slate-50/60 text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-semibold">Skill</th>
+                        <th className="text-left px-3 py-2 font-semibold">Parameter</th>
+                        <th className="text-left px-3 py-2 font-semibold">Observed Value</th>
+                        <th className="text-left px-3 py-2 font-semibold">Personality Impact</th>
+                        <th className="text-left px-3 py-2 font-semibold">Brain Dominance Impact</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {lockedReport.coreData.parameterAudit.map((row, idx) => (
+                        <tr key={`${row.skill}-${row.parameter}-${idx}`} className="hover:bg-slate-50/60">
+                          <td className="px-3 py-2 font-medium text-slate-900 whitespace-nowrap">{row.skill}</td>
+                          <td className="px-3 py-2 text-slate-700 whitespace-nowrap">{row.parameter}</td>
+                          <td className="px-3 py-2 text-slate-800">{row.observedValue}</td>
+                          <td className="px-3 py-2 font-medium text-[#1E3A5F]">{row.birdImpact}</td>
+                          <td className="px-3 py-2 font-medium text-[#0F766E]">{row.brainImpact}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             {editablePhrasing && (
               <div className="space-y-4">

@@ -151,6 +151,7 @@ export class ApiClient {
     astrology: AstrologyData;
     voice: VoiceAcousticData;
     chakra: ChakraData;
+    weights?: import('../types/ekasa').SkillWeightConfig;
     customSkills?: Array<{
       skillId: string;
       title: string;

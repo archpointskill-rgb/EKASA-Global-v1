@@ -50,7 +50,7 @@ import {
   type TeamRole,
   type UserInvitation,
 } from '../types/ekasa';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, OperationType, resilientGetDoc } from './firebase';
 
 const BOOTSTRAP_ADMIN_EMAIL = 'archpointskill@gmail.com';
 
@@ -619,8 +619,10 @@ export class AssessmentRepository {
   public static async getMemberCV(uid: string): Promise<TeamMemberCV | null> {
     const path = `teamMembers/${uid}/cv/current`;
     try {
-      const snap = await getDoc(doc(db, 'teamMembers', uid, 'cv', 'current'));
-      return snap.exists() ? (snap.data() as TeamMemberCV) : null;
+      const snap = await resilientGetDoc(doc(db, 'teamMembers', uid, 'cv', 'current'), {
+        optional: true,
+      });
+      return snap && snap.exists() ? (snap.data() as TeamMemberCV) : null;
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, path);
     }
@@ -1177,8 +1179,11 @@ export class AssessmentRepository {
   public static async getLockedReport(assessmentId: string): Promise<LockedReportDocument | null> {
     const path = `assessments/${assessmentId}/reports/current`;
     try {
-      const snap = await getDoc(doc(db, 'assessments', assessmentId, 'reports', 'current'));
-      return snap.exists() ? (snap.data() as LockedReportDocument) : null;
+      const snap = await resilientGetDoc(
+        doc(db, 'assessments', assessmentId, 'reports', 'current'),
+        { optional: true }
+      );
+      return snap && snap.exists() ? (snap.data() as LockedReportDocument) : null;
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, path);
     }

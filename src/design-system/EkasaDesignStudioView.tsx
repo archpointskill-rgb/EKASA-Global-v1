@@ -520,7 +520,7 @@ export function EkasaDesignStudioView() {
                   <option>Eagle — Dominance</option>
                   <option>Peacock — Influence</option>
                   <option>Dove — Steadiness</option>
-                  <option>Owl — Conscientiousness</option>
+                  <option>Kingfisher — Compliant</option>
                 </select>
               </div>
               <div>

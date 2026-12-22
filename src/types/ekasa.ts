@@ -20,7 +20,7 @@ export const BIRD_ARCHETYPE_PROFILES: Record<BirdType, BirdArchetypeProfile> = {
   },
   Peacock: {
     bird: 'Peacock',
-    displayName: 'Peacock / Parrot',
+    displayName: 'Peacock',
     discRole: 'I (Influence)',
     coreStrengths: 'Enthusiastic, expressive, persuasive, optimistic, energizes rooms',
     blindSpots: 'Talks too much, loses interest in follow-through, weak time-control',
@@ -36,11 +36,63 @@ export const BIRD_ARCHETYPE_PROFILES: Record<BirdType, BirdArchetypeProfile> = {
   },
   Owl: {
     bird: 'Owl',
-    displayName: 'Owl',
-    discRole: 'C (Conscientiousness)',
-    coreStrengths: 'Analytical, methodical, accurate, risk-aware, loves systems',
+    displayName: 'Kingfisher',
+    discRole: 'C (Compliant)',
+    coreStrengths: 'Analytical, sharp-eyed, methodical, accurate, loves clear systems',
     blindSpots: 'Perfectionist, slow to decide, inflexible when rules shift',
     bestFitAtWork: 'QA, architecture, research, financial/data review',
+  },
+};
+
+export function formatBirdName(bird: BirdType | string | undefined): string {
+  if (!bird) return 'Dove';
+  if (bird === 'Owl' || bird.toLowerCase() === 'owl') return 'Kingfisher';
+  if (bird === 'Peacock / Parrot') return 'Peacock';
+  return bird;
+}
+
+export function formatBirdPairLabel(inner: BirdType, outer: BirdType): string {
+  return `${formatBirdName(inner)} – ${formatBirdName(outer)}`;
+}
+
+export interface SkillWeightConfig {
+  personality: {
+    face: number;
+    handwriting: number;
+    astrology: number;
+    palm: number;
+    voice: number;
+  };
+  brainDominance: {
+    palm: number;
+    handwriting: number;
+    face: number;
+    astrology: number;
+    voice: number;
+  };
+}
+
+/**
+ * EKASA Methodology Default Skill Weights:
+ * - Personality Type prioritizes Face Photo (35%), Handwriting (30%), and Horoscope (25%)
+ *   with Palm (5%) & Voice (5%) as supporting context.
+ * - Brain Dominance prioritizes Palmistry (50%) supported by Handwriting (20%), Face (15%),
+ *   Horoscope (10%), and Voice (5%).
+ */
+export const DEFAULT_SKILL_WEIGHTS: SkillWeightConfig = {
+  personality: {
+    face: 35,
+    handwriting: 30,
+    astrology: 25,
+    palm: 5,
+    voice: 5,
+  },
+  brainDominance: {
+    palm: 50,
+    handwriting: 20,
+    face: 15,
+    astrology: 10,
+    voice: 5,
   },
 };
 
@@ -746,6 +798,14 @@ export interface LockedCoreData {
   outerBird: BirdType;
   birdCombinationLabel: string;
   birdDistribution?: Record<BirdType, number>;
+  weightsUsed?: SkillWeightConfig;
+  parameterAudit?: Array<{
+    skill: string;
+    parameter: string;
+    observedValue: string;
+    birdImpact: string;
+    brainImpact: string;
+  }>;
   personalityTraits: string[];
   brainDominance?: BrainDominanceProfile;
   learningProfile?: LearningTypeProfile;

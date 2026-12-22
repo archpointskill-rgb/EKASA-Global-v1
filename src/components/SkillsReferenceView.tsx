@@ -1457,7 +1457,7 @@ export function SkillsReferenceView({
             <div className="space-y-3 text-xs text-slate-700">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
                 <div className="font-semibold text-slate-900">100% Rule-Based Scoring Engine</div>
-                <p className="mt-1">Every skill model contributes weighted votes to Four-Bird Personality (Eagle / Peacock / Dove / Owl), Brain Dominance (Left vs Right = 100%), Learning Type (4 styles = 100%), Knowledge Acquiring (Visual / Auditory / Kinesthetic = 100%), and Leadership Style (Relationship vs Task = 100% and Object vs Concept = 100%).</p>
+                <p className="mt-1">Every skill model contributes weighted votes to Four-Bird Personality (Eagle / Peacock / Dove / Kingfisher — led by Face Photo, Handwriting &amp; Horoscope), Brain Dominance (Left vs Right = 100% — led by Palmistry), Learning Type (4 styles = 100%), Knowledge Acquiring (Visual / Auditory / Kinesthetic = 100%), and Leadership Style (Relationship vs Task = 100% and Object vs Concept = 100%).</p>
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
                 <div className="font-semibold text-slate-900">Dynamic Add-On Skill Models</div>

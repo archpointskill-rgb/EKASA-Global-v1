@@ -1,5 +1,6 @@
 import {
   BIRD_ARCHETYPE_PROFILES,
+  formatBirdName,
   type BirdType,
   type ClientAssessment,
   type LockedReportDocument,
@@ -176,7 +177,7 @@ export class ReportExporter {
       <div style="font-size:24px;font-weight:700;color:#0f172a;margin-top:4px;">${safeName}</div>
       <div style="font-size:12px;color:#475569;font-family:monospace;margin-top:4px;">Birth: ${escapeHtml(assessment.birthDate)} · ${escapeHtml(assessment.birthTime)} · ${escapeHtml(assessment.birthPlace)}</div>
       <div class="grid-4" style="margin-top:20px;">
-        <div class="box"><div class="metric-label">Four-Bird</div><div style="font-weight:700;color:#1e3a5f;">${escapeHtml(coreData.innerBird)} / ${escapeHtml(coreData.outerBird)}</div></div>
+        <div class="box"><div class="metric-label">Four-Bird</div><div style="font-weight:700;color:#1e3a5f;">${escapeHtml(formatBirdName(coreData.innerBird))} / ${escapeHtml(formatBirdName(coreData.outerBird))}</div></div>
         <div class="box"><div class="metric-label">Brain Split</div><div style="font-weight:700;font-family:monospace;">L ${m.brainDominance.leftBrainPct}% · R ${m.brainDominance.rightBrainPct}%</div></div>
         <div class="box"><div class="metric-label">Top VAK</div><div style="font-weight:700;color:#0f766e;">${escapeHtml(m.knowledgeAcquiring.primaryChannel)}</div></div>
         <div class="box"><div class="metric-label">Life Path</div><div style="font-weight:700;font-family:monospace;">#${coreData.numerology.lifePathNumber}</div></div>

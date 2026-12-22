@@ -1,7 +1,6 @@
-import crypto from 'node:crypto';
 import {
   BIRD_ARCHETYPE_PROFILES,
-  type BirdType,
+  formatBirdPairLabel,
   type LockedCoreData,
   type PhrasedReportSections,
 } from '../../src/types/ekasa.ts';
@@ -71,12 +70,13 @@ export class DeterministicReportComposer {
 
     const numerologyBehavior = `With Birth Number ${coreData.numerology.birthNumber} and Life Path Number ${coreData.numerology.lifePathNumber} (${coreData.numerology.coreArchetype}), ${clientName}'s chart combines ${coreData.astrologySummary.sunSign} Sun, ${coreData.astrologySummary.moonSign} Moon, and ${coreData.astrologySummary.ascendantSign} Ascendant in ${coreData.astrologySummary.nakshatra}. Natural strengths center on ${coreData.numerology.strengths.slice(0, 2).join(' and ').toLowerCase()}, while mindful attention to ${coreData.numerology.challenges[0]?.toLowerCase() || 'steady pacing'} supports sustainable growth.`;
 
+    const cleanBirdLabel = formatBirdPairLabel(coreData.innerBird, coreData.outerBird);
     const topHwTraits = coreData.handwritingSignalSummary.traits.slice(0, 3).join(', ').toLowerCase();
-    const handwritingParagraph = `${clientName}'s writing rhythm aligns closely with a ${coreData.birdCombinationLabel} temperament, expressing ${coreData.handwritingSignalSummary.pressureStyle} alongside ${coreData.handwritingSignalSummary.socialSpacing} and ${coreData.handwritingSignalSummary.emotionalOrientation}. Verified structural signals reflect ${topHwTraits || 'consistent personal integrity and organized focus'}, reinforcing dependable communication, thoughtful judgment, and steady follow-through in both independent work and collaborative leadership settings.`;
+    const handwritingParagraph = `${clientName}'s writing rhythm aligns closely with a ${cleanBirdLabel} temperament, expressing ${coreData.handwritingSignalSummary.pressureStyle} alongside ${coreData.handwritingSignalSummary.socialSpacing} and ${coreData.handwritingSignalSummary.emotionalOrientation}. Verified structural signals reflect ${topHwTraits || 'consistent personal integrity and organized focus'}, reinforcing dependable communication, thoughtful judgment, and steady follow-through in both independent work and collaborative leadership settings.`;
 
     const careerRationales = coreData.careerDomains.map((cd) => ({
       domain: cd.domain,
-      rationale: `${cd.alignmentScore}% match grounded in ${cd.skillBasis.toLowerCase()} and ${coreData.birdCombinationLabel} strengths.`,
+      rationale: `${cd.alignmentScore}% match grounded in ${cd.skillBasis.toLowerCase()} and ${cleanBirdLabel} strengths.`,
     }));
 
     let chakraNarrative =
@@ -105,9 +105,9 @@ export class DeterministicReportComposer {
   }
 
   /**
-   * Pure deterministic byte-level signal baseline extractor for uploaded media.
-   * Zero AI APIs: inspects deterministic byte variance / hash buckets to pre-fill
-   * an editable starting form that the practitioner explicitly reviews & confirms.
+   * Neutral structured starter pre-fill for uploaded media.
+   * Zero AI APIs and zero random image-byte guessing: provides a clean editable baseline
+   * so the practitioner explicitly verifies each anatomical & graphology parameter visually.
    */
   public static buildDeterministicImageBaseline(params: {
     skillId: 'face' | 'palm' | 'handwriting';
@@ -117,101 +117,50 @@ export class DeterministicReportComposer {
     structuredDraft: Record<string, unknown>;
     practitionerNote: string;
   } {
-    const buf = Buffer.from(params.imageBase64.slice(0, 12000), 'base64');
-    const digest = crypto.createHash('sha256').update(buf).digest();
-    const b0 = digest[0];
-    const b1 = digest[1];
-    const b2 = digest[2];
-    const b3 = digest[3];
-    const b4 = digest[4];
-    const b5 = digest[5];
-
-    const pick = <T,>(arr: readonly T[], byteVal: number): T => arr[byteVal % arr.length];
-    const birds: readonly BirdType[] = ['Dove', 'Owl', 'Eagle', 'Peacock'];
+    const sizeKb = Math.max(1, Math.round((params.imageBase64.length * 0.75) / 1024));
 
     if (params.skillId === 'face') {
-      const upperZone = pick(['broad_expansive', 'balanced_smooth', 'compact_focused'] as const, b0);
-      const middleZone = pick(['prominent_cheekbones', 'harmonious_bridge', 'refined_delicate'] as const, b1);
-      const lowerZone = pick(['strong_jawline', 'rounded_empathetic', 'tapered_expressive'] as const, b2);
-      const eyeExpression = pick(
-        ['calm_receptive', 'piercing_analytical', 'warm_radiant', 'steady_observant'] as const,
-        b3
-      );
-      const foreheadClarity = pick(['clear_open', 'lined_contemplative', 'high_imaginative'] as const, b4);
-      const primaryTemperamentSignal =
-        eyeExpression === 'calm_receptive'
-          ? 'Dove'
-          : eyeExpression === 'piercing_analytical'
-            ? 'Eagle'
-            : eyeExpression === 'warm_radiant'
-              ? 'Peacock'
-              : 'Owl';
-
       return {
         structuredDraft: {
-          upperZone,
-          middleZone,
-          lowerZone,
-          eyeExpression,
-          foreheadClarity,
-          primaryTemperamentSignal,
+          upperZone: 'balanced_smooth',
+          middleZone: 'harmonious_bridge',
+          lowerZone: 'rounded_empathetic',
+          eyeExpression: 'calm_receptive',
+          foreheadClarity: 'clear_open',
+          primaryTemperamentSignal: 'Dove',
         },
-        practitionerNote: `Deterministic baseline pre-filled from uploaded portrait (${Math.round(params.imageBase64.length * 0.75 / 1024)} KB). Inspect eyes and facial zones side-by-side and confirm final classifications.`,
+        practitionerNote: `Neutral Mianxiang starter form loaded (${sizeKb} KB photo). Drag the selection frame directly onto the client's face, inspect Forehead, Cheeks, Jawline, and Eyes visually, and confirm.`,
       };
     }
 
     if (params.skillId === 'palm') {
-      const handElement = pick(['Earth', 'Air', 'Fire', 'Water'] as const, b0);
-      const heartLine = pick(['deep_curved_warm', 'straight_measured', 'chained_sensitive'] as const, b1);
-      const headLine = pick(['long_sloping_creative', 'straight_practical', 'forked_versatile'] as const, b2);
-      const lifeLine = pick(['wide_sweeping_vital', 'close_steady_cautious', 'chained_adaptive'] as const, b3);
-      const fateLine = pick(['clear_anchored', 'branching_multi_path', 'subtle_self_directed'] as const, b4);
-      const dominantMount = pick(['Jupiter', 'Saturn', 'Apollo', 'Mercury', 'Venus', 'Luna'] as const, b5);
-      const primaryTemperamentSignal: BirdType =
-        handElement === 'Water'
-          ? 'Dove'
-          : handElement === 'Earth'
-            ? 'Eagle'
-            : handElement === 'Air'
-              ? 'Owl'
-              : 'Peacock';
-
       return {
         structuredDraft: {
-          handElement,
-          heartLine,
-          headLine,
-          lifeLine,
-          fateLine,
-          dominantMount,
-          primaryTemperamentSignal,
+          handElement: 'Water',
+          heartLine: 'deep_curved_warm',
+          headLine: 'forked_versatile',
+          lifeLine: 'wide_sweeping_vital',
+          fateLine: 'clear_anchored',
+          dominantMount: 'Jupiter',
+          primaryTemperamentSignal: 'Dove',
         },
-        practitionerNote: `Deterministic baseline pre-filled from uploaded palm scan (${Math.round(params.imageBase64.length * 0.75 / 1024)} KB). Verify Cheirognomy hand element, mounts, and major lines visually before confirming.`,
+        practitionerNote: `Neutral Chiromancy starter form loaded (${sizeKb} KB palm scan). Palmistry drives 50% of Brain Dominance — inspect Head Line trajectory, Heart Line, Hand Element, and Mounts before confirming.`,
       };
     }
 
-    const topMargin = pick(['narrow', 'balanced', 'wide'] as const, b0);
-    const penPressure = pick(['light', 'medium', 'heavy'] as const, b1);
-    const baselineAngle = pick(['ascending', 'level', 'descending'] as const, b2);
-    const letterSize = pick(['small', 'medium', 'large'] as const, b3);
-    const lineSpacing = pick(['tight', 'balanced', 'wide'] as const, b4);
-    const wordSpacing = pick(['close', 'balanced', 'wide'] as const, b5);
-    const slantAngle = pick(['left_reclined', 'vertical', 'right_inclined'] as const, digest[6]);
-    const primaryTemperamentSignal = pick(birds, digest[7]);
-
     return {
       structuredDraft: {
-        topMargin,
-        penPressure,
-        baselineAngle,
-        letterSize,
-        lineSpacing,
-        wordSpacing,
-        slantAngle,
-        graphologyTraits: ['Steady rhythm baseline', 'Verify stroke slant & spacing visually'],
-        primaryTemperamentSignal,
+        topMargin: 'balanced',
+        penPressure: 'medium',
+        baselineAngle: 'level',
+        letterSize: 'medium',
+        lineSpacing: 'balanced',
+        wordSpacing: 'balanced',
+        slantAngle: 'right_inclined',
+        graphologyTraits: ['Verify slant, baseline, pressure & spacing visually'],
+        primaryTemperamentSignal: 'Dove',
       },
-      practitionerNote: `Deterministic baseline pre-filled from handwriting sample (${Math.round(params.imageBase64.length * 0.75 / 1024)} KB). Verify margins, slant, baseline, and spacing using the side-by-side zoom pane.`,
+      practitionerNote: `Neutral Graphology starter form loaded (${sizeKb} KB handwriting scan). Drag the selection box onto the written lines and verify all 7 stroke parameters visually before confirming.`,
     };
   }
 }

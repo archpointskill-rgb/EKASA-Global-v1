@@ -7,17 +7,68 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
+import {
+  doc,
+  enableNetwork,
+  getDoc,
+  getDocFromServer,
+  initializeFirestore,
+  type DocumentData,
+  type DocumentReference,
+  type DocumentSnapshot,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
 export const db = initializeFirestore(
   app,
-  { experimentalAutoDetectLongPolling: true },
+  { experimentalForceLongPolling: true },
   firestoreDatabaseId
 );
 export const auth = getAuth(app);
+
+export function isFirestoreOfflineError(error: unknown): boolean {
+  if (!error) return false;
+  const code = typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code) : '';
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    code === 'unavailable' ||
+    /client is offline/i.test(msg) ||
+    /failed to get document because the client is offline/i.test(msg) ||
+    /network.*unavailable/i.test(msg)
+  );
+}
+
+export async function resilientGetDoc<T = DocumentData>(
+  ref: DocumentReference<T>,
+  options?: { optional?: boolean }
+): Promise<DocumentSnapshot<T> | null> {
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await getDoc(ref);
+    } catch (err) {
+      if (!isFirestoreOfflineError(err)) {
+        throw err;
+      }
+      if (attempt < maxAttempts) {
+        try {
+          await enableNetwork(db);
+        } catch {
+          // Ignore network nudge errors
+        }
+        await new Promise((r) => setTimeout(r, attempt * 600));
+        continue;
+      }
+      if (options?.optional) {
+        return null;
+      }
+      throw err;
+    }
+  }
+  return null;
+}
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',

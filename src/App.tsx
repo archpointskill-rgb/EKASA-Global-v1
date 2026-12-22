@@ -453,12 +453,20 @@ function EkasaWorkspace() {
 
   const loadAssessmentDetail = useCallback(async (assessment: ClientAssessment) => {
     setSelectedAssessment(assessment);
-    const [loadedSkills, loadedReport] = await Promise.all([
+    const [skillsResult, reportResult] = await Promise.allSettled([
       AssessmentRepository.getSkills(assessment.id),
       AssessmentRepository.getLockedReport(assessment.id),
     ]);
-    setSkillsMap(loadedSkills);
-    setLockedReport(loadedReport);
+    if (skillsResult.status === 'fulfilled') {
+      setSkillsMap(skillsResult.value);
+    } else {
+      setSkillsMap({});
+    }
+    if (reportResult.status === 'fulfilled') {
+      setLockedReport(reportResult.value);
+    } else {
+      setLockedReport(null);
+    }
   }, []);
 
   useEffect(() => {

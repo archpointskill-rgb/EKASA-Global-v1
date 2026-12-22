@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import {
   BIRD_ARCHETYPE_PROFILES,
+  DEFAULT_SKILL_WEIGHTS,
+  formatBirdName,
+  formatBirdPairLabel,
   type AstrologyData,
   type BirdType,
   type BrainDominanceProfile,
@@ -15,6 +18,7 @@ import {
   type LockedCoreData,
   type PalmReadingData,
   type SkillModelOutputSummary,
+  type SkillWeightConfig,
   type SubjectiveSkillEntry,
   type VoiceAcousticData,
 } from '../../src/types/ekasa.ts';
@@ -142,7 +146,7 @@ const BIRD_PROFILE_CATALOG: Record<BirdType, BirdProfileCatalogEntry> = {
       { skill: 'Classical Instrumental Study & Acoustic Precision', category: 'Structured Arts' },
     ],
     subjectiveSkills: [
-      { skill: 'Systems Architecture & Structural Analysis', category: 'Analytical', basis: 'Owl conscientiousness and left-brain logic' },
+      { skill: 'Systems Architecture & Structural Analysis', category: 'Analytical', basis: 'Kingfisher compliance and left-brain logic' },
       { skill: 'Quality Assurance & Risk Auditing', category: 'Verification', basis: 'Accuracy-first error detection' },
       { skill: 'Quantitative Modeling & Evidence Review', category: 'Data', basis: 'Methodical pattern verification' },
       { skill: 'Process Documentation & Standards Design', category: 'Governance', basis: 'Clear rule-based organization' },
@@ -224,6 +228,7 @@ export interface SynthesisInputs {
   astrology: AstrologyData;
   voice: VoiceAcousticData;
   chakra: ChakraData;
+  weights?: SkillWeightConfig;
   customSkills?: CustomSkillSubmission[];
 }
 
@@ -495,19 +500,174 @@ export class FourBirdSynthesisEngine {
       });
     }
 
-    // --- Dynamic Custom Add-On Skill Models ---
+    // =========================================================================
+    // 1B. WEIGHTED MULTI-SKILL PERSONALITY & BRAIN DOMINANCE ENGINE
+    // Default Methodology:
+    //   Personality Type: Face (35%) + Handwriting (30%) + Horoscope (25%) + Palm (5%) + Voice (5%)
+    //   Brain Dominance:  Palmistry (50%) + Handwriting (20%) + Face (15%) + Horoscope (10%) + Voice (5%)
+    // =========================================================================
+    const rawWeights = inputs.weights ?? DEFAULT_SKILL_WEIGHTS;
+    const pSum = Math.max(
+      1,
+      rawWeights.personality.face +
+        rawWeights.personality.handwriting +
+        rawWeights.personality.astrology +
+        rawWeights.personality.palm +
+        rawWeights.personality.voice
+    );
+    const pW = {
+      face: (rawWeights.personality.face / pSum) * 100,
+      handwriting: (rawWeights.personality.handwriting / pSum) * 100,
+      astrology: (rawWeights.personality.astrology / pSum) * 100,
+      palm: (rawWeights.personality.palm / pSum) * 100,
+      voice: (rawWeights.personality.voice / pSum) * 100,
+    };
+
+    const bSum = Math.max(
+      1,
+      rawWeights.brainDominance.palm +
+        rawWeights.brainDominance.handwriting +
+        rawWeights.brainDominance.face +
+        rawWeights.brainDominance.astrology +
+        rawWeights.brainDominance.voice
+    );
+    const bW = {
+      palm: rawWeights.brainDominance.palm / bSum,
+      handwriting: rawWeights.brainDominance.handwriting / bSum,
+      face: rawWeights.brainDominance.face / bSum,
+      astrology: rawWeights.brainDominance.astrology / bSum,
+      voice: rawWeights.brainDominance.voice / bSum,
+    };
+
+    const weightsUsed: SkillWeightConfig = {
+      personality: {
+        face: Math.round(pW.face),
+        handwriting: Math.round(pW.handwriting),
+        astrology: Math.round(pW.astrology),
+        palm: Math.round(pW.palm),
+        voice: Math.round(pW.voice),
+      },
+      brainDominance: {
+        palm: Math.round(bW.palm * 100),
+        handwriting: Math.round(bW.handwriting * 100),
+        face: Math.round(bW.face * 100),
+        astrology: Math.round(bW.astrology * 100),
+        voice: Math.round(bW.voice * 100),
+      },
+    };
+
+    const addVec = (
+      target: Record<BirdType, number>,
+      vec: Record<BirdType, number>,
+      weight: number
+    ) => {
+      const s = Math.max(1, vec.Eagle + vec.Peacock + vec.Dove + vec.Owl);
+      target.Eagle += (vec.Eagle / s) * weight;
+      target.Peacock += (vec.Peacock / s) * weight;
+      target.Dove += (vec.Dove / s) * weight;
+      target.Owl += (vec.Owl / s) * weight;
+    };
+
+    // --- Face Photo Parameter Vector (Anatomical Zones 45% + Practitioner Confirmed Signal 55%) ---
+    const faceVec: Record<BirdType, number> = { Eagle: 0, Peacock: 0, Dove: 0, Owl: 0 };
+    if (inputs.face.upperZone === 'broad_expansive') { faceVec.Owl += 12; faceVec.Peacock += 8; }
+    else if (inputs.face.upperZone === 'balanced_smooth') { faceVec.Dove += 18; }
+    else { faceVec.Eagle += 18; }
+
+    if (inputs.face.middleZone === 'prominent_cheekbones') { faceVec.Eagle += 16; faceVec.Peacock += 6; }
+    else if (inputs.face.middleZone === 'harmonious_bridge') { faceVec.Dove += 18; }
+    else { faceVec.Owl += 12; faceVec.Dove += 8; }
+
+    if (inputs.face.lowerZone === 'strong_jawline') { faceVec.Eagle += 20; }
+    else if (inputs.face.lowerZone === 'rounded_empathetic') { faceVec.Dove += 20; }
+    else { faceVec.Peacock += 16; faceVec.Owl += 6; }
+
+    if (inputs.face.eyeExpression === 'calm_receptive') faceVec.Dove += 22;
+    else if (inputs.face.eyeExpression === 'piercing_analytical') faceVec.Eagle += 22;
+    else if (inputs.face.eyeExpression === 'warm_radiant') faceVec.Peacock += 22;
+    else faceVec.Owl += 22;
+
+    if (inputs.face.primaryTemperamentSignal) {
+      faceVec[inputs.face.primaryTemperamentSignal] += 95;
+    }
+
+    // --- Handwriting Parameter Vector (7-Feature Graphology 50% + Practitioner Signal 50%) ---
+    const hwVec: Record<BirdType, number> = {
+      Eagle: Math.max(2, hwEval.scores.task),
+      Peacock: Math.max(2, hwEval.scores.concept),
+      Dove: Math.max(2, hwEval.scores.relationship),
+      Owl: Math.max(2, hwEval.scores.object),
+    };
+    const hwTotalStruct = hwVec.Eagle + hwVec.Peacock + hwVec.Dove + hwVec.Owl;
+    const hwSignal = inputs.handwriting.primaryTemperamentSignal || hwEval.signalBird;
+    hwVec[hwSignal] += hwTotalStruct;
+
+    // --- Horoscope / Vedic Astrology Parameter Vector (Sun + Moon + Ascendant Signs 55% + Signal 45%) ---
+    const astroVec: Record<BirdType, number> = { Eagle: 0, Peacock: 0, Dove: 0, Owl: 0 };
+    const scoreZodiacSign = (sign: string, mult: number) => {
+      const s = (sign || '').trim();
+      if (s === 'Aries' || s === 'Leo' || s === 'Sagittarius') {
+        astroVec.Eagle += 14 * mult;
+        astroVec.Peacock += 8 * mult;
+      } else if (s === 'Cancer' || s === 'Scorpio' || s === 'Pisces') {
+        astroVec.Dove += 18 * mult;
+        astroVec.Owl += 4 * mult;
+      } else if (s === 'Gemini' || s === 'Libra' || s === 'Aquarius') {
+        astroVec.Peacock += 12 * mult;
+        astroVec.Owl += 10 * mult;
+      } else {
+        // Taurus, Virgo, Capricorn (Earth)
+        astroVec.Owl += 12 * mult;
+        astroVec.Eagle += 10 * mult;
+      }
+    };
+    scoreZodiacSign(inputs.astrology.moonSign, 1.4);
+    scoreZodiacSign(inputs.astrology.ascendantSign, 1.2);
+    scoreZodiacSign(inputs.astrology.sunSign, 1.0);
+    if (inputs.astrology.primaryTemperamentSignal) {
+      astroVec[inputs.astrology.primaryTemperamentSignal] += 55;
+    }
+
+    // --- Palmistry & Voice Supporting Personality Vectors ---
+    const palmVec: Record<BirdType, number> = {
+      Eagle: Math.max(2, palmTsk),
+      Peacock: Math.max(2, palmCon),
+      Dove: Math.max(2, palmRel),
+      Owl: Math.max(2, palmObj),
+    };
+    if (inputs.palm.primaryTemperamentSignal) {
+      palmVec[inputs.palm.primaryTemperamentSignal] += 24;
+    }
+
+    const voiceVec: Record<BirdType, number> = {
+      Eagle: Math.max(2, voiceEval.scores.task),
+      Peacock: Math.max(2, voiceEval.scores.concept),
+      Dove: Math.max(2, voiceEval.scores.relationship),
+      Owl: Math.max(2, voiceEval.scores.object),
+    };
+    voiceVec[voiceEval.signalBird] += 20;
+
+    // Combine weighted Personality Scores (Face 35% + Handwriting 30% + Horoscope 25% + Palm 5% + Voice 5%)
+    const totalVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
     const innerVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
     const outerVotes: Record<BirdType, number> = { Eagle: 0, Owl: 0, Dove: 0, Peacock: 0 };
 
-    innerVotes[inputs.palm.primaryTemperamentSignal] += 30;
-    innerVotes[hwEval.signalBird] += 30;
-    innerVotes[inputs.face.primaryTemperamentSignal] += 25;
-    innerVotes[inputs.astrology.primaryTemperamentSignal] += 15;
+    addVec(totalVotes, faceVec, pW.face);
+    addVec(totalVotes, hwVec, pW.handwriting);
+    addVec(totalVotes, astroVec, pW.astrology);
+    addVec(totalVotes, palmVec, pW.palm);
+    addVec(totalVotes, voiceVec, pW.voice);
 
-    outerVotes[inputs.face.primaryTemperamentSignal] += 35;
-    outerVotes[voiceEval.signalBird] += 30;
-    outerVotes[hwEval.signalBird] += 20;
-    outerVotes[inputs.palm.primaryTemperamentSignal] += 15;
+    // Inner Nature (Horoscope + Handwriting + Face + Palm) vs Outer Expression (Face + Handwriting + Voice + Horoscope)
+    addVec(innerVotes, astroVec, pW.astrology * 1.15);
+    addVec(innerVotes, hwVec, pW.handwriting * 1.05);
+    addVec(innerVotes, faceVec, pW.face * 0.9);
+    addVec(innerVotes, palmVec, pW.palm);
+
+    addVec(outerVotes, faceVec, pW.face * 1.15);
+    addVec(outerVotes, hwVec, pW.handwriting * 0.95);
+    addVec(outerVotes, astroVec, pW.astrology * 0.8);
+    addVec(outerVotes, voiceVec, pW.voice * 1.3);
 
     let customLeftSum = 0;
     let customRightSum = 0;
@@ -526,8 +686,9 @@ export class FourBirdSynthesisEngine {
       const cLeft = Math.max(10, Math.min(90, Math.round(Number(cs.data.leftBrainBias) || 50)));
       const cRight = 100 - cLeft;
 
-      innerVotes[cs.data.primaryTemperamentSignal] += Math.round(w * 0.6);
-      outerVotes[cs.data.primaryTemperamentSignal] += Math.round(w * 0.4);
+      totalVotes[cs.data.primaryTemperamentSignal] += w * 0.5;
+      innerVotes[cs.data.primaryTemperamentSignal] += w * 0.5;
+      outerVotes[cs.data.primaryTemperamentSignal] += w * 0.4;
       customLeftSum += cLeft * (w / 100);
       customRightSum += cRight * (w / 100);
       customWeightTotal += w / 100;
@@ -567,7 +728,7 @@ export class FourBirdSynthesisEngine {
         ],
         outputSummary:
           cs.data.findings.trim() ||
-          `${cs.title} recorded a deterministic index of ${cScore}/100 aligned with ${cs.data.primaryTemperamentSignal} (${cLeft}% Left / ${cRight}% Right brain, ${cs.data.vakBias} channel, ${cs.data.learningBias} learning).`,
+          `${cs.title} recorded a deterministic index of ${cScore}/100 aligned with ${formatBirdName(cs.data.primaryTemperamentSignal)} (${cLeft}% Left / ${cRight}% Right brain, ${cs.data.vakBias} channel, ${cs.data.learningBias} learning).`,
         reportSectionTitle: cs.reportSectionTitle || `${cs.title} — Add-On Skill Report`,
       });
     }
@@ -575,22 +736,74 @@ export class FourBirdSynthesisEngine {
     // =========================================================================
     // 2. FOUR-BIRD PERSONALITY TYPE + DISTRIBUTION % (100%)
     // =========================================================================
-    const pickTopBird = (votes: Record<BirdType, number>): BirdType => {
-      const order: BirdType[] = ['Dove', 'Owl', 'Eagle', 'Peacock'];
-      return order.reduce((best, curr) => (votes[curr] > votes[best] ? curr : best), order[0]);
-    };
+    const rankedTotal = (['Eagle', 'Peacock', 'Dove', 'Owl'] as BirdType[]).sort((a, b) => {
+      const diff = totalVotes[b] - totalVotes[a];
+      if (Math.abs(diff) > 0.01) return diff;
+      // Tie-breaker: Face + Handwriting combined strength (never arbitrary fixed bird order!)
+      return (faceVec[b] + hwVec[b]) - (faceVec[a] + hwVec[a]);
+    });
 
-    const innerBird = pickTopBird(innerVotes);
-    const outerBird = pickTopBird(outerVotes);
-    const birdCombinationLabel = `${innerBird} – ${outerBird}`;
+    const innerBird = rankedTotal[0];
+    const runnerUp = rankedTotal[1];
+    // Pure Double-Bird (e.g. Eagle-Eagle or Dove-Dove) ONLY when #1 strongly dominates (> 1.65x runner-up)
+    // Otherwise reflect genuine Secondary influence (e.g. Eagle-Dove)
+    const outerBird: BirdType =
+      totalVotes[runnerUp] >= totalVotes[innerBird] * 0.6
+        ? runnerUp
+        : outerVotes[runnerUp] > outerVotes[innerBird] * 0.92
+          ? runnerUp
+          : innerBird;
+
+    const birdCombinationLabel = formatBirdPairLabel(innerBird, outerBird);
 
     const combinedBirdRaw: Record<BirdType, number> = {
-      Eagle: Math.max(4, Math.round(innerVotes.Eagle * 0.55 + outerVotes.Eagle * 0.45)),
-      Peacock: Math.max(4, Math.round(innerVotes.Peacock * 0.55 + outerVotes.Peacock * 0.45)),
-      Dove: Math.max(4, Math.round(innerVotes.Dove * 0.55 + outerVotes.Dove * 0.45)),
-      Owl: Math.max(4, Math.round(innerVotes.Owl * 0.55 + outerVotes.Owl * 0.45)),
+      Eagle: Math.max(4, Math.round(totalVotes.Eagle)),
+      Peacock: Math.max(4, Math.round(totalVotes.Peacock)),
+      Dove: Math.max(4, Math.round(totalVotes.Dove)),
+      Owl: Math.max(4, Math.round(totalVotes.Owl)),
     };
     const birdDistribution = normalizePercentages(combinedBirdRaw, ['Eagle', 'Peacock', 'Dove', 'Owl']);
+
+    const topOfVec = (v: Record<BirdType, number>): BirdType =>
+      (['Eagle', 'Peacock', 'Dove', 'Owl'] as BirdType[]).sort((a, b) => v[b] - v[a])[0];
+
+    const parameterAudit: LockedCoreData['parameterAudit'] = [
+      {
+        skill: `Face Photo (${weightsUsed.personality.face}% Personality / ${weightsUsed.brainDominance.face}% Brain)`,
+        parameter: 'Mianxiang Zones & Eyes',
+        observedValue: `${(inputs.face.upperZone || '').replace(/_/g, ' ')}, ${(inputs.face.lowerZone || '').replace(/_/g, ' ')}, ${(inputs.face.eyeExpression || '').replace(/_/g, ' ')}`,
+        birdImpact: `${formatBirdName(topOfVec(faceVec))} primary signal`,
+        brainImpact: `${faceLeftPct}% Left / ${faceRightPct}% Right`,
+      },
+      {
+        skill: `Handwriting (${weightsUsed.personality.handwriting}% Personality / ${weightsUsed.brainDominance.handwriting}% Brain)`,
+        parameter: '7-Feature Graphology',
+        observedValue: `${(inputs.handwriting.slantAngle || '').replace(/_/g, ' ')} slant · ${inputs.handwriting.penPressure || 'medium'} pressure · ${inputs.handwriting.baselineAngle || 'level'} baseline`,
+        birdImpact: `${formatBirdName(topOfVec(hwVec))} primary signal`,
+        brainImpact: `${hwLeftPct}% Left / ${hwRightPct}% Right`,
+      },
+      {
+        skill: `Horoscope (${weightsUsed.personality.astrology}% Personality / ${weightsUsed.brainDominance.astrology}% Brain)`,
+        parameter: 'Sun / Moon / Ascendant',
+        observedValue: `Sun ${inputs.astrology.sunSign} · Moon ${inputs.astrology.moonSign} · Lagna ${inputs.astrology.ascendantSign}`,
+        birdImpact: `${formatBirdName(topOfVec(astroVec))} primary signal`,
+        brainImpact: `${astroLeftPct}% Left / ${astroRightPct}% Right`,
+      },
+      {
+        skill: `Palmistry (${weightsUsed.personality.palm}% Personality / ${weightsUsed.brainDominance.palm}% Brain — Primary Brain Driver)`,
+        parameter: 'Hand Element, Head & Heart Lines',
+        observedValue: `${inputs.palm.handElement} hand · ${(inputs.palm.headLine || '').replace(/_/g, ' ')} head line · Mount of ${inputs.palm.dominantMount}`,
+        birdImpact: `${formatBirdName(topOfVec(palmVec))} supporting signal`,
+        brainImpact: `${palmLeftPct}% Left / ${palmRightPct}% Right (50% weight)`,
+      },
+      {
+        skill: `Voice Acoustics (${weightsUsed.personality.voice}% Personality / ${weightsUsed.brainDominance.voice}% Brain)`,
+        parameter: 'Pitch, Tempo & Cadence',
+        observedValue: voiceEval.vocalProfileLabel,
+        birdImpact: `${formatBirdName(voiceEval.signalBird)} supporting signal`,
+        brainImpact: `${voiceLeftPct}% Left / ${voiceRightPct}% Right`,
+      },
+    ];
 
     // =========================================================================
     // 3. LEADERSHIP STYLE — BOTH 4-WAY AND DUAL PAIRED 100% AXES
@@ -647,27 +860,27 @@ export class FourBirdSynthesisEngine {
     };
 
     // =========================================================================
-    // 4. BRAIN DOMINANCE (LEFT BRAIN % + RIGHT BRAIN % = 100%)
+    // 4. BRAIN DOMINANCE (PALMISTRY-PRIMARY 50% DEFAULT: LEFT % + RIGHT % = 100%)
     // =========================================================================
-    const birdLeftBonus = (b: BirdType) => (b === 'Owl' ? 14 : b === 'Eagle' ? 8 : b === 'Dove' ? -6 : -12);
+    const birdLeftBonus = (b: BirdType) => (b === 'Owl' ? 10 : b === 'Eagle' ? 6 : b === 'Dove' ? -5 : -9);
     const leftRaw =
-      faceLeftPct * 0.25 +
-      palmLeftPct * 0.28 +
-      hwLeftPct * 0.27 +
-      voiceLeftPct * 0.12 +
-      astroLeftPct * 0.08 +
-      (customWeightTotal > 0 ? (customLeftSum / customWeightTotal) * 0.15 : 0) +
-      birdLeftBonus(innerBird) * 0.6 +
-      birdLeftBonus(outerBird) * 0.4;
+      palmLeftPct * bW.palm +
+      hwLeftPct * bW.handwriting +
+      faceLeftPct * bW.face +
+      astroLeftPct * bW.astrology +
+      voiceLeftPct * bW.voice +
+      (customWeightTotal > 0 ? (customLeftSum / customWeightTotal) * 0.12 : 0) +
+      birdLeftBonus(innerBird) * 0.45 +
+      birdLeftBonus(outerBird) * 0.25;
     const rightRaw =
-      faceRightPct * 0.25 +
-      palmRightPct * 0.28 +
-      hwRightPct * 0.27 +
-      voiceRightPct * 0.12 +
-      astroRightPct * 0.08 +
-      (customWeightTotal > 0 ? (customRightSum / customWeightTotal) * 0.15 : 0) -
-      birdLeftBonus(innerBird) * 0.6 -
-      birdLeftBonus(outerBird) * 0.4;
+      palmRightPct * bW.palm +
+      hwRightPct * bW.handwriting +
+      faceRightPct * bW.face +
+      astroRightPct * bW.astrology +
+      voiceRightPct * bW.voice +
+      (customWeightTotal > 0 ? (customRightSum / customWeightTotal) * 0.12 : 0) -
+      birdLeftBonus(innerBird) * 0.45 -
+      birdLeftBonus(outerBird) * 0.25;
 
     const [leftBrainPct, rightBrainPct] = normalizePair(Math.max(15, leftRaw), Math.max(15, rightRaw));
     const dominantSide: BrainDominanceProfile['dominantSide'] =
@@ -905,12 +1118,14 @@ export class FourBirdSynthesisEngine {
       .sort((a, b) => b.alignmentScore - a.alignmentScore);
 
     const coreData: LockedCoreData = {
-      engineVersion: 'EKASA-SkillModel-4.0.0',
+      engineVersion: 'EKASA-SkillModel-4.2.0',
       calculatedAtIso: new Date().toISOString(),
       innerBird,
       outerBird,
       birdCombinationLabel,
       birdDistribution,
+      weightsUsed,
+      parameterAudit,
       personalityTraits,
       brainDominance,
       learningProfile,
