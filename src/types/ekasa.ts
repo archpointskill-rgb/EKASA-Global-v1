@@ -868,6 +868,49 @@ export interface SkillAttributionSummary {
   sectionMap: ReportSectionAttribution[];
 }
 
+export interface DynamicCustomReportPage {
+  id: string;
+  title: string;
+  subtitle?: string;
+  body: string;
+}
+
+export interface DynamicReportPageConfig {
+  includeBrandPages: boolean;
+  includePersonality: boolean;
+  includePaeiAddOn: boolean;
+  includeBrainDominance: boolean;
+  includeLearningAndVak: boolean;
+  includeLeadership: boolean;
+  includeHobbiesAndCareers: boolean;
+  showAllTenCareers: boolean;
+  includeIeacs: boolean;
+  includeHandwriting: boolean;
+  includeAstrologyAndNumerology: boolean;
+  includeChakras: boolean;
+  includeGrowthAndLifeStory: boolean;
+  includeNotes: boolean;
+  customPages?: DynamicCustomReportPage[];
+}
+
+export const DEFAULT_REPORT_PAGE_CONFIG: DynamicReportPageConfig = {
+  includeBrandPages: true,
+  includePersonality: true,
+  includePaeiAddOn: true,
+  includeBrainDominance: true,
+  includeLearningAndVak: true,
+  includeLeadership: true,
+  includeHobbiesAndCareers: true,
+  showAllTenCareers: true,
+  includeIeacs: true,
+  includeHandwriting: true,
+  includeAstrologyAndNumerology: true,
+  includeChakras: true,
+  includeGrowthAndLifeStory: true,
+  includeNotes: true,
+  customPages: [],
+};
+
 export interface LockedCoreData {
   engineVersion: string;
   calculatedAtIso: string;
@@ -876,6 +919,7 @@ export interface LockedCoreData {
   birdCombinationLabel: string;
   birdDistribution?: Record<BirdType, number>;
   weightsUsed?: SkillWeightConfig;
+  reportLayout?: DynamicReportPageConfig;
   paeiProfile?: PaeiProfileReportOutput;
   skillAttribution?: SkillAttributionSummary;
   parameterAudit?: Array<{

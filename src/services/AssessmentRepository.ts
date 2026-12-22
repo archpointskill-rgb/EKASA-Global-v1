@@ -1158,7 +1158,7 @@ export class AssessmentRepository {
 
       batch.update(doc(db, 'assessments', assessmentId), {
         skillsConfirmedCount: confirmedCountAfterSave,
-        stage: 'skill_verification',
+        ...(confirmedCountAfterSave < 5 ? { stage: 'skill_verification' } : {}),
         updatedAt: serverTimestamp(),
       });
 
@@ -1450,13 +1450,24 @@ export class AssessmentRepository {
       clientName?: string;
       clientEmail?: string;
       clientPhone?: string;
+      gender?: 'female' | 'male' | 'other';
+      birthDate?: string;
+      birthTime?: string;
+      birthPlace?: string;
+      latitude?: number;
+      longitude?: number;
+      timezoneOffset?: number;
       anniversaryDate?: string;
       paymentStatus?: PaymentStatus;
       paymentRef?: string;
+      onboardingVerified?: boolean;
       assignedCounsellorUid?: string;
       deliveryStatus?: DeliveryStatus;
+      counsellingNotes?: string;
+      reportNotes?: string;
     },
-    actor: TeamMember
+    actor: TeamMember,
+    sourceLabel = 'Assessment Portal'
   ): Promise<void> {
     const path = `assessments/${assessmentId}`;
     try {
@@ -1472,6 +1483,27 @@ export class AssessmentRepository {
       if (patch.clientPhone !== undefined) {
         updateFields.clientPhone = sanitizeString(patch.clientPhone, VOLUMETRIC_LIMITS.CLIENT_PHONE_MAX);
       }
+      if (patch.gender !== undefined) {
+        updateFields.gender = patch.gender;
+      }
+      if (patch.birthDate !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(patch.birthDate.trim())) {
+        updateFields.birthDate = patch.birthDate.trim();
+      }
+      if (patch.birthTime !== undefined && patch.birthTime.trim().length >= 5) {
+        updateFields.birthTime = patch.birthTime.trim().slice(0, 8);
+      }
+      if (patch.birthPlace !== undefined && patch.birthPlace.trim()) {
+        updateFields.birthPlace = sanitizeString(patch.birthPlace, VOLUMETRIC_LIMITS.BIRTH_PLACE_MAX);
+      }
+      if (patch.latitude !== undefined && Number.isFinite(Number(patch.latitude))) {
+        updateFields.latitude = Math.max(-90, Math.min(90, Number(patch.latitude)));
+      }
+      if (patch.longitude !== undefined && Number.isFinite(Number(patch.longitude))) {
+        updateFields.longitude = Math.max(-180, Math.min(180, Number(patch.longitude)));
+      }
+      if (patch.timezoneOffset !== undefined && Number.isFinite(Number(patch.timezoneOffset))) {
+        updateFields.timezoneOffset = Math.max(-12, Math.min(14, Number(patch.timezoneOffset)));
+      }
       if (patch.anniversaryDate !== undefined) {
         updateFields.anniversaryDate = patch.anniversaryDate.trim().slice(0, 10);
       }
@@ -1481,18 +1513,27 @@ export class AssessmentRepository {
       if (patch.paymentRef !== undefined) {
         updateFields.paymentRef = sanitizeString(patch.paymentRef, VOLUMETRIC_LIMITS.PAYMENT_REF_MAX);
       }
+      if (typeof patch.onboardingVerified === 'boolean') {
+        updateFields.onboardingVerified = patch.onboardingVerified;
+      }
       if (patch.assignedCounsellorUid !== undefined && patch.assignedCounsellorUid.trim()) {
         updateFields.assignedCounsellorUid = patch.assignedCounsellorUid;
       }
       if (patch.deliveryStatus !== undefined) {
         updateFields.deliveryStatus = patch.deliveryStatus;
       }
+      if (patch.counsellingNotes !== undefined) {
+        updateFields.counsellingNotes = sanitizeString(patch.counsellingNotes, 4000);
+      }
+      if (patch.reportNotes !== undefined) {
+        updateFields.reportNotes = sanitizeString(patch.reportNotes, 4000);
+      }
 
       const batch = writeBatch(db);
       batch.update(doc(db, 'assessments', assessmentId), updateFields);
       batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
         action: 'CLIENT_PROFILE_UPDATED',
-        detail: `Updated client dossier details from Client 360 drawer`,
+        detail: `Updated client dossier details from ${sanitizeString(sourceLabel, 60)}`,
         actorUid: actor.uid,
         actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
         createdAt: serverTimestamp(),
@@ -1655,6 +1696,109 @@ export class AssessmentRepository {
       await deleteDoc(doc(db, 'assessments', assessmentId, 'reportVersions', versionId));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  }
+
+  public static async saveAndActivateNewReportVersion(
+    assessmentId: string,
+    report: Omit<LockedReportDocument, 'createdAt' | 'updatedAt'>,
+    label: string,
+    existingReport: LockedReportDocument | null,
+    actor: TeamMember
+  ): Promise<{ versionRecord: ReportVersionRecord; allVersions: ReportVersionRecord[] }> {
+    const existingVersions = await this.listReportVersions(assessmentId).catch(() => []);
+    let nextNum = existingVersions.reduce((max, v) => Math.max(max, v.versionNumber || 0), 0) + 1;
+
+    // Preserve any existing active report as v1 before adding v2+ so prior editions are never lost
+    if (existingReport && existingVersions.length === 0) {
+      const v1Id = createSafeId('rv1');
+      await setDoc(doc(db, 'assessments', assessmentId, 'reportVersions', v1Id), {
+        versionId: v1Id,
+        versionNumber: 1,
+        label: existingReport.status === 'finalized' ? 'v1 · Prior Finalized Edition' : 'v1 · Initial Report Edition',
+        status: existingReport.status,
+        integrityHash: existingReport.integrityHash,
+        coreData: existingReport.coreData,
+        phrasing: existingReport.phrasing,
+        lockedByUid: existingReport.lockedByUid || actor.uid,
+        lockedByName: sanitizeString(
+          existingReport.lockedByName || actor.displayName,
+          VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX
+        ),
+        createdAt: serverTimestamp(),
+      });
+      nextNum = 2;
+    }
+
+    const versionId = createSafeId(`rv${nextNum}`);
+    const cleanLabel = sanitizeString(
+      label.trim() || (nextNum === 1 ? 'v1 · Initial Report Edition' : `v${nextNum} · Custom Edition`),
+      120
+    );
+    const versionRecord: ReportVersionRecord = {
+      versionId,
+      versionNumber: nextNum,
+      label: cleanLabel,
+      status: report.status,
+      integrityHash: report.integrityHash,
+      coreData: report.coreData,
+      phrasing: report.phrasing,
+      lockedByUid: actor.uid,
+      lockedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+      createdAt: serverTimestamp(),
+    };
+
+    const path = `assessments/${assessmentId}/reports/current`;
+    try {
+      const batch = writeBatch(db);
+      const reportRef = doc(db, 'assessments', assessmentId, 'reports', 'current');
+      if (existingReport) {
+        batch.update(reportRef, {
+          coreData: report.coreData,
+          phrasing: report.phrasing,
+          integrityHash: report.integrityHash,
+          status: report.status,
+          lockedByUid: actor.uid,
+          lockedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(reportRef, {
+          ...report,
+          lockedByUid: actor.uid,
+          lockedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      batch.set(doc(db, 'assessments', assessmentId, 'reportVersions', versionId), versionRecord);
+
+      batch.update(doc(db, 'assessments', assessmentId), {
+        coreHash: report.integrityHash,
+        stage: report.status === 'finalized' ? 'finalized' : 'core_locked',
+        reportGeneratedAt: new Date().toISOString(),
+        updatedAt: serverTimestamp(),
+      });
+
+      batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
+        action: existingReport ? 'REPORT_NEW_VERSION_ADDED' : 'CORE_LOCKED',
+        detail: `Published report v${nextNum} (${cleanLabel}) · ${report.coreData.birdCombinationLabel} · hash ${report.integrityHash.slice(0, 12)}`,
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+
+      await batch.commit();
+      const allVersions = await this.listReportVersions(assessmentId).catch(() => [
+        { ...versionRecord, createdAt: new Date().toISOString() },
+      ]);
+      return {
+        versionRecord: { ...versionRecord, createdAt: new Date().toISOString() },
+        allVersions,
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
     }
   }
 

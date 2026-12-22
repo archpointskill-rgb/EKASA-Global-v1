@@ -10,7 +10,6 @@ import {
   Eye,
   X,
   RefreshCw,
-  Upload,
   MessageCircle,
   Share2,
   Check,
@@ -28,7 +27,6 @@ import { AssessmentRepository } from '../services/AssessmentRepository';
 import { GoogleWorkspaceService } from '../services/GoogleWorkspaceService';
 import { ApiClient } from '../services/ApiClient';
 import { getCachedWorkspaceAccessToken } from '../services/firebase';
-import { compressImageFile } from '../utils/imageCompression';
 import {
   buildClientStatusUrl,
   buildOnboardingWhatsAppMessage,
@@ -90,7 +88,6 @@ export function EmployeeOnboardingView({
   const [saving, setSaving] = useState(false);
   const [sendEmailOnVerify, setSendEmailOnVerify] = useState(true);
   const [copiedTracker, setCopiedTracker] = useState(false);
-  const [uploadingSlot, setUploadingSlot] = useState<AssessmentMediaId | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -307,37 +304,6 @@ export function EmployeeOnboardingView({
       await onRefreshAssessments();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to generate status tracking link.');
-    }
-  };
-
-  const handleCrmMediaUpload = async (mediaId: AssessmentMediaId, file: File | undefined) => {
-    if (!selected || !file) return;
-    setError(null);
-    setFeedback(null);
-    setUploadingSlot(mediaId);
-    try {
-      const compressed = await compressImageFile(file, 960, 0.8);
-      await AssessmentRepository.saveAssessmentMediaItem(selected.id, {
-        mediaId,
-        fileName: compressed.fileName,
-        mimeType: compressed.mimeType,
-        dataUrl: compressed.dataUrl,
-      });
-      setMediaMap((prev) => ({
-        ...prev,
-        [mediaId]: {
-          mediaId,
-          fileName: compressed.fileName,
-          mimeType: compressed.mimeType,
-          dataUrl: compressed.dataUrl,
-          uploadedAt: new Date().toISOString(),
-        },
-      }));
-      setFeedback(`Saved "${compressed.fileName}" directly to ${selected.clientName}'s dossier.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save uploaded image.');
-    } finally {
-      setUploadingSlot(null);
     }
   };
 
@@ -593,15 +559,25 @@ export function EmployeeOnboardingView({
                 </div>
               )}
 
-              {/* Interactive 5-Slot Diagnostic Media Vault (View + Upload/Replace directly to Firestore) */}
+              {/* Read-Only 5-Slot Diagnostic Media Preview (Uploads managed in Assessment Portal) */}
               <div className="space-y-3 pt-1">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
                     <ImageIcon className="w-4 h-4 text-[#1E3A5F]" />
                     <span>Saved Diagnostic Media ({uploadedMediaCount}/5)</span>
+                    {loadingMedia && (
+                      <span className="text-[11px] font-normal text-slate-500">Loading photos...</span>
+                    )}
                   </div>
-                  {loadingMedia && (
-                    <span className="text-[11px] text-slate-500">Loading photos...</span>
+                  {onOpenInItWorkbench && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenInItWorkbench(selected)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F] bg-[#EEF3F8] border border-slate-200 rounded hover:bg-slate-200/70"
+                    >
+                      <span>Upload Images &amp; Build Report in Assessment Portal</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
                   )}
                 </div>
 
@@ -609,7 +585,6 @@ export function EmployeeOnboardingView({
                   {MEDIA_SLOTS.map(({ id, label }) => {
                     const record = mediaMap[id];
                     const isImage = Boolean(record?.dataUrl.startsWith('data:image/'));
-                    const isUploading = uploadingSlot === id;
                     return (
                       <div
                         key={id}
@@ -636,25 +611,13 @@ export function EmployeeOnboardingView({
                             {record ? 'File Attached' : 'Not Uploaded'}
                           </div>
                         )}
-                        <div className="p-2 border-t border-slate-200 bg-white space-y-1.5">
+                        <div className="p-2 border-t border-slate-200 bg-white space-y-0.5">
                           <div className="text-[11px] font-semibold text-slate-800 truncate">
                             {label}
                           </div>
-                          <label className="inline-flex w-full items-center justify-center gap-1 px-2 py-1 text-[11px] font-medium text-[#1E3A5F] bg-slate-50 border border-slate-200 rounded cursor-pointer hover:bg-slate-100">
-                            <Upload className="w-3 h-3" />
-                            <span>{isUploading ? 'Saving...' : record ? 'Replace' : 'Upload'}</span>
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp"
-                              disabled={isUploading}
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                void handleCrmMediaUpload(id, f);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
+                          <div className={`text-[10px] font-medium ${record ? 'text-teal-700' : 'text-slate-400'}`}>
+                            {record ? 'Ready' : 'Upload in Assess'}
+                          </div>
                         </div>
                       </div>
                     );

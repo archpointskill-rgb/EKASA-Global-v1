@@ -3,12 +3,14 @@ import { Upload } from 'lucide-react';
 import {
   BIRD_ARCHETYPE_PROFILES,
   DEFAULT_REPORT_BRAND_CONFIG,
+  DEFAULT_REPORT_PAGE_CONFIG,
   formatBirdName,
   formatBirdPairLabel,
   type AssessmentMediaId,
   type AssessmentMediaRecord,
   type BirdType,
   type ClientAssessment,
+  type DynamicReportPageConfig,
   type LockedReportDocument,
   type ReportBrandConfig,
 } from '../types/ekasa';
@@ -34,43 +36,95 @@ export interface ReportPageNavItem {
   pageNumber: number;
 }
 
+export function resolveEffectiveReportLayout(
+  reportLayout?: DynamicReportPageConfig,
+  overrideIncludeBrandPages?: boolean
+): DynamicReportPageConfig {
+  const merged: DynamicReportPageConfig = {
+    ...DEFAULT_REPORT_PAGE_CONFIG,
+    ...(reportLayout || {}),
+    customPages: Array.isArray(reportLayout?.customPages)
+      ? reportLayout.customPages.filter((cp) => cp && cp.title?.trim())
+      : [],
+  };
+  if (typeof overrideIncludeBrandPages === 'boolean') {
+    merged.includeBrandPages = overrideIncludeBrandPages;
+  }
+  return merged;
+}
+
 export function getEkasaReportOutline(
   includeBrandPages: boolean,
-  hasPaeiProfile = false
+  hasPaeiProfile = false,
+  reportLayout?: DynamicReportPageConfig,
+  hasCustomSkills = false
 ): ReportPageNavItem[] {
+  const layout = resolveEffectiveReportLayout(reportLayout, includeBrandPages);
   const items: ReportPageNavItem[] = [];
   let p = 0;
-  if (includeBrandPages) {
-    items.push({ anchorId: 'report-page-01', shortLabel: '01 Cover', pageNumber: ++p });
-    items.push({ anchorId: 'report-page-02', shortLabel: '02 Welcome', pageNumber: ++p });
-    items.push({ anchorId: 'report-page-03', shortLabel: '03 Congrats', pageNumber: ++p });
-    items.push({ anchorId: 'report-page-04', shortLabel: '04 Founders', pageNumber: ++p });
+  if (layout.includeBrandPages) {
+    items.push({ anchorId: 'report-page-01', shortLabel: 'Cover', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-02', shortLabel: 'Welcome', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-03', shortLabel: 'Congrats', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-04', shortLabel: 'Founders', pageNumber: ++p });
   }
-  items.push({ anchorId: 'report-page-05', shortLabel: '05 Profile', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-06', shortLabel: '06 Personality', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-07', shortLabel: '07 12 Traits', pageNumber: ++p });
-  if (hasPaeiProfile) {
-    items.push({ anchorId: 'report-page-07a', shortLabel: '07A PAEI Scorecard', pageNumber: ++p });
-    items.push({ anchorId: 'report-page-07b', shortLabel: '07B PAEI Style Guide', pageNumber: ++p });
+  if (layout.includePersonality) {
+    items.push({ anchorId: 'report-page-05', shortLabel: 'Profile', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-06', shortLabel: 'Personality', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-07', shortLabel: '12 Traits', pageNumber: ++p });
   }
-  items.push({ anchorId: 'report-page-08', shortLabel: '08 Brain Split', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-09', shortLabel: '09 Learning', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-10', shortLabel: '10 VAK Method', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-11', shortLabel: '11 Leadership', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-12', shortLabel: '12 Hobbies', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-13', shortLabel: '13 Skills', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-14', shortLabel: '14 IEACS', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-15', shortLabel: '15 Handwriting', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-16', shortLabel: '16 Dasha', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-17', shortLabel: '17 Current Phase', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-18', shortLabel: '18 Numerology', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-19', shortLabel: '19 7 Chakras', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-20', shortLabel: '20 Growth', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-21', shortLabel: '21 Career & Life', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-22', shortLabel: '22 Word Picture', pageNumber: ++p });
-  items.push({ anchorId: 'report-page-23', shortLabel: '23 Notes', pageNumber: ++p });
-  if (includeBrandPages) {
-    items.push({ anchorId: 'report-page-24', shortLabel: '24 Back Cover', pageNumber: ++p });
+  if (hasPaeiProfile && layout.includePaeiAddOn) {
+    items.push({ anchorId: 'report-page-07a', shortLabel: 'PAEI Scorecard', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-07b', shortLabel: 'PAEI Style Guide', pageNumber: ++p });
+  }
+  if (layout.includeBrainDominance) {
+    items.push({ anchorId: 'report-page-08', shortLabel: 'Brain Split', pageNumber: ++p });
+  }
+  if (layout.includeLearningAndVak) {
+    items.push({ anchorId: 'report-page-09', shortLabel: 'Learning', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-10', shortLabel: 'VAK Method', pageNumber: ++p });
+  }
+  if (layout.includeLeadership) {
+    items.push({ anchorId: 'report-page-11', shortLabel: 'Leadership', pageNumber: ++p });
+  }
+  if (layout.includeHobbiesAndCareers) {
+    items.push({ anchorId: 'report-page-12', shortLabel: 'Hobbies', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-13', shortLabel: 'Skills', pageNumber: ++p });
+  }
+  if (layout.includeIeacs) {
+    items.push({ anchorId: 'report-page-14', shortLabel: 'IEACS', pageNumber: ++p });
+  }
+  if (layout.includeHandwriting) {
+    items.push({ anchorId: 'report-page-15', shortLabel: 'Handwriting', pageNumber: ++p });
+  }
+  if (layout.includeAstrologyAndNumerology) {
+    items.push({ anchorId: 'report-page-16', shortLabel: 'Dasha', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-17', shortLabel: 'Current Phase', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-18', shortLabel: 'Numerology', pageNumber: ++p });
+  }
+  if (layout.includeChakras) {
+    items.push({ anchorId: 'report-page-19', shortLabel: '7 Chakras', pageNumber: ++p });
+  }
+  if (layout.includeGrowthAndLifeStory) {
+    items.push({ anchorId: 'report-page-20', shortLabel: 'Growth', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-21', shortLabel: 'Career & Life', pageNumber: ++p });
+    items.push({ anchorId: 'report-page-22', shortLabel: 'Word Picture', pageNumber: ++p });
+  }
+  if (hasCustomSkills) {
+    items.push({ anchorId: 'report-page-addons', shortLabel: 'Add-On Models', pageNumber: ++p });
+  }
+  for (const cp of layout.customPages || []) {
+    items.push({
+      anchorId: `report-page-custom-${cp.id}`,
+      shortLabel: cp.title.slice(0, 22),
+      pageNumber: ++p,
+    });
+  }
+  if (layout.includeNotes) {
+    items.push({ anchorId: 'report-page-23', shortLabel: 'Notes', pageNumber: ++p });
+  }
+  if (layout.includeBrandPages) {
+    items.push({ anchorId: 'report-page-24', shortLabel: 'Back Cover', pageNumber: ++p });
   }
   return items;
 }
@@ -571,19 +625,28 @@ export function EkasaSeedReportBook({
   );
   const dobFormatted = formatReadableDate(assessment.birthDate);
 
-  // Page numbering respects includeBrandPages + optional 2 raw PAEI pages inserted after Page 7
+  // Dynamic report layout & sequential page numbering
   const paei = coreData.paeiProfile;
+  const customSkillOutputs = (coreData.skillModelOutputs || []).filter((m) => m.isCustom);
+  const layout = resolveEffectiveReportLayout(coreData.reportLayout, includeBrandPages);
+  const effectiveShowAllTenCareers =
+    coreData.reportLayout !== undefined ? layout.showAllTenCareers : showAllTenCareers;
   const paeiWeightPct = coreData.weightsUsed?.personality?.adizesPaei ?? 0;
   const paeiMatchesMain = Boolean(
     paei &&
       (paeiWeightPct >= 50 ||
         (paei.primaryBird === primaryBird && paei.secondaryBird === secondaryBird))
   );
-  const paeiExtraPages = paei ? 2 : 0;
-  const pageNum = (canonicalPage: number) => {
-    const shifted = canonicalPage >= 8 ? canonicalPage + paeiExtraPages : canonicalPage;
-    return includeBrandPages ? shifted : shifted - 4;
-  };
+  const dynamicOutline = getEkasaReportOutline(
+    layout.includeBrandPages,
+    Boolean(paei),
+    layout,
+    customSkillOutputs.length > 0
+  );
+  const pageNoMap = new Map<string, number>(
+    dynamicOutline.map((item) => [item.anchorId, item.pageNumber])
+  );
+  const getPageNo = (anchorId: string, fallback: number) => pageNoMap.get(anchorId) ?? fallback;
 
   // Brain Dominance
   const brain = coreData.brainDominance ?? {
@@ -778,13 +841,14 @@ export function EkasaSeedReportBook({
     .map((r) => r.skillArea.split('/')[0].trim())
     .join(', ');
 
-  // Optional Add-On Skill Models
-  const customSkillOutputs = (coreData.skillModelOutputs || []).filter((m) => m.isCustom);
+  const displayedSubjectiveRows = effectiveShowAllTenCareers
+    ? subjectiveRows
+    : subjectiveRows.slice(0, 6);
 
   return (
     <div className="ekasa-report-book space-y-6 print:space-y-0">
       {/* ==================== PAGE 1: CRIMSON GOLD MEDALLION COVER ==================== */}
-      {includeBrandPages && (
+      {layout.includeBrandPages && (
         <section
           id="report-page-01"
           className="ekasa-page relative overflow-hidden"
@@ -817,8 +881,8 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 2: WELCOMES YOU TO EKASA ==================== */}
-      {includeBrandPages && (
-        <ParchmentPage id="report-page-02" pageNumber={2}>
+      {layout.includeBrandPages && (
+        <ParchmentPage id="report-page-02" pageNumber={getPageNo('report-page-02', 2)}>
           <div className="flex flex-col items-center text-center pt-1">
             {/* Top Arch Point Logo */}
             <div className="mb-3 flex flex-col items-center">
@@ -868,8 +932,8 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 3: CONGRATULATIONS ==================== */}
-      {includeBrandPages && (
-        <ParchmentPage id="report-page-03" pageNumber={3}>
+      {layout.includeBrandPages && (
+        <ParchmentPage id="report-page-03" pageNumber={getPageNo('report-page-03', 3)}>
           <div className="flex-1 flex flex-col justify-between py-4">
             <div className="text-center space-y-5">
               <div className="text-[22px] italic font-semibold text-[#231D1C]">
@@ -955,7 +1019,7 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 4: FOUNDER'S MESSAGE (AUTHENTIC ARCH POINT PAGE) ==================== */}
-      {includeBrandPages && (
+      {layout.includeBrandPages && (
         <section
           id="report-page-04"
           className="ekasa-page relative overflow-hidden"
@@ -970,7 +1034,8 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 5: DATE & PLACE OF ASSESSMENT + PROFILE ==================== */}
-      <ParchmentPage id="report-page-05" pageNumber={pageNum(5)}>
+      {layout.includePersonality && (
+      <ParchmentPage id="report-page-05" pageNumber={getPageNo('report-page-05', 5)}>
         <div className="flex-1 flex flex-col justify-between pt-2">
           <div>
             <div className="text-center">
@@ -1081,9 +1146,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 6: PERSONALITY TYPE & 6-BRANCH MIND-MAP ==================== */}
-      <ParchmentPage id="report-page-06" pageNumber={pageNum(6)}>
+      {layout.includePersonality && (
+      <ParchmentPage id="report-page-06" pageNumber={getPageNo('report-page-06', 6)}>
         <div className="flex-1 flex flex-col justify-between pt-1">
           <div className="text-center">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -1268,9 +1335,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 7: 12 PERSONALITY TRAITS ==================== */}
-      <ParchmentPage id="report-page-07" pageNumber={pageNum(7)}>
+      {layout.includePersonality && (
+      <ParchmentPage id="report-page-07" pageNumber={getPageNo('report-page-07', 7)}>
         <div className="flex-1 flex flex-col justify-between items-center pt-1">
           <div className="text-center">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -1328,10 +1397,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 7A (RAW PAEI OUTPUT): BEHAVIOURAL SCORECARD & TRAIT EVIDENCE ==================== */}
-      {paei && (
-        <ParchmentPage id="report-page-07a" pageNumber={pageNum(7) + 1}>
+      {paei && layout.includePaeiAddOn && (
+        <ParchmentPage id="report-page-07a" pageNumber={getPageNo('report-page-07a', 8)}>
           <div className="flex-1 flex flex-col justify-between pt-0.5 text-[#1F1A18] font-sans">
             <div className="space-y-3.5">
               {/* Header */}
@@ -1551,8 +1621,8 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 7B (RAW PAEI OUTPUT): WORKING, LEADING & COMMUNICATING ==================== */}
-      {paei && (
-        <ParchmentPage id="report-page-07b" pageNumber={pageNum(7) + 2}>
+      {paei && layout.includePaeiAddOn && (
+        <ParchmentPage id="report-page-07b" pageNumber={getPageNo('report-page-07b', 9)}>
           <div className="flex-1 flex flex-col justify-between pt-0.5 text-[#1F1A18] font-sans">
             <div className="space-y-3.5">
               {/* Header */}
@@ -1713,7 +1783,8 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 8: BRAIN DOMINANCE SCORE ==================== */}
-      <ParchmentPage id="report-page-08" pageNumber={pageNum(8)}>
+      {layout.includeBrainDominance && (
+      <ParchmentPage id="report-page-08" pageNumber={getPageNo('report-page-08', 8)}>
         <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-2">
           <div>
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -1797,9 +1868,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 9: LEARNING TYPE ==================== */}
-      <ParchmentPage id="report-page-09" pageNumber={pageNum(9)}>
+      {layout.includeLearningAndVak && (
+      <ParchmentPage id="report-page-09" pageNumber={getPageNo('report-page-09', 9)}>
         <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-2">
           <div>
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -1882,9 +1955,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 10: KNOWLEDGE & ACQUIRING METHOD (VAK PODIUM) ==================== */}
-      <ParchmentPage id="report-page-10" pageNumber={pageNum(10)}>
+      {layout.includeLearningAndVak && (
+      <ParchmentPage id="report-page-10" pageNumber={getPageNo('report-page-10', 10)}>
         <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-3">
           <div>
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -1987,9 +2062,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 11: LEADERSHIP STYLE ==================== */}
-      <ParchmentPage id="report-page-11" pageNumber={pageNum(11)}>
+      {layout.includeLeadership && (
+      <ParchmentPage id="report-page-11" pageNumber={getPageNo('report-page-11', 11)}>
         <div className="flex-1 flex flex-col justify-between pt-1 pb-2">
           <div className="text-center">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -2094,9 +2171,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 12: HOBBY SKILLS ==================== */}
-      <ParchmentPage id="report-page-12" pageNumber={pageNum(12)}>
+      {layout.includeHobbiesAndCareers && (
+      <ParchmentPage id="report-page-12" pageNumber={getPageNo('report-page-12', 12)}>
         <div className="flex-1 flex flex-col justify-between pt-1 pb-2">
           <div className="text-center">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -2145,9 +2224,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 13: SUBJECTIVE SKILLS (10-ROW TABLE) ==================== */}
-      <ParchmentPage id="report-page-13" pageNumber={pageNum(13)}>
+      {layout.includeHobbiesAndCareers && (
+      <ParchmentPage id="report-page-13" pageNumber={getPageNo('report-page-13', 13)}>
         <div className="flex-1 flex flex-col pt-1">
           <div className="relative text-center mb-5">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -2188,7 +2269,7 @@ export function EkasaSeedReportBook({
               </tr>
             </thead>
             <tbody>
-              {subjectiveRows.map((row, idx) => (
+              {displayedSubjectiveRows.map((row, idx) => (
                 <tr
                   key={`${row.skillArea}-${idx}`}
                   style={{ backgroundColor: idx % 2 === 0 ? '#FAF1EC' : '#FDF8F4' }}
@@ -2208,9 +2289,11 @@ export function EkasaSeedReportBook({
           </table>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 14: IEACS SCORE ==================== */}
-      <ParchmentPage id="report-page-14" pageNumber={pageNum(14)}>
+      {layout.includeIeacs && (
+      <ParchmentPage id="report-page-14" pageNumber={getPageNo('report-page-14', 14)}>
         <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-4">
           <div>
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -2304,9 +2387,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 15: HANDWRITING ANALYSIS ==================== */}
-      <ParchmentPage id="report-page-15" pageNumber={pageNum(15)}>
+      {layout.includeHandwriting && (
+      <ParchmentPage id="report-page-15" pageNumber={getPageNo('report-page-15', 15)}>
         <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-4">
           <div className="w-full">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -2366,9 +2451,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 16: ASTROLOGICAL AWARENESS (DASHA TABLE) ==================== */}
-      <ParchmentPage id="report-page-16" pageNumber={pageNum(16)}>
+      {layout.includeAstrologyAndNumerology && (
+      <ParchmentPage id="report-page-16" pageNumber={getPageNo('report-page-16', 16)}>
         <div className="flex-1 flex flex-col items-center pt-1">
           <div className="text-center">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -2441,9 +2528,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 17: CURRENT ASTROLOGICAL PHASE ==================== */}
-      <ParchmentPage id="report-page-17" pageNumber={pageNum(17)}>
+      {layout.includeAstrologyAndNumerology && (
+      <ParchmentPage id="report-page-17" pageNumber={getPageNo('report-page-17', 17)}>
         <div className="flex-1 flex flex-col justify-between pt-1 pb-3">
           <div className="text-center">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -2540,9 +2629,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 18: PSYCHIC NUMBER / DESTINY NUMBER ==================== */}
-      <ParchmentPage id="report-page-18" pageNumber={pageNum(18)}>
+      {layout.includeAstrologyAndNumerology && (
+      <ParchmentPage id="report-page-18" pageNumber={getPageNo('report-page-18', 18)}>
         <div className="flex-1 flex flex-col justify-between items-center pt-1 pb-1">
           <div className="text-center">
             <h2 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
@@ -2623,9 +2714,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 19: 7 CHAKRAS ASSESSMENT ==================== */}
-      <ParchmentPage id="report-page-19" pageNumber={pageNum(19)}>
+      {layout.includeChakras && (
+      <ParchmentPage id="report-page-19" pageNumber={getPageNo('report-page-19', 19)}>
         <div className="flex-1 flex flex-col justify-between items-center pt-1 pb-3">
           <div className="text-center">
             <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
@@ -2733,9 +2826,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 20: EKASA GROWTH MESSAGE ==================== */}
-      <ParchmentPage id="report-page-20" pageNumber={pageNum(20)}>
+      {layout.includeGrowthAndLifeStory && (
+      <ParchmentPage id="report-page-20" pageNumber={getPageNo('report-page-20', 20)}>
         <div className="flex-1 flex flex-col justify-between items-center text-center py-4">
           <div className="max-w-[530px]">
             <h2 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
@@ -2797,9 +2892,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 21: CAREER & WORK DIRECTION + RELATIONSHIPS ==================== */}
-      <ParchmentPage id="report-page-21" pageNumber={pageNum(21)}>
+      {layout.includeGrowthAndLifeStory && (
+      <ParchmentPage id="report-page-21" pageNumber={getPageNo('report-page-21', 21)}>
         <div className="flex-1 flex flex-col justify-between py-6">
           {/* Top Block: Career & Work Direction */}
           <div className="grid grid-cols-12 items-center gap-4">
@@ -2877,9 +2974,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 22: WORD PICTURE & LIFE STORY ==================== */}
-      <ParchmentPage id="report-page-22" pageNumber={pageNum(22)}>
+      {layout.includeGrowthAndLifeStory && (
+      <ParchmentPage id="report-page-22" pageNumber={getPageNo('report-page-22', 22)}>
         <div className="flex-1 flex flex-col justify-between items-center py-3">
           <div className="w-full space-y-6">
             <h2 className="text-center text-[25px] font-bold" style={{ color: '#8A1219' }}>
@@ -2942,10 +3041,11 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== OPTIONAL ADD-ON SKILL MODELS PAGE (ONLY IF CUSTOM MODELS EXIST) ==================== */}
       {customSkillOutputs.length > 0 && (
-        <ParchmentPage id="report-page-addons" pageNumber={pageNum(23)}>
+        <ParchmentPage id="report-page-addons" pageNumber={getPageNo('report-page-addons', 23)}>
           <div className="flex-1 flex flex-col pt-2 space-y-5">
             <div className="text-center">
               <h2 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
@@ -2980,8 +3080,41 @@ export function EkasaSeedReportBook({
         </ParchmentPage>
       )}
 
+      {/* ==================== DYNAMIC CUSTOM PAGES ADDED IN ASSESSMENT PORTAL ==================== */}
+      {(layout.customPages || []).map((customPage) => {
+        const anchorId = `report-page-custom-${customPage.id}`;
+        return (
+          <ParchmentPage
+            key={customPage.id}
+            id={anchorId}
+            pageNumber={getPageNo(anchorId, 23)}
+          >
+            <div className="flex-1 flex flex-col pt-2 px-3 space-y-5">
+              <div className="text-center">
+                <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+                  {customPage.title}
+                </h2>
+                {customPage.subtitle?.trim() && (
+                  <div className="text-[15px] text-[#5C4B42] mt-1 font-medium">
+                    {customPage.subtitle}
+                  </div>
+                )}
+              </div>
+              <GoldFiligreeDivider />
+              <div className="flex-1 rounded-xl bg-white/75 border border-[#DEC998] p-6 text-[14.5px] leading-[1.85] text-[#221C1B] whitespace-pre-line">
+                {customPage.body}
+              </div>
+              <div className="text-center text-[11px] font-sans text-[#6B5A4E]">
+                Prepared exclusively for {assessment.clientName} · {assessment.clientCode} · EKASA Global
+              </div>
+            </div>
+          </ParchmentPage>
+        );
+      })}
+
       {/* ==================== PAGE 23: NOTES ==================== */}
-      <ParchmentPage id="report-page-23" pageNumber={pageNum(23)}>
+      {layout.includeNotes && (
+      <ParchmentPage id="report-page-23" pageNumber={getPageNo('report-page-23', 23)}>
         <div className="flex-1 flex flex-col pt-2 px-3">
           <h2 className="text-center text-[28px] font-bold mb-6" style={{ color: '#8A1219' }}>
             Notes
@@ -3003,9 +3136,10 @@ export function EkasaSeedReportBook({
           </div>
         </div>
       </ParchmentPage>
+      )}
 
       {/* ==================== PAGE 24: CRIMSON BACK COVER ==================== */}
-      {includeBrandPages && (
+      {layout.includeBrandPages && (
         <section
           id="report-page-24"
           className="ekasa-page relative overflow-hidden"

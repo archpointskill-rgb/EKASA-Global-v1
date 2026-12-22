@@ -11,7 +11,6 @@ import {
   MessageCircle,
   Share2,
   BookOpen,
-  Image as ImageIcon,
   Palette,
   History,
   Trash2,
@@ -21,7 +20,6 @@ import {
   Upload,
   Globe,
   SlidersHorizontal,
-  RefreshCw,
 } from 'lucide-react';
 import {
   DEFAULT_REPORT_BRAND_CONFIG,
@@ -69,15 +67,18 @@ export function ReportPreviewView({
   const [sendingEmail, setSendingEmail] = useState(false);
   const [deliveryFeedback, setDeliveryFeedback] = useState<string | null>(null);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
-  const [includeBrandPages, setIncludeBrandPages] = useState(true);
-  const [showAllTenCareers, setShowAllTenCareers] = useState(true);
+  const [includeBrandPages, setIncludeBrandPages] = useState(
+    report?.coreData.reportLayout?.includeBrandPages ?? true
+  );
+  const [showAllTenCareers, setShowAllTenCareers] = useState(
+    report?.coreData.reportLayout?.showAllTenCareers ?? true
+  );
   const [showSkillLedger, setShowSkillLedger] = useState(true);
   const [composerOpen, setComposerOpen] = useState(false);
   const [guidanceDraft, setGuidanceDraft] = useState(
     assessment.counsellingNotes || assessment.reportNotes || ''
   );
   const [savingGuidance, setSavingGuidance] = useState(false);
-  const [recompilingProse, setRecompilingProse] = useState(false);
   const [mediaMap, setMediaMap] = useState<Partial<Record<AssessmentMediaId, AssessmentMediaRecord>>>({});
   const [loadingMedia, setLoadingMedia] = useState(false);
 
@@ -89,7 +90,6 @@ export function ReportPreviewView({
   // Report Version History state
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<ReportVersionRecord[]>([]);
-  const [snapshotLabel, setSnapshotLabel] = useState('');
   const [busyVersion, setBusyVersion] = useState<string | null>(null);
 
   // Verified Client PDF Download toggle
@@ -106,6 +106,13 @@ export function ReportPreviewView({
       bookContainerRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [assessment.clientEmail, assessment.counsellingNotes, assessment.reportNotes, assessment.id]);
+
+  useEffect(() => {
+    if (report?.coreData.reportLayout) {
+      setIncludeBrandPages(report.coreData.reportLayout.includeBrandPages ?? true);
+      setShowAllTenCareers(report.coreData.reportLayout.showAllTenCareers ?? true);
+    }
+  }, [report?.integrityHash, report?.coreData.reportLayout]);
 
   // Load shared Brand Studio config from Firestore
   useEffect(() => {
@@ -148,55 +155,6 @@ export function ReportPreviewView({
     };
   }, [assessment.id, assessment.statusToken]);
 
-  const handleQuickUploadMedia = async (mediaId: 'face' | 'handwriting', file: File) => {
-    setDeliveryError(null);
-    try {
-      const compressed = await compressImageFile(file, 920, 0.78);
-      await AssessmentRepository.saveAssessmentMediaItem(assessment.id, {
-        mediaId,
-        fileName: compressed.fileName,
-        mimeType: compressed.mimeType,
-        dataUrl: compressed.dataUrl,
-      });
-      setMediaMap((prev) => ({
-        ...prev,
-        [mediaId]: {
-          mediaId,
-          fileName: compressed.fileName,
-          mimeType: compressed.mimeType,
-          dataUrl: compressed.dataUrl,
-          uploadedAt: new Date().toISOString(),
-        },
-      }));
-      setDeliveryFeedback(
-        mediaId === 'face'
-          ? 'Client portrait photo updated in the report.'
-          : 'Client handwriting sample updated in the report.'
-      );
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : 'Unable to upload image.');
-    }
-  };
-
-  const handleDeleteMedia = async (mediaId: 'face' | 'handwriting') => {
-    setDeliveryError(null);
-    try {
-      await AssessmentRepository.deleteAssessmentMediaItem(assessment.id, mediaId, currentUser);
-      setMediaMap((prev) => {
-        const next = { ...prev };
-        delete next[mediaId];
-        return next;
-      });
-      setDeliveryFeedback(
-        mediaId === 'face'
-          ? 'Removed portrait image from client dossier.'
-          : 'Removed handwriting scan from client dossier.'
-      );
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : 'Unable to delete file.');
-    }
-  };
-
   const handleSaveBrandStudio = async () => {
     setSavingBrand(true);
     setDeliveryError(null);
@@ -222,28 +180,6 @@ export function ReportPreviewView({
       setBrandConfig((prev) => ({ ...prev, [field]: compressed.dataUrl }));
     } catch (err) {
       setDeliveryError(err instanceof Error ? err.message : 'Unable to process image.');
-    }
-  };
-
-  const handleSaveSnapshot = async () => {
-    if (!report) return;
-    setBusyVersion('save');
-    setDeliveryError(null);
-    try {
-      const label = snapshotLabel.trim() || `Edition ${new Date().toLocaleDateString()}`;
-      const created = await AssessmentRepository.saveReportVersionSnapshot(
-        assessment.id,
-        report,
-        label,
-        currentUser
-      );
-      setVersions((prev) => [created, ...prev]);
-      setSnapshotLabel('');
-      setDeliveryFeedback(`Saved version snapshot v${created.versionNumber} (${created.label}).`);
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : 'Unable to save report snapshot.');
-    } finally {
-      setBusyVersion(null);
     }
   };
 
@@ -317,41 +253,14 @@ export function ReportPreviewView({
           reportNotes: guidanceDraft,
         },
         currentUser,
-        'Updated personalized counsellor guidance from Final Report Composer'
+        'Updated personalized counsellor guidance from Final Report Viewer'
       );
       if (onReportRestored) await onReportRestored();
-      setDeliveryFeedback('Saved personalized guidance directly onto Page 09 of the final report.');
+      setDeliveryFeedback('Saved personalized guidance directly onto the final report.');
     } catch (err) {
       setDeliveryError(err instanceof Error ? err.message : 'Unable to save guidance notes.');
     } finally {
       setSavingGuidance(false);
-    }
-  };
-
-  const handleRecompileReportProse = async () => {
-    if (!report) return;
-    setRecompilingProse(true);
-    setDeliveryError(null);
-    setDeliveryFeedback(null);
-    try {
-      const freshPhrasing = await ApiClient.phraseLockedReport({
-        clientName: assessment.clientName,
-        gender: assessment.gender,
-        coreData: report.coreData,
-      });
-      await AssessmentRepository.updateReportPhrasingOnly(
-        assessment.id,
-        freshPhrasing,
-        currentUser
-      );
-      if (onReportRestored) await onReportRestored();
-      setDeliveryFeedback(
-        'Re-compiled structured narrative sections while keeping locked math scores and integrity hash unchanged.'
-      );
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : 'Unable to re-compile report prose.');
-    } finally {
-      setRecompilingProse(false);
     }
   };
 
@@ -395,9 +304,12 @@ export function ReportPreviewView({
     }
   };
 
+  const hasCustomSkills = (report?.coreData.skillModelOutputs || []).some((m) => m.isCustom);
   const reportOutline = getEkasaReportOutline(
     includeBrandPages,
-    Boolean(report?.coreData.paeiProfile)
+    Boolean(report?.coreData.paeiProfile),
+    report?.coreData.reportLayout,
+    hasCustomSkills
   );
 
   const handleJumpToPage = (anchorId: string) => {
@@ -488,10 +400,10 @@ export function ReportPreviewView({
             <button
               type="button"
               onClick={onBackToWorkbench}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-[#EEF3F8] border border-slate-200 rounded-md hover:bg-slate-200/70 shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Workbench</span>
+              <span>Edit / Add Version in Assessment Portal</span>
             </button>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
@@ -592,55 +504,11 @@ export function ReportPreviewView({
               </span>
             </button>
 
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer">
-              <ImageIcon className="w-3.5 h-3.5 text-[#1E3A5F]" />
-              <span>{mediaMap.face ? 'Replace Portrait' : 'Add Portrait'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  if (f) void handleQuickUploadMedia('face', f);
-                }}
-              />
-            </label>
-            {mediaMap.face && (
-              <button
-                type="button"
-                onClick={() => void handleDeleteMedia('face')}
-                className="p-1.5 text-red-600 bg-red-50 border border-red-200 rounded-md hover:bg-red-100"
-                title="Delete junk portrait photo"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer">
-              <ImageIcon className="w-3.5 h-3.5 text-teal-700" />
-              <span>{mediaMap.handwriting ? 'Replace Handwriting' : 'Add Handwriting'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  if (f) void handleQuickUploadMedia('handwriting', f);
-                }}
-              />
-            </label>
-            {mediaMap.handwriting && (
-              <button
-                type="button"
-                onClick={() => void handleDeleteMedia('handwriting')}
-                className="p-1.5 text-red-600 bg-red-50 border border-red-200 rounded-md hover:bg-red-100"
-                title="Delete junk handwriting scan"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
+            <span className="text-[11px] text-slate-500">
+              Portrait: <strong className={mediaMap.face ? 'text-emerald-700' : 'text-amber-700'}>{mediaMap.face ? 'Attached' : 'Missing'}</strong>
+              {' · '}Handwriting: <strong className={mediaMap.handwriting ? 'text-emerald-700' : 'text-amber-700'}>{mediaMap.handwriting ? 'Attached' : 'Missing'}</strong>
+              {' · '}Upload images &amp; build new versions in Assessment Portal
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -736,12 +604,11 @@ export function ReportPreviewView({
               </div>
               <button
                 type="button"
-                disabled={recompilingProse}
-                onClick={() => void handleRecompileReportProse()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50"
+                onClick={onBackToWorkbench}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded-md hover:bg-slate-50"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${recompilingProse ? 'animate-spin' : ''}`} />
-                <span>{recompilingProse ? 'Re-Compiling...' : 'Re-Compile Report Prose'}</span>
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Edit Dynamic Pages &amp; Add Version</span>
               </button>
             </div>
 
@@ -806,28 +673,25 @@ export function ReportPreviewView({
         {versionsOpen && (
           <div className="pt-3 border-t border-slate-200 space-y-3 max-h-[32vh] overflow-y-auto ek-scroll">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-slate-900">Report Version Snapshots</div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={snapshotLabel}
-                  onChange={(e) => setSnapshotLabel(e.target.value)}
-                  placeholder="Label (e.g. Post-counselling edit)"
-                  className="px-2.5 py-1 text-xs border border-slate-300 rounded-md w-56"
-                />
-                <button
-                  type="button"
-                  disabled={busyVersion === 'save'}
-                  onClick={() => void handleSaveSnapshot()}
-                  className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49]"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{busyVersion === 'save' ? 'Saving...' : 'Save Snapshot'}</span>
-                </button>
+              <div>
+                <div className="text-xs font-bold text-slate-900">Saved Report Versions</div>
+                <p className="text-[11px] text-slate-500">
+                  Switch between archived versions here, or build and add a new version in the Assessment Portal.
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={onBackToWorkbench}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49]"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Build New Version in Assessment Portal</span>
+              </button>
             </div>
             {versions.length === 0 ? (
-              <p className="text-xs text-slate-500">No saved snapshots yet. Click &quot;Save Snapshot&quot; before making revisions.</p>
+              <p className="text-xs text-slate-500">
+                No additional archived versions yet. Open the Assessment Portal to customize pages or add a new version.
+              </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {versions.map((v) => (
@@ -928,7 +792,6 @@ export function ReportPreviewView({
           showAllTenCareers={showAllTenCareers}
           showSkillLedger={showSkillLedger}
           brandConfig={brandConfig}
-          onQuickUploadMedia={handleQuickUploadMedia}
         />
       </div>
 

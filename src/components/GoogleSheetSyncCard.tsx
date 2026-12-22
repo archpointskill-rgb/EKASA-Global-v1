@@ -7,7 +7,6 @@ import {
   SlidersHorizontal,
   Link as LinkIcon,
   Upload,
-  Image as ImageIcon,
   FileSpreadsheet,
 } from 'lucide-react';
 import type { ClientAssessment, TeamMember } from '../types/ekasa';
@@ -21,7 +20,6 @@ import {
   autoDetectColumnMapping,
   extractSpreadsheetId,
   findBestMatchingEkasaSheet,
-  findExistingAssessmentInCRM,
   isRowAlreadyInCRM,
   parseCsvText,
   parseRowsWithMapping,
@@ -84,16 +82,14 @@ export function GoogleSheetSyncCard({
   const [columnMapping, setColumnMapping] = useState<SheetColumnMapping>(initialCfg.mapping || {});
   const [showMappingEditor, setShowMappingEditor] = useState(false);
 
-  // Zero-bottleneck defaults: Auto-Sync, Auto-Onboard, and Auto-Build Final Report ON by default
+  // Clean intake defaults: Auto-Sync & Auto-Onboard ON; reports are always built inside Assessment Portal
   const [autoSync, setAutoSync] = useState(initialCfg.autoSync ?? true);
   const [autoOnboard, setAutoOnboard] = useState(initialCfg.autoOnboard ?? true);
-  const [autoCompileReport, setAutoCompileReport] = useState(initialCfg.autoCompileReport ?? true);
 
   const [isAuthorized, setIsAuthorized] = useState(() => Boolean(getCachedWorkspaceAccessToken()));
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [importingRowNum, setImportingRowNum] = useState<number | null>(null);
   const [batchSyncing, setBatchSyncing] = useState(false);
-  const [backfillingPhotos, setBackfillingPhotos] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [progressNote, setProgressNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +103,6 @@ export function GoogleSheetSyncCard({
   const columnMappingRef = useRef(columnMapping);
   const autoSyncRef = useRef(autoSync);
   const autoOnboardRef = useRef(autoOnboard);
-  const autoCompileReportRef = useRef(autoCompileReport);
   const activeSpreadsheetIdRef = useRef(activeSpreadsheetId);
   const activePublicUrlRef = useRef(activePublicUrl);
   const selectedTabRef = useRef(selectedTab);
@@ -125,9 +120,6 @@ export function GoogleSheetSyncCard({
   useEffect(() => {
     autoOnboardRef.current = autoOnboard;
   }, [autoOnboard]);
-  useEffect(() => {
-    autoCompileReportRef.current = autoCompileReport;
-  }, [autoCompileReport]);
   useEffect(() => {
     activeSpreadsheetIdRef.current = activeSpreadsheetId;
   }, [activeSpreadsheetId]);
@@ -148,7 +140,7 @@ export function GoogleSheetSyncCard({
       tabName: patch.tabName ?? selectedTabRef.current,
       autoSync: patch.autoSync ?? autoSyncRef.current,
       autoOnboard: patch.autoOnboard ?? autoOnboardRef.current,
-      autoCompileReport: patch.autoCompileReport ?? autoCompileReportRef.current,
+      autoCompileReport: false,
       mapping: patch.mapping ?? columnMappingRef.current,
     };
     try {
@@ -165,11 +157,6 @@ export function GoogleSheetSyncCard({
 
   const newRows = useMemo(
     () => parsedRows.filter((row) => !isRowAlreadyInCRM(row, assessments)),
-    [parsedRows, assessments]
-  );
-
-  const existingRows = useMemo(
-    () => parsedRows.filter((row) => isRowAlreadyInCRM(row, assessments)),
     [parsedRows, assessments]
   );
 
@@ -192,21 +179,17 @@ export function GoogleSheetSyncCard({
       if (pending.length === 0) return 0;
 
       let count = 0;
-      let totalPhotos = 0;
-      let reportsReady = 0;
       for (const row of pending) {
         syncedRowKeysRef.current.add(row.rowKey);
         setImportingRowNum(row.rowNumber);
         try {
-          const res = await GoogleSheetsSyncService.importClientRowIntoCRM(row, currentUser, token, {
+          await GoogleSheetsSyncService.importClientRowIntoCRM(row, currentUser, token, {
             autoOnboard: autoOnboardRef.current,
-            autoCompileReport: autoCompileReportRef.current,
+            autoCompileReport: false,
             onProgress: (msg) =>
               setProgressNote(`${labelPrefix} (${count + 1}/${pending.length}): ${msg}`),
           });
           count += 1;
-          totalPhotos += res.mediaCount;
-          if (res.reportReady) reportsReady += 1;
         } catch (err) {
           syncedRowKeysRef.current.delete(row.rowKey);
           throw err;
@@ -215,9 +198,7 @@ export function GoogleSheetSyncCard({
       if (count > 0) {
         await onRefreshAssessments();
         setProgressNote(
-          `${labelPrefix}: synced ${count} new client(s), attached ${totalPhotos} photo(s)${
-            reportsReady > 0 ? `, and auto-built ${reportsReady} EKASA SEED report(s)` : ''
-          }.`
+          `${labelPrefix}: synced ${count} new client(s) into CRM. Open Assessment Portal to verify inputs and build reports.`
         );
       }
       return count;
@@ -590,6 +571,7 @@ export function GoogleSheetSyncCard({
   };
 
   const handleImportSingleRow = async (row: ParsedSheetClientRow) => {
+    if (isRowAlreadyInCRM(row, assessments)) return;
     setError(null);
     setProgressNote(null);
     setImportingRowNum(row.rowNumber);
@@ -609,34 +591,16 @@ export function GoogleSheetSyncCard({
           ? await GoogleSheetsSyncService.ensureSheetsToken(false)
           : cachedToken;
 
-      const existingMatch = findExistingAssessmentInCRM(row, assessments);
-      if (existingMatch) {
-        const res = await GoogleSheetsSyncService.updateExistingClientFromSheetRow(
-          existingMatch,
-          row,
-          currentUser,
-          token,
-          { onProgress: (msg) => setProgressNote(msg) }
-        );
-        syncedRowKeysRef.current.add(row.rowKey);
-        await onRefreshAssessments();
-        setProgressNote(
-          `Updated "${existingMatch.clientName}" and attached ${res.mediaAdded} photo(s) from the sheet.`
-        );
-      } else {
-        const res = await GoogleSheetsSyncService.importClientRowIntoCRM(row, currentUser, token, {
-          autoOnboard,
-          autoCompileReport,
-          onProgress: (msg) => setProgressNote(msg),
-        });
-        syncedRowKeysRef.current.add(row.rowKey);
-        await onRefreshAssessments();
-        setProgressNote(
-          `Imported "${res.clientName}" with ${res.mediaCount} photo(s)${
-            res.reportReady ? ' — EKASA SEED Report is ready to open!' : '.'
-          }`
-        );
-      }
+      const res = await GoogleSheetsSyncService.importClientRowIntoCRM(row, currentUser, token, {
+        autoOnboard,
+        autoCompileReport: false,
+        onProgress: (msg) => setProgressNote(msg),
+      });
+      syncedRowKeysRef.current.add(row.rowKey);
+      await onRefreshAssessments();
+      setProgressNote(
+        `Imported "${res.clientName}" into CRM. Open Assessment Portal to manage images and build their report.`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to import row ${row.rowNumber}.`);
     } finally {
@@ -649,8 +613,6 @@ export function GoogleSheetSyncCard({
     setError(null);
     setBatchSyncing(true);
     let importedCount = 0;
-    let totalPhotos = 0;
-    let reportsReady = 0;
     try {
       const needsDriveToken =
         sourceMode === 'sheet' ||
@@ -670,21 +632,17 @@ export function GoogleSheetSyncCard({
 
       for (const row of newRows) {
         setImportingRowNum(row.rowNumber);
-        const res = await GoogleSheetsSyncService.importClientRowIntoCRM(row, currentUser, token, {
+        await GoogleSheetsSyncService.importClientRowIntoCRM(row, currentUser, token, {
           autoOnboard,
-          autoCompileReport,
+          autoCompileReport: false,
           onProgress: (msg) => setProgressNote(`(${importedCount + 1}/${newRows.length}) ${msg}`),
         });
         syncedRowKeysRef.current.add(row.rowKey);
         importedCount += 1;
-        totalPhotos += res.mediaCount;
-        if (res.reportReady) reportsReady += 1;
       }
       await onRefreshAssessments();
       setProgressNote(
-        `Synced ${importedCount} new client(s) with ${totalPhotos} photo(s)${
-          reportsReady > 0 ? ` and auto-built ${reportsReady} ready EKASA SEED report(s)` : ''
-        }.`
+        `Synced ${importedCount} new client(s) into CRM. Open Assessment Portal to verify inputs and build reports.`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Batch sheet sync encountered an error.');
@@ -698,47 +656,8 @@ export function GoogleSheetSyncCard({
     sourceMode,
     currentUser,
     autoOnboard,
-    autoCompileReport,
     onRefreshAssessments,
   ]);
-
-  const handleBackfillAllPhotos = async () => {
-    if (existingRows.length === 0 || backfillingPhotos) return;
-    setError(null);
-    setBackfillingPhotos(true);
-    let totalAdded = 0;
-    let updatedClients = 0;
-    try {
-      const token = getCachedWorkspaceAccessToken() || '';
-      for (const row of existingRows) {
-        const existingMatch = findExistingAssessmentInCRM(row, assessments);
-        if (!existingMatch) continue;
-        setImportingRowNum(row.rowNumber);
-        const res = await GoogleSheetsSyncService.updateExistingClientFromSheetRow(
-          existingMatch,
-          row,
-          currentUser,
-          token,
-          { onProgress: (msg) => setProgressNote(msg) }
-        );
-        if (res.mediaAdded > 0) {
-          totalAdded += res.mediaAdded;
-          updatedClients += 1;
-        }
-      }
-      await onRefreshAssessments();
-      setProgressNote(
-        totalAdded > 0
-          ? `Attached ${totalAdded} missing photo(s) across ${updatedClients} existing client record(s).`
-          : 'All existing clients already have every available sheet photo attached.'
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Photo backfill failed.');
-    } finally {
-      setImportingRowNum(null);
-      setBackfillingPhotos(false);
-    }
-  };
 
   const subtitleText =
     sourceMode === 'sheet' && sheetTitle
@@ -747,14 +666,14 @@ export function GoogleSheetSyncCard({
         ? `Live Auto-Sync Sheet Link · ${parsedRows.length} row(s)${lastSyncedAt ? ` · Synced ${lastSyncedAt}` : ''}`
         : sourceMode === 'csv' && csvFileName
           ? `Loaded: ${csvFileName} · ${headers.length} columns · ${parsedRows.length} row(s)`
-          : `Paste any Google Sheet link or connect Google Drive to auto-sync clients, photos & reports with zero manual steps.`;
+          : `Paste any Google Sheet link or connect Google Drive to sync client intake rows into CRM. Reports & image updates are handled in the Assessment Portal.`;
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-slate-900">
-            Sheet Auto-Sync &amp; Instant Report Pipeline
+            Google Sheet Client Intake Sync
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 tabular-nums truncate">{subtitleText}</p>
         </div>
@@ -921,23 +840,19 @@ export function GoogleSheetSyncCard({
           <label className="inline-flex items-center gap-2 text-slate-700 cursor-pointer">
             <input
               type="checkbox"
-              checked={autoCompileReport}
+              checked={autoOnboard}
               onChange={(e) => {
-                setAutoCompileReport(e.target.checked);
-                autoCompileReportRef.current = e.target.checked;
-                if (e.target.checked) {
-                  setAutoOnboard(true);
-                  autoOnboardRef.current = true;
-                }
+                setAutoOnboard(e.target.checked);
+                autoOnboardRef.current = e.target.checked;
                 persistConfig({
-                  autoCompileReport: e.target.checked,
-                  autoOnboard: e.target.checked ? true : autoOnboardRef.current,
+                  autoOnboard: e.target.checked,
+                  autoCompileReport: false,
                 });
               }}
               className="rounded border-slate-300 text-[#1E3A5F]"
             />
             <span className="font-medium text-slate-900">
-              Zero-Bottleneck Mode (Auto-Onboard + Score Skills + Build Final Report)
+              Auto-Onboard Imported Clients (Build reports in Assessment Portal)
             </span>
           </label>
 
@@ -975,22 +890,6 @@ export function GoogleSheetSyncCard({
               </button>
             )}
 
-            {existingRows.length > 0 && (
-              <button
-                type="button"
-                disabled={backfillingPhotos || batchSyncing}
-                onClick={() => void handleBackfillAllPhotos()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap"
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>
-                  {backfillingPhotos
-                    ? 'Syncing Photos...'
-                    : `Sync Missing Photos (${existingRows.length})`}
-                </span>
-              </button>
-            )}
-
             <button
               type="button"
               disabled={newRows.length === 0 || batchSyncing || importingRowNum !== null}
@@ -1000,7 +899,7 @@ export function GoogleSheetSyncCard({
               <Upload className="w-3.5 h-3.5" />
               <span className="tabular-nums">
                 {batchSyncing
-                  ? 'Building Reports...'
+                  ? 'Importing Clients...'
                   : `Sync All New (${newRows.length})`}
               </span>
             </button>
@@ -1143,23 +1042,19 @@ export function GoogleSheetSyncCard({
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={isImporting || batchSyncing || backfillingPhotos}
-                        onClick={() => void handleImportSingleRow(row)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
-                      >
-                        <Download className="w-3 h-3" />
-                        <span>
-                          {isImporting
-                            ? alreadyInCrm
-                              ? 'Syncing Photos...'
-                              : 'Building Report...'
-                            : alreadyInCrm
-                              ? 'Sync Photos'
-                              : 'Import & Build'}
-                        </span>
-                      </button>
+                      {alreadyInCrm ? (
+                        <span className="text-[11px] font-medium text-slate-400">Synced</span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isImporting || batchSyncing}
+                          onClick={() => void handleImportSingleRow(row)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#1E3A5F] bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>{isImporting ? 'Importing...' : 'Import Client'}</span>
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

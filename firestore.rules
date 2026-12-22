@@ -742,16 +742,21 @@ service cloud.firestore {
             ) ||
             (
               (hasStaffRole(['it_processor']) || hasFeaturePermission('it_workbench')) && (
-                (existing().stage != 'finalized' && incoming().diff(existing()).affectedKeys().hasOnly([
-                  'clientName', 'clientEmail', 'gender', 'birthDate', 'birthTime', 'birthPlace',
-                  'latitude', 'longitude', 'timezoneOffset', 'stage', 'updatedAt'
-                ]) && incoming().stage in ['onboarding_verified', 'intake', 'skill_verification']) ||
-                (existing().stage != 'finalized' && incoming().diff(existing()).affectedKeys().hasOnly([
+                (incoming().diff(existing()).affectedKeys().hasOnly([
+                  'clientName', 'clientEmail', 'clientPhone', 'gender', 'birthDate', 'anniversaryDate',
+                  'birthTime', 'birthPlace', 'latitude', 'longitude', 'timezoneOffset',
+                  'paymentStatus', 'paymentRef', 'onboardingVerified', 'assignedCounsellorUid',
+                  'deliveryStatus', 'counsellingNotes', 'reportNotes', 'stage', 'updatedAt'
+                ]) && incoming().stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification', 'core_locked', 'finalized']) ||
+                (incoming().diff(existing()).affectedKeys().hasOnly([
                   'skillsConfirmedCount', 'stage', 'updatedAt'
-                ]) && incoming().stage in ['onboarding_verified', 'intake', 'skill_verification']) ||
-                (existing().stage != 'finalized' && incoming().diff(existing()).affectedKeys().hasOnly([
+                ]) && incoming().stage in ['onboarding_verified', 'intake', 'skill_verification', 'core_locked', 'finalized']) ||
+                (incoming().diff(existing()).affectedKeys().hasOnly([
+                  'skillsConfirmedCount', 'updatedAt'
+                ])) ||
+                (incoming().diff(existing()).affectedKeys().hasOnly([
                   'coreHash', 'stage', 'reportGeneratedAt', 'updatedAt'
-                ]) && existing().skillsConfirmedCount >= 5 && incoming().stage == 'core_locked' && incoming().coreHash.size() >= 16) ||
+                ]) && existing().skillsConfirmedCount >= 5 && incoming().stage in ['core_locked', 'finalized'] && incoming().coreHash.size() >= 16) ||
                 (existing().stage == 'core_locked' && incoming().diff(existing()).affectedKeys().hasOnly([
                   'stage', 'reportGeneratedAt', 'updatedAt'
                 ]) && incoming().stage == 'finalized') ||
@@ -801,7 +806,6 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId)) && (
             isSuperAdmin() || isAdmin() || (
-              get(/databases/$(database)/documents/assessments/$(assessmentId)).data.stage != 'finalized' &&
               (incoming().status != 'confirmed' || incoming().confirmedByUid == request.auth.uid)
             )
           );
@@ -858,14 +862,12 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId)) && (
             isSuperAdmin() || isAdmin() || (
-              (existing().status != 'finalized' && (
-                (incoming().diff(existing()).affectedKeys().hasOnly([
-                  'coreData', 'phrasing', 'integrityHash', 'lockedByUid', 'lockedByName', 'updatedAt'
-                ]) && incoming().lockedByUid == request.auth.uid && incoming().status == 'core_locked') ||
-                (incoming().diff(existing()).affectedKeys().hasOnly([
-                  'phrasing', 'status', 'updatedAt'
-                ]) && incoming().status == 'finalized')
-              )) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly([
+                'coreData', 'phrasing', 'integrityHash', 'status', 'lockedByUid', 'lockedByName', 'updatedAt'
+              ]) && incoming().lockedByUid == request.auth.uid && incoming().status in ['core_locked', 'finalized']) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly([
+                'phrasing', 'status', 'updatedAt'
+              ]) && incoming().status == 'finalized') ||
               (incoming().diff(existing()).affectedKeys().hasOnly(['phrasing', 'updatedAt']) &&
                 incoming().coreData == existing().coreData &&
                 incoming().integrityHash == existing().integrityHash &&

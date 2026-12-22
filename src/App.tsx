@@ -132,6 +132,14 @@ const MODULE_NAV_ITEMS: NavModule[] = [
     anyOfPermissions: ['it_workbench', 'onboarding_desk'],
   },
   {
+    id: 'workbench',
+    label: 'Assessment Portal',
+    shortLabel: 'Assess',
+    group: 'Daily',
+    icon: SlidersHorizontal,
+    anyOfPermissions: ['it_workbench'],
+  },
+  {
     id: 'counselling',
     label: 'Counselling',
     shortLabel: 'Meet',
@@ -160,14 +168,6 @@ const MODULE_NAV_ITEMS: NavModule[] = [
     group: 'More & Admin',
     icon: Upload,
     anyOfPermissions: ['batch_upload'],
-  },
-  {
-    id: 'workbench',
-    label: 'Assessment',
-    group: 'More & Admin',
-    icon: SlidersHorizontal,
-    anyOfPermissions: ['it_workbench'],
-    requiresAssessment: true,
   },
   {
     id: 'report',
@@ -782,7 +782,7 @@ function EkasaWorkspace() {
           try {
             await GoogleSheetsSyncService.importClientRowIntoCRM(row, currentUser, token, {
               autoOnboard: cfg.autoOnboard ?? true,
-              autoCompileReport: cfg.autoCompileReport ?? true,
+              autoCompileReport: false,
             });
             imported += 1;
           } catch {
@@ -1590,17 +1590,34 @@ function EkasaWorkspace() {
             />
           )}
 
-          {activeView === 'workbench' && selectedAssessment && hasPerm('it_workbench') && (
+          {activeView === 'workbench' && hasPerm('it_workbench') && (
             <SkillWorkbench
               assessment={selectedAssessment}
+              assessments={assessments}
+              staffDirectory={staffDirectory}
               skills={skillsMap}
               lockedReport={lockedReport}
               currentUser={currentUser}
+              onSelectClient={(item) => void handleSelectAssessment(item, 'workbench')}
+              onRefreshAssessments={refreshAllStaffData}
+              onReloadReport={async () => {
+                if (selectedAssessment) {
+                  await loadAssessmentDetail(selectedAssessment);
+                }
+              }}
               onSaveSkill={handleSaveSkill}
               onLockCoreAndSave={handleLockCoreAndSave}
               onFinalizeReport={handleFinalizeReport}
               onOpenReportPreview={() => setActiveView('report')}
               onOpenSkillModels={() => setActiveView('skills')}
+              onOpenAddClient={
+                hasPerm('batch_upload')
+                  ? () => {
+                      setLeadConversionContext(null);
+                      setActiveView('batch_intake');
+                    }
+                  : undefined
+              }
             />
           )}
 

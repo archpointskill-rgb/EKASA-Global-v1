@@ -26,6 +26,7 @@ import {
 import {
   BIRD_ARCHETYPE_PROFILES,
   CORE_SKILL_IDS,
+  DEFAULT_REPORT_PAGE_CONFIG,
   DEFAULT_SKILL_WEIGHTS,
   VOLUMETRIC_LIMITS,
   formatBirdName,
@@ -37,14 +38,17 @@ import {
   type ChakraData,
   type ClientAssessment,
   type CustomSkillInputData,
+  type DynamicReportPageConfig,
   type FaceReadingData,
   type HandwritingData,
   type LockedCoreData,
   type LockedReportDocument,
   type PalmReadingData,
+  type ReportVersionRecord,
   type SkillId,
   type SkillVerificationRecord,
   type SkillWeightConfig,
+  type StaffDirectoryEntry,
   type TeamMember,
   type VoiceAcousticData,
 } from '../types/ekasa';
@@ -61,6 +65,8 @@ import {
 } from '../utils/imageQualityGate';
 import { InteractiveMediaInspector } from './InteractiveMediaInspector';
 import { PaeiPersonalitySkillForm } from './PaeiPersonalitySkillForm';
+import { AssessmentClientHub } from './AssessmentClientHub';
+import { DynamicReportBuilderPanel } from './DynamicReportBuilderPanel';
 import {
   createEmptyPaeiPersonalityData,
   evaluatePaeiAnswers,
@@ -68,10 +74,15 @@ import {
 } from '../../shared/paeiPersonalityModel';
 
 interface SkillWorkbenchProps {
-  assessment: ClientAssessment;
+  assessment: ClientAssessment | null;
+  assessments: ClientAssessment[];
+  staffDirectory: StaffDirectoryEntry[];
   skills: Partial<Record<SkillId, SkillVerificationRecord>>;
   lockedReport: LockedReportDocument | null;
   currentUser: TeamMember;
+  onSelectClient: (assessment: ClientAssessment) => void;
+  onRefreshAssessments: () => Promise<void>;
+  onReloadReport: () => Promise<void>;
   onSaveSkill: (
     skill: SkillVerificationRecord,
     confirmedCountAfter: number
@@ -83,6 +94,7 @@ interface SkillWorkbenchProps {
   onFinalizeReport: (phrasing: LockedReportDocument['phrasing']) => Promise<void>;
   onOpenReportPreview: () => void;
   onOpenSkillModels?: () => void;
+  onOpenAddClient?: () => void;
 }
 
 const CORE_SKILLS: Array<{ id: SkillId; label: string; subtitle: string }> = [
@@ -153,21 +165,56 @@ const DEFAULT_CHAKRA: ChakraData = {
   ],
 };
 
-export function SkillWorkbench({
+export function SkillWorkbench(props: SkillWorkbenchProps) {
+  if (!props.assessment) {
+    return (
+      <AssessmentClientHub
+        assessments={props.assessments}
+        selectedAssessment={null}
+        staffDirectory={props.staffDirectory}
+        currentUser={props.currentUser}
+        mediaMap={{}}
+        versionsCount={0}
+        onSelectClient={props.onSelectClient}
+        onRefreshAssessments={props.onRefreshAssessments}
+        onOpenAddClient={props.onOpenAddClient}
+      />
+    );
+  }
+  return <SkillWorkbenchInner {...props} assessment={props.assessment} />;
+}
+
+interface SkillWorkbenchInnerProps extends Omit<SkillWorkbenchProps, 'assessment'> {
+  assessment: ClientAssessment;
+}
+
+function SkillWorkbenchInner({
   assessment,
+  assessments,
+  staffDirectory,
   skills,
   lockedReport,
   currentUser,
+  onSelectClient,
+  onRefreshAssessments,
+  onReloadReport,
   onSaveSkill,
   onLockCoreAndSave,
   onFinalizeReport,
   onOpenReportPreview,
   onOpenSkillModels,
-}: SkillWorkbenchProps) {
+  onOpenAddClient,
+}: SkillWorkbenchInnerProps) {
   const [activeSkill, setActiveSkill] = useState<SkillId>('face');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [reportLayout, setReportLayout] = useState<DynamicReportPageConfig>(
+    () => lockedReport?.coreData.reportLayout || DEFAULT_REPORT_PAGE_CONFIG
+  );
+  const [reportVersions, setReportVersions] = useState<ReportVersionRecord[]>([]);
+  const [loadingVersions, setLoadingVersions] = useState(false);
+  const [versionLabel, setVersionLabel] = useState('');
 
   // Dynamic skill definitions (core + add-on models)
   const [skillDefinitions, setSkillDefinitions] = useState<Record<string, SkillDefinitionSummary>>({});
@@ -576,16 +623,41 @@ export function SkillWorkbench({
 
   useEffect(() => {
     setEditablePhrasing(lockedReport?.phrasing ?? null);
+    if (lockedReport?.coreData.reportLayout) {
+      setReportLayout({
+        ...DEFAULT_REPORT_PAGE_CONFIG,
+        ...lockedReport.coreData.reportLayout,
+      });
+    } else {
+      setReportLayout(DEFAULT_REPORT_PAGE_CONFIG);
+    }
   }, [lockedReport]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingVersions(true);
+    setVersionLabel('');
+    AssessmentRepository.listReportVersions(assessment.id)
+      .then((list) => {
+        if (!cancelled) setReportVersions(list);
+      })
+      .catch(() => {
+        if (!cancelled) setReportVersions([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingVersions(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assessment.id, lockedReport?.integrityHash]);
 
   const paeiLiveEval = evaluatePaeiAnswers(paeiForm.answers || {}, {
     tieBreakerChoice: paeiForm.tieBreakerChoice,
     traitsKept: paeiForm.traitsKept,
   });
-  const isLockedFinal =
-    assessment.stage === 'finalized' &&
-    currentUser.role !== 'admin' &&
-    currentUser.role !== 'super_admin';
+  // Authorized Assessment Portal staff can always edit skills & add new versions (prior editions are preserved in reportVersions)
+  const isLockedFinal = false;
   const coreSkillIds: SkillId[] = ['face', 'palm', 'handwriting', 'astrology', 'voice'];
   const confirmedCoreCount = coreSkillIds.filter(
     (id) => skills[id]?.status === 'confirmed'
@@ -724,21 +796,32 @@ export function SkillWorkbench({
   const handleConfirmAllReviewed = async () => {
     setErrorBanner(null);
     setStatusMessage(null);
-    if (!astroForm) {
-      setErrorBanner('Run the Astrology & Numerology model (04. Astrology) before confirming all models.');
-      return;
-    }
-
     setBusyAction('confirm_all');
     try {
+      let computedAstro = astroForm;
+      if (!computedAstro) {
+        computedAstro = await ApiClient.calculateAstrology({
+          birthDate: assessment.birthDate,
+          birthTime: assessment.birthTime,
+          latitude: assessment.latitude,
+          longitude: assessment.longitude,
+          timezoneOffset: assessment.timezoneOffset,
+        });
+        setAstroForm(computedAstro);
+      }
+
       const targets: SkillId[] = ['face', 'palm', 'handwriting', 'astrology', 'voice'];
       for (let i = 0; i < targets.length; i++) {
         const id = targets[i];
+        const structuredData =
+          id === 'astrology'
+            ? (computedAstro as unknown as Record<string, unknown>)
+            : getStructuredDataForSkill(id);
         await onSaveSkill(
           {
             skillId: id,
             status: 'confirmed',
-            structuredData: getStructuredDataForSkill(id),
+            structuredData,
             verifiedNotes: notesBySkill[id] || '',
             confirmedByUid: currentUser.uid,
             confirmedByName: currentUser.displayName,
@@ -746,7 +829,9 @@ export function SkillWorkbench({
           i + 1
         );
       }
-      setStatusMessage(`All 5 core skill models confirmed by ${currentUser.displayName}. You can now build the Final Report.`);
+      setStatusMessage(
+        `All 5 core skill models confirmed by ${currentUser.displayName}. You can now build a report or add a new version.`
+      );
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Unable to confirm all skill models.');
     } finally {
@@ -1013,12 +1098,17 @@ export function SkillWorkbench({
         modelUsed: 'deterministic-template-pending-phrasing',
       };
 
+      const coreDataWithLayout: LockedCoreData = {
+        ...coreData,
+        reportLayout,
+      };
+
       await onLockCoreAndSave(
         {
           reportId: 'current',
           status: 'core_locked',
           integrityHash,
-          coreData,
+          coreData: coreDataWithLayout,
           phrasing: placeholderPhrasing,
           lockedByUid: currentUser.uid,
           lockedByName: currentUser.displayName,
@@ -1027,7 +1117,7 @@ export function SkillWorkbench({
       );
 
       setStatusMessage(
-        `Deterministic Core locked (${coreData.birdCombinationLabel} · Hash ${integrityHash.slice(0, 12)}). You may now run Narrative Phrasing.`
+        `Deterministic Core locked (${formatBirdPairLabel(coreData.innerBird, coreData.outerBird)} · Hash ${integrityHash.slice(0, 12)}).`
       );
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Core compilation failed.');
@@ -1100,13 +1190,18 @@ export function SkillWorkbench({
         coreData,
       });
 
+      const coreDataWithLayout: LockedCoreData = {
+        ...coreData,
+        reportLayout,
+      };
+
       setEditablePhrasing(phrasing);
       await onLockCoreAndSave(
         {
           reportId: 'current',
           status: 'core_locked',
           integrityHash,
-          coreData,
+          coreData: coreDataWithLayout,
           phrasing,
           lockedByUid: currentUser.uid,
           lockedByName: currentUser.displayName,
@@ -1115,10 +1210,120 @@ export function SkillWorkbench({
       );
 
       setStatusMessage(
-        `EKASA Global Report generated (${coreData.birdCombinationLabel}). Review the prose below and click "Finalize & Push to Counselling".`
+        `EKASA Global Report generated (${formatBirdPairLabel(coreData.innerBird, coreData.outerBird)}). Review the prose below or open the A4 Report.`
       );
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Report generation failed.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleBuildAndAddVersion = async (finalizeImmediately: boolean) => {
+    if (!allFiveConfirmed || !astroForm) {
+      setErrorBanner('Confirm all 5 core skills first (use "Confirm All Reviewed (5/5)" above) before building a report version.');
+      return;
+    }
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setBusyAction(finalizeImmediately ? 'add_version_final' : 'add_version_draft');
+    try {
+      const customSkills = buildConfirmedCustomSkillsPayload();
+      const paeiReady = evaluatePaeiAnswers(paeiForm.answers || {}).isComplete;
+      const { coreData, integrityHash } = await ApiClient.compileLockedCore({
+        face: faceForm,
+        palm: palmForm,
+        handwriting: hwForm,
+        astrology: astroForm,
+        voice: voiceForm,
+        chakra: chakraForm,
+        ...(paeiReady ? { personality: paeiForm } : {}),
+        customSkills,
+        weights: skillWeights,
+      });
+
+      const phrasing = await ApiClient.phraseLockedReport({
+        clientName: assessment.clientName,
+        gender: assessment.gender,
+        coreData,
+      });
+
+      const coreDataWithLayout: LockedCoreData = {
+        ...coreData,
+        reportLayout,
+      };
+
+      const { versionRecord, allVersions } =
+        await AssessmentRepository.saveAndActivateNewReportVersion(
+          assessment.id,
+          {
+            reportId: 'current',
+            status: finalizeImmediately ? 'finalized' : 'core_locked',
+            integrityHash,
+            coreData: coreDataWithLayout,
+            phrasing,
+            lockedByUid: currentUser.uid,
+            lockedByName: currentUser.displayName,
+          },
+          versionLabel,
+          lockedReport,
+          currentUser
+        );
+
+      setEditablePhrasing(phrasing);
+      setReportVersions(allVersions);
+      setVersionLabel('');
+
+      if (finalizeImmediately) {
+        try {
+          await AssessmentRepository.ensureAndSyncClientStatusLink({
+            ...assessment,
+            stage: 'finalized',
+          });
+        } catch {
+          // Non-fatal status link sync
+        }
+      }
+
+      await Promise.all([onReloadReport(), onRefreshAssessments()]);
+      setStatusMessage(
+        `Saved & activated Report v${versionRecord.versionNumber} (${versionRecord.label}) · ${formatBirdPairLabel(coreData.innerBird, coreData.outerBird)}.`
+      );
+      if (finalizeImmediately) {
+        onOpenReportPreview();
+      }
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to build and save report version.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleActivateVersion = async (version: ReportVersionRecord, openAfter: boolean) => {
+    setErrorBanner(null);
+    setStatusMessage(null);
+    setBusyAction(`activate_${version.versionId}`);
+    try {
+      await AssessmentRepository.restoreReportVersion(assessment.id, version, currentUser);
+      await Promise.all([onReloadReport(), onRefreshAssessments()]);
+      setStatusMessage(`Activated Report v${version.versionNumber} (${version.label}).`);
+      if (openAfter) onOpenReportPreview();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to activate report version.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteVersion = async (versionId: string) => {
+    setErrorBanner(null);
+    setBusyAction(`delete_ver_${versionId}`);
+    try {
+      await AssessmentRepository.deleteReportVersion(assessment.id, versionId);
+      setReportVersions((prev) => prev.filter((v) => v.versionId !== versionId));
+      setStatusMessage('Report version removed.');
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to delete report version.');
     } finally {
       setBusyAction(null);
     }
@@ -1206,6 +1411,19 @@ export function SkillWorkbench({
 
   return (
     <div className="space-y-6">
+      {/* Dynamic Client Picker & Full Client Information Hub */}
+      <AssessmentClientHub
+        assessments={assessments}
+        selectedAssessment={assessment}
+        staffDirectory={staffDirectory}
+        currentUser={currentUser}
+        mediaMap={crmMedia}
+        versionsCount={reportVersions.length}
+        onSelectClient={onSelectClient}
+        onRefreshAssessments={onRefreshAssessments}
+        onOpenAddClient={onOpenAddClient}
+      />
+
       {/* Header & Stage Progress */}
       <div className="bg-white border border-slate-200 rounded-lg p-5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -1218,12 +1436,12 @@ export function SkillWorkbench({
               <span>{assessment.birthPlace}</span>
             </div>
             <h1 className="text-xl font-semibold text-slate-900 mt-1">
-              {assessment.clientName} — Verification Workbench
+              {assessment.clientName} — Assessment &amp; Report Portal
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {!allFiveConfirmed && !isLockedFinal && astroForm && (
+            {!allFiveConfirmed && (
               <button
                 type="button"
                 disabled={busyAction === 'confirm_all'}
@@ -1231,7 +1449,7 @@ export function SkillWorkbench({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{busyAction === 'confirm_all' ? 'Confirming...' : 'Confirm All Reviewed (5/5)'}</span>
+                <span>{busyAction === 'confirm_all' ? 'Confirming 5/5...' : 'Confirm All Reviewed (5/5)'}</span>
               </button>
             )}
             {lockedReport && (
@@ -3197,6 +3415,24 @@ export function SkillWorkbench({
             </div>
           );
         })()}
+
+        {/* Dynamic Report Pages Builder & Multi-Version Publisher */}
+        <DynamicReportBuilderPanel
+          layout={reportLayout}
+          onChangeLayout={setReportLayout}
+          hasPaeiProfile={paeiLiveEval.isComplete}
+          hasCustomSkills={confirmedCustomCount > 0}
+          versions={reportVersions}
+          loadingVersions={loadingVersions}
+          activeReport={lockedReport}
+          versionLabel={versionLabel}
+          onChangeVersionLabel={setVersionLabel}
+          onBuildAndAddVersion={handleBuildAndAddVersion}
+          onActivateVersion={handleActivateVersion}
+          onDeleteVersion={handleDeleteVersion}
+          canBuild={allFiveConfirmed && Boolean(astroForm)}
+          busyAction={busyAction}
+        />
 
         {lockedReport && (
           <div className="space-y-5">
