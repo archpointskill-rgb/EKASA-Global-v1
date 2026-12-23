@@ -233,7 +233,7 @@ export interface SynthesisInputs {
   palm: PalmReadingData;
   handwriting: HandwritingData;
   astrology: AstrologyData;
-  voice: VoiceAcousticData;
+  voice?: VoiceAcousticData;
   chakra: ChakraData;
   personality?: PaeiPersonalityData;
   weights?: SkillWeightConfig;
@@ -271,7 +271,9 @@ export class FourBirdSynthesisEngine {
     integrityHash: string;
   } {
     const hwEval = HandwritingEngine.evaluate(inputs.handwriting);
-    const voiceEval = VoiceAcousticEngine.evaluate(inputs.voice);
+    const voiceActive = Boolean(inputs.voice && Number(inputs.voice.durationSeconds) > 0);
+    const voiceEval =
+      voiceActive && inputs.voice ? VoiceAcousticEngine.evaluate(inputs.voice) : null;
 
     // =========================================================================
     // 1. INDIVIDUAL SKILL MODELS (Each skill runs as a standalone numeric model)
@@ -432,33 +434,37 @@ export class FourBirdSynthesisEngine {
       outputSummary: `Handwriting model extracts ${hwEval.traits.slice(0, 3).join(', ')} with ${hwLeftPct}% Left / ${hwRightPct}% Right hemisphere inclination.`,
     });
 
-    // --- Model 4: Voice Acoustics ---
+    // --- Model 4: Voice Acoustics (Disabled when omitted / unused) ---
     let voiceLeft = 50; let voiceRight = 50;
     let voiceVis = 26; let voiceAud = 46; let voiceKin = 28;
-    if (inputs.voice.pitchHzStd > 30) { voiceRight += 12; voiceAud += 12; }
-    else if (inputs.voice.pitchHzStd < 18) { voiceLeft += 10; voiceAud += 6; }
-    if (inputs.voice.onsetRatePerSec >= 3.8) { voiceKin += 10; voiceLeft += 4; }
-    else { voiceAud += 8; voiceRight += 4; }
+    if (voiceActive && inputs.voice && voiceEval) {
+      if (inputs.voice.pitchHzStd > 30) { voiceRight += 12; voiceAud += 12; }
+      else if (inputs.voice.pitchHzStd < 18) { voiceLeft += 10; voiceAud += 6; }
+      if (inputs.voice.onsetRatePerSec >= 3.8) { voiceKin += 10; voiceLeft += 4; }
+      else { voiceAud += 8; voiceRight += 4; }
+    }
 
     const [voiceLeftPct, voiceRightPct] = normalizePair(voiceLeft, voiceRight);
-    skillModelOutputs.push({
-      skillId: 'voice',
-      skillTitle: EKASA_SKILL_DEFINITIONS.voice?.title || 'Voice Acoustic Model',
-      version: EKASA_SKILL_DEFINITIONS.voice?.version || '2.0.0',
-      isCustom: false,
-      signalBird: voiceEval.signalBird,
-      weightPct: 20,
-      confidenceScore: voiceEval.composureScore,
-      leftBrainPct: voiceLeftPct,
-      rightBrainPct: voiceRightPct,
-      keyMetrics: [
-        { label: 'Mean Pitch', value: `${inputs.voice.pitchHzMean} Hz (σ ${inputs.voice.pitchHzStd})` },
-        { label: 'Syllabic Pace', value: `${inputs.voice.onsetRatePerSec} /sec` },
-        { label: 'Pause Ratio', value: `${Math.round(inputs.voice.pauseRatio * 100)}%` },
-        { label: 'Composure Index', value: `${voiceEval.composureScore}/100` },
-      ],
-      outputSummary: `Voice model measures ${voiceEval.vocalProfileLabel.toLowerCase()} (${voiceEval.composureScore}/100 composure, ${voiceEval.expressiveRangeScore}/100 expressive range) pointing toward ${voiceEval.signalBird}.`,
-    });
+    if (voiceActive && inputs.voice && voiceEval) {
+      skillModelOutputs.push({
+        skillId: 'voice',
+        skillTitle: EKASA_SKILL_DEFINITIONS.voice?.title || 'Voice Acoustic Model',
+        version: EKASA_SKILL_DEFINITIONS.voice?.version || '2.0.0',
+        isCustom: false,
+        signalBird: voiceEval.signalBird,
+        weightPct: 20,
+        confidenceScore: voiceEval.composureScore,
+        leftBrainPct: voiceLeftPct,
+        rightBrainPct: voiceRightPct,
+        keyMetrics: [
+          { label: 'Mean Pitch', value: `${inputs.voice.pitchHzMean} Hz (σ ${inputs.voice.pitchHzStd})` },
+          { label: 'Syllabic Pace', value: `${inputs.voice.onsetRatePerSec} /sec` },
+          { label: 'Pause Ratio', value: `${Math.round(inputs.voice.pauseRatio * 100)}%` },
+          { label: 'Composure Index', value: `${voiceEval.composureScore}/100` },
+        ],
+        outputSummary: `Voice model measures ${voiceEval.vocalProfileLabel.toLowerCase()} (${voiceEval.composureScore}/100 composure, ${voiceEval.expressiveRangeScore}/100 expressive range) pointing toward ${voiceEval.signalBird}.`,
+      });
+    }
 
     // --- Model 5: Astrology & Numerology ---
     const astroBird = inputs.astrology.primaryTemperamentSignal;
@@ -543,7 +549,7 @@ export class FourBirdSynthesisEngine {
     const rawPHw = Math.max(0, Number(rawWeights.personality.handwriting) || 0);
     const rawPAstro = Math.max(0, Number(rawWeights.personality.astrology) || 0);
     const rawPPalm = Math.max(0, Number(rawWeights.personality.palm) || 0);
-    const rawPVoice = Math.max(0, Number(rawWeights.personality.voice) || 0);
+    const rawPVoice = voiceActive ? Math.max(0, Number(rawWeights.personality.voice) || 0) : 0;
 
     const pRawSum = rawPFace + rawPHw + rawPAstro + rawAdizesWeight + rawPPalm + rawPVoice;
     const useFallbackP = pRawSum <= 0;
@@ -568,7 +574,7 @@ export class FourBirdSynthesisEngine {
     const rawBHw = Math.max(0, Number(rawWeights.brainDominance.handwriting) || 0);
     const rawBFace = Math.max(0, Number(rawWeights.brainDominance.face) || 0);
     const rawBAstro = Math.max(0, Number(rawWeights.brainDominance.astrology) || 0);
-    const rawBVoice = Math.max(0, Number(rawWeights.brainDominance.voice) || 0);
+    const rawBVoice = voiceActive ? Math.max(0, Number(rawWeights.brainDominance.voice) || 0) : 0;
     const bRawSum = rawBPalm + rawBHw + rawBFace + rawBAstro + rawBVoice;
     const useFallbackB = bRawSum <= 0;
     const effBPalm = useFallbackB ? 100 : rawBPalm;
@@ -688,13 +694,14 @@ export class FourBirdSynthesisEngine {
       palmVec[inputs.palm.primaryTemperamentSignal] += 24;
     }
 
-    const voiceVec: Record<BirdType, number> = {
-      Eagle: Math.max(2, voiceEval.scores.task),
-      Peacock: Math.max(2, voiceEval.scores.concept),
-      Dove: Math.max(2, voiceEval.scores.relationship),
-      Owl: Math.max(2, voiceEval.scores.object),
-    };
-    voiceVec[voiceEval.signalBird] += 20;
+    const voiceVec: Record<BirdType, number> = voiceEval
+      ? {
+          Eagle: Math.max(2, voiceEval.scores.task) + (voiceEval.signalBird === 'Eagle' ? 20 : 0),
+          Peacock: Math.max(2, voiceEval.scores.concept) + (voiceEval.signalBird === 'Peacock' ? 20 : 0),
+          Dove: Math.max(2, voiceEval.scores.relationship) + (voiceEval.signalBird === 'Dove' ? 20 : 0),
+          Owl: Math.max(2, voiceEval.scores.object) + (voiceEval.signalBird === 'Owl' ? 20 : 0),
+        }
+      : { Eagle: 1, Peacock: 1, Dove: 1, Owl: 1 };
 
     const adizesVec: Record<BirdType, number> = adizesActive && paeiEval
       ? {
@@ -965,13 +972,17 @@ export class FourBirdSynthesisEngine {
         birdImpact: `${formatBirdName(palmDetectedBird)} (${weightsUsed.personality.palm}% ratio)`,
         brainImpact: `${palmLeftPct}% Left / ${palmRightPct}% Right (${weightsUsed.brainDominance.palm}% ratio)`,
       },
-      {
-        skill: `Voice Acoustics (${weightsUsed.personality.voice}% Personality / ${weightsUsed.brainDominance.voice}% Brain)`,
-        parameter: 'Pitch, Tempo & Cadence',
-        observedValue: voiceEval.vocalProfileLabel,
-        birdImpact: `${formatBirdName(voiceEval.signalBird)} (${weightsUsed.personality.voice}% ratio)`,
-        brainImpact: `${voiceLeftPct}% Left / ${voiceRightPct}% Right (${weightsUsed.brainDominance.voice}% ratio)`,
-      },
+      ...(voiceActive && voiceEval
+        ? [
+            {
+              skill: `Voice Acoustics (${weightsUsed.personality.voice}% Personality / ${weightsUsed.brainDominance.voice}% Brain)`,
+              parameter: 'Pitch, Tempo & Cadence',
+              observedValue: voiceEval.vocalProfileLabel,
+              birdImpact: `${formatBirdName(voiceEval.signalBird)} (${weightsUsed.personality.voice}% ratio)`,
+              brainImpact: `${voiceLeftPct}% Left / ${voiceRightPct}% Right (${weightsUsed.brainDominance.voice}% ratio)`,
+            },
+          ]
+        : []),
       ...(paeiProfile
         ? [
             {
@@ -988,10 +999,10 @@ export class FourBirdSynthesisEngine {
     // =========================================================================
     // 3. LEADERSHIP STYLE — BOTH 4-WAY AND DUAL PAIRED 100% AXES
     // =========================================================================
-    let rel = 20 + hwEval.scores.relationship + voiceEval.scores.relationship + faceRel + palmRel;
-    let con = 20 + hwEval.scores.concept + voiceEval.scores.concept + faceCon + palmCon;
-    let tsk = 20 + hwEval.scores.task + voiceEval.scores.task + faceTsk + palmTsk;
-    let obj = 20 + hwEval.scores.object + voiceEval.scores.object + faceObj + palmObj;
+    let rel = 20 + hwEval.scores.relationship + (voiceEval?.scores.relationship ?? 0) + faceRel + palmRel;
+    let con = 20 + hwEval.scores.concept + (voiceEval?.scores.concept ?? 0) + faceCon + palmCon;
+    let tsk = 20 + hwEval.scores.task + (voiceEval?.scores.task ?? 0) + faceTsk + palmTsk;
+    let obj = 20 + hwEval.scores.object + (voiceEval?.scores.object ?? 0) + faceObj + palmObj;
 
     const addBirdWeights = (bird: BirdType, weight: number) => {
       if (bird === 'Dove') {
@@ -1059,7 +1070,7 @@ export class FourBirdSynthesisEngine {
 
     const [leftBrainPct, rightBrainPct] = normalizePair(Math.max(15, leftRaw), Math.max(15, rightRaw));
     const dominantSide: BrainDominanceProfile['dominantSide'] =
-      Math.abs(leftBrainPct - rightBrainPct) <= 6
+      Math.abs(leftBrainPct - rightBrainPct) <= 2
         ? 'Whole-Brain Balanced'
         : leftBrainPct > rightBrainPct
           ? 'Left-Brain Dominant'
@@ -1092,7 +1103,8 @@ export class FourBirdSynthesisEngine {
     // =========================================================================
     let cognitiveRaw = 18 + (leftBrainPct - 40) * 0.6 + (inputs.face.upperZone === 'broad_expansive' ? 8 : 0) + customCogDelta;
     let affectiveRaw = 18 + (rightBrainPct - 40) * 0.55 + (inputs.palm.heartLine === 'deep_curved_warm' ? 10 : 0) + (inputs.handwriting.slantAngle === 'right_inclined' ? 8 : 0) + customAffDelta;
-    let reflectiveRaw = 18 + (inputs.voice.pauseRatio >= 0.22 ? 10 : 3) + (inputs.handwriting.lineSpacing === 'wide' ? 6 : 0) + (inputs.palm.handElement === 'Water' || inputs.palm.handElement === 'Air' ? 6 : 0) + customRefDelta;
+    const voiceReflectiveBoost = voiceActive && inputs.voice ? (inputs.voice.pauseRatio >= 0.22 ? 10 : 3) : (inputs.face.eyeExpression === 'calm_receptive' || inputs.face.eyeExpression === 'steady_observant' ? 7 : 3);
+    let reflectiveRaw = 18 + voiceReflectiveBoost + (inputs.handwriting.lineSpacing === 'wide' ? 6 : 0) + (inputs.palm.handElement === 'Water' || inputs.palm.handElement === 'Air' ? 6 : 0) + customRefDelta;
     let integrativeRaw = 18 + (Math.abs(leftBrainPct - rightBrainPct) <= 10 ? 12 : 5) + (inputs.palm.headLine === 'forked_versatile' ? 10 : 4) + customIntDelta;
 
     const addLearningBird = (b: BirdType, mult: number) => {
@@ -1138,9 +1150,15 @@ export class FourBirdSynthesisEngine {
     // =========================================================================
     // 6. KNOWLEDGE ACQUIRING METHODS — VAK (Visual / Auditory / Kinesthetic = 100%)
     // =========================================================================
-    let visualRaw = faceVis * 0.3 + palmVis * 0.25 + hwVis * 0.25 + voiceVis * 0.2 + customVisDelta;
-    let auditoryRaw = faceAud * 0.25 + palmAud * 0.2 + hwAud * 0.2 + voiceAud * 0.35 + customAudDelta;
-    let kinestheticRaw = faceKin * 0.25 + palmKin * 0.35 + hwKin * 0.25 + voiceKin * 0.15 + customKinDelta;
+    let visualRaw = voiceActive
+      ? faceVis * 0.3 + palmVis * 0.25 + hwVis * 0.25 + voiceVis * 0.2 + customVisDelta
+      : faceVis * 0.38 + palmVis * 0.31 + hwVis * 0.31 + customVisDelta;
+    let auditoryRaw = voiceActive
+      ? faceAud * 0.25 + palmAud * 0.2 + hwAud * 0.2 + voiceAud * 0.35 + customAudDelta
+      : faceAud * 0.38 + palmAud * 0.31 + hwAud * 0.31 + customAudDelta;
+    let kinestheticRaw = voiceActive
+      ? faceKin * 0.25 + palmKin * 0.35 + hwKin * 0.25 + voiceKin * 0.15 + customKinDelta
+      : faceKin * 0.3 + palmKin * 0.41 + hwKin * 0.29 + customKinDelta;
 
     if (innerBird === 'Owl') { visualRaw += 10; }
     if (innerBird === 'Peacock') { auditoryRaw += 9; visualRaw += 6; }
@@ -1190,10 +1208,10 @@ export class FourBirdSynthesisEngine {
     // 7. IACEQ INTELLIGENCE QUOTIENTS (58-96 calibrated deterministic range)
     // =========================================================================
     const clampScore = (v: number) => Math.max(58, Math.min(96, Math.round(v)));
-    let iqBase = 64 + hwEval.scores.iqDelta + voiceEval.scores.iqDelta + faceIq + palmIq;
-    let aqBase = 64 + hwEval.scores.aqDelta + voiceEval.scores.aqDelta + faceAq + palmAq;
-    let cqBase = 64 + hwEval.scores.cqDelta + voiceEval.scores.cqDelta + faceCq + palmCq;
-    let eqBase = 64 + hwEval.scores.eqDelta + voiceEval.scores.eqDelta + faceEq + palmEq;
+    let iqBase = 64 + hwEval.scores.iqDelta + (voiceEval?.scores.iqDelta ?? 0) + faceIq + palmIq;
+    let aqBase = 64 + hwEval.scores.aqDelta + (voiceEval?.scores.aqDelta ?? 0) + faceAq + palmAq;
+    let cqBase = 64 + hwEval.scores.cqDelta + (voiceEval?.scores.cqDelta ?? 0) + faceCq + palmCq;
+    let eqBase = 64 + hwEval.scores.eqDelta + (voiceEval?.scores.eqDelta ?? 0) + faceEq + palmEq;
 
     if (innerBird === 'Dove' || outerBird === 'Dove') { eqBase += 7; cqBase += 2; }
     if (innerBird === 'Owl' || outerBird === 'Owl') { iqBase += 7; aqBase += 2; }
@@ -1344,15 +1362,19 @@ export class FourBirdSynthesisEngine {
         detectedBird: palmDetectedBird,
         signalSummary: `${formatBirdName(palmDetectedBird)} (${inputs.palm.handElement} hand · Mount of ${inputs.palm.dominantMount})`,
       },
-      {
-        skillId: 'voice',
-        skillLabel: 'Voice Acoustics',
-        active: true,
-        rawWeight: rawPVoice,
-        ratioPct: weightsUsed.personality.voice,
-        detectedBird: voiceEval.signalBird,
-        signalSummary: `${formatBirdName(voiceEval.signalBird)} (${voiceEval.vocalProfileLabel})`,
-      },
+      ...(voiceActive && voiceEval
+        ? [
+            {
+              skillId: 'voice',
+              skillLabel: 'Voice Acoustics',
+              active: true,
+              rawWeight: rawPVoice,
+              ratioPct: weightsUsed.personality.voice,
+              detectedBird: voiceEval.signalBird,
+              signalSummary: `${formatBirdName(voiceEval.signalBird)} (${voiceEval.vocalProfileLabel})`,
+            },
+          ]
+        : []),
     ];
 
     const brainSources: SkillAttributionSummary['brainSources'] = [
@@ -1396,16 +1418,20 @@ export class FourBirdSynthesisEngine {
         rightBrainPct: astroRightPct,
         signalSummary: `L ${astroLeftPct}% / R ${astroRightPct}%`,
       },
-      {
-        skillId: 'voice',
-        skillLabel: 'Voice Acoustics',
-        active: true,
-        rawWeight: rawBVoice,
-        ratioPct: weightsUsed.brainDominance.voice,
-        leftBrainPct: voiceLeftPct,
-        rightBrainPct: voiceRightPct,
-        signalSummary: `L ${voiceLeftPct}% / R ${voiceRightPct}%`,
-      },
+      ...(voiceActive && voiceEval
+        ? [
+            {
+              skillId: 'voice',
+              skillLabel: 'Voice Acoustics',
+              active: true,
+              rawWeight: rawBVoice,
+              ratioPct: weightsUsed.brainDominance.voice,
+              leftBrainPct: voiceLeftPct,
+              rightBrainPct: voiceRightPct,
+              signalSummary: `L ${voiceLeftPct}% / R ${voiceRightPct}%`,
+            },
+          ]
+        : []),
     ];
 
     const activePersonalityRatioList = personalitySources
@@ -1432,22 +1458,34 @@ export class FourBirdSynthesisEngine {
         {
           resultArea: 'Learning Type & VAK Knowledge Channel',
           primaryOutput: `${learningProfile.primaryStyle} · ${knowledgeAcquiring.primaryChannel} (${knowledgeAcquiring.visualPct}% V / ${knowledgeAcquiring.auditoryPct}% A / ${knowledgeAcquiring.kinestheticPct}% K)`,
-          sources: [
-            { skillLabel: 'Face Reading', ratioPct: 30 },
-            { skillLabel: 'Palmistry', ratioPct: 30 },
-            { skillLabel: 'Handwriting', ratioPct: 20 },
-            { skillLabel: 'Voice Acoustics', ratioPct: 20 },
-          ],
+          sources: voiceActive
+            ? [
+                { skillLabel: 'Face Reading', ratioPct: 30 },
+                { skillLabel: 'Palmistry', ratioPct: 30 },
+                { skillLabel: 'Handwriting', ratioPct: 20 },
+                { skillLabel: 'Voice Acoustics', ratioPct: 20 },
+              ]
+            : [
+                { skillLabel: 'Face Reading', ratioPct: 38 },
+                { skillLabel: 'Palmistry', ratioPct: 31 },
+                { skillLabel: 'Handwriting', ratioPct: 31 },
+              ],
         },
         {
           resultArea: 'Leadership Style & IEACS Quotients',
           primaryOutput: `${leadershipPairs.peopleVsTaskLabel} (${leadershipPairs.relationshipPct}% Rel / ${leadershipPairs.taskPct}% Task) · IQ ${iaceq.iq} / AQ ${iaceq.aq} / CQ ${iaceq.cq} / EQ ${iaceq.eq}`,
-          sources: [
-            { skillLabel: 'Handwriting', ratioPct: 30 },
-            { skillLabel: 'Face Reading', ratioPct: 25 },
-            { skillLabel: 'Palmistry', ratioPct: 25 },
-            { skillLabel: 'Voice Acoustics', ratioPct: 20 },
-          ],
+          sources: voiceActive
+            ? [
+                { skillLabel: 'Handwriting', ratioPct: 30 },
+                { skillLabel: 'Face Reading', ratioPct: 25 },
+                { skillLabel: 'Palmistry', ratioPct: 25 },
+                { skillLabel: 'Voice Acoustics', ratioPct: 20 },
+              ]
+            : [
+                { skillLabel: 'Handwriting', ratioPct: 36 },
+                { skillLabel: 'Face Reading', ratioPct: 32 },
+                { skillLabel: 'Palmistry', ratioPct: 32 },
+              ],
         },
         {
           resultArea: 'Astrology, 0–80 Dasha & Numerology',
@@ -1512,12 +1550,20 @@ export class FourBirdSynthesisEngine {
         nakshatraPada: inputs.astrology.nakshatraPada,
         planetaryPositions: inputs.astrology.planetaryPositions,
       },
-      voiceSummary: {
-        vocalProfileLabel: voiceEval.vocalProfileLabel,
-        pitchHzMean: inputs.voice.pitchHzMean,
-        pauseRatio: inputs.voice.pauseRatio,
-        onsetRatePerSec: inputs.voice.onsetRatePerSec,
-      },
+      voiceSummary:
+        voiceActive && inputs.voice && voiceEval
+          ? {
+              vocalProfileLabel: voiceEval.vocalProfileLabel,
+              pitchHzMean: inputs.voice.pitchHzMean,
+              pauseRatio: inputs.voice.pauseRatio,
+              onsetRatePerSec: inputs.voice.onsetRatePerSec,
+            }
+          : {
+              vocalProfileLabel: 'Voice vibration not used in this edition',
+              pitchHzMean: 0,
+              pauseRatio: 0,
+              onsetRatePerSec: 0,
+            },
       chakraProvided: inputs.chakra.provided,
       ...(inputs.chakra.provided && inputs.chakra.centers
         ? { chakraCenters: inputs.chakra.centers }

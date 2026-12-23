@@ -629,22 +629,137 @@ function EkasaFlowerDiagram({ includeChakras = false }: { includeChakras?: boole
 
 function ScallopedBox({
   fill,
+  maxWidthClass = 'max-w-[555px]',
   children,
 }: {
   fill: string;
+  maxWidthClass?: string;
   children: ReactNode;
 }) {
+  const horizCount = 20;
+  const vertCount = 6;
   return (
-    <div
-      className="relative mx-auto max-w-[540px] rounded-[24px] px-9 py-6 text-[14.5px] leading-relaxed text-[#1E1A18]"
-      style={{
-        backgroundColor: fill,
-        boxShadow: `0 0 0 4px ${fill}`,
-        border: '2px dashed rgba(255,255,255,0.45)',
-      }}
-    >
-      {children}
+    <div className={`relative mx-auto ${maxWidthClass} px-11 py-7 text-[15px] leading-[1.6] text-[#141110]`}>
+      {/* Solid inner body */}
+      <div
+        className="absolute inset-[10px] rounded-[6px] pointer-events-none"
+        style={{ backgroundColor: fill }}
+      />
+      {/* Top scalloped edge */}
+      <div
+        className="absolute top-0 left-[6px] right-[6px] h-[24px] flex items-center justify-between pointer-events-none overflow-hidden"
+        aria-hidden="true"
+      >
+        {Array.from({ length: horizCount }).map((_, idx) => (
+          <span
+            key={`t-${idx}`}
+            className="w-[26px] h-[26px] rounded-full shrink-0 -mx-[3px]"
+            style={{ backgroundColor: fill }}
+          />
+        ))}
+      </div>
+      {/* Bottom scalloped edge */}
+      <div
+        className="absolute bottom-0 left-[6px] right-[6px] h-[24px] flex items-center justify-between pointer-events-none overflow-hidden"
+        aria-hidden="true"
+      >
+        {Array.from({ length: horizCount }).map((_, idx) => (
+          <span
+            key={`b-${idx}`}
+            className="w-[26px] h-[26px] rounded-full shrink-0 -mx-[3px]"
+            style={{ backgroundColor: fill }}
+          />
+        ))}
+      </div>
+      {/* Left scalloped edge */}
+      <div
+        className="absolute left-0 top-[8px] bottom-[8px] w-[24px] flex flex-col items-center justify-between pointer-events-none overflow-hidden"
+        aria-hidden="true"
+      >
+        {Array.from({ length: vertCount }).map((_, idx) => (
+          <span
+            key={`l-${idx}`}
+            className="w-[24px] h-[24px] rounded-full shrink-0 -my-[3px]"
+            style={{ backgroundColor: fill }}
+          />
+        ))}
+      </div>
+      {/* Right scalloped edge */}
+      <div
+        className="absolute right-0 top-[8px] bottom-[8px] w-[24px] flex flex-col items-center justify-between pointer-events-none overflow-hidden"
+        aria-hidden="true"
+      >
+        {Array.from({ length: vertCount }).map((_, idx) => (
+          <span
+            key={`r-${idx}`}
+            className="w-[24px] h-[24px] rounded-full shrink-0 -my-[3px]"
+            style={{ backgroundColor: fill }}
+          />
+        ))}
+      </div>
+      <div className="relative z-10">{children}</div>
     </div>
+  );
+}
+
+function VakChannelIcon({ channel }: { channel: 'Visual' | 'Auditory' | 'Kinesthetic' }) {
+  if (channel === 'Visual') {
+    return (
+      <svg viewBox="0 0 64 56" className="w-[54px] h-[46px] mb-1.5" aria-hidden="true">
+        {/* Purple viewfinder brackets */}
+        <path d="M12 18 V10 H20" fill="none" stroke="#8B3FD9" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M44 10 H52 V18" fill="none" stroke="#8B3FD9" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M12 38 V46 H20" fill="none" stroke="#8B3FD9" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M44 46 H52 V38" fill="none" stroke="#8B3FD9" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Eye outline & iris */}
+        <path d="M16 28 C21 19 43 19 48 28 C43 37 21 37 16 28 Z" fill="#FFFFFF" stroke="#E2D6F5" strokeWidth="2" />
+        <circle cx="32" cy="28" r="8" fill="#8B3FD9" />
+        <circle cx="32" cy="28" r="4" fill="#1F2937" />
+        <circle cx="34.5" cy="25.5" r="1.6" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  if (channel === 'Kinesthetic') {
+    return (
+      <svg viewBox="0 0 68 62" className="w-[60px] h-[54px] mb-1.5" aria-hidden="true">
+        {/* Blue clipboard with slight tilt */}
+        <g transform="rotate(10 38 32)">
+          <rect x="20" y="10" width="32" height="42" rx="5" fill="#4A7BD0" stroke="#2D57A1" strokeWidth="2" />
+          <rect x="24" y="15" width="24" height="33" rx="2.5" fill="#FDFBF7" />
+          <rect x="29" y="6" width="14" height="7" rx="2.5" fill="#334155" />
+          <circle cx="36" cy="9.5" r="1.6" fill="#E2E8F0" />
+          {/* Checkboxes & lines */}
+          <rect x="27" y="21" width="5" height="5" rx="1" fill="#3B82F6" />
+          <line x1="34" y1="23.5" x2="45" y2="23.5" stroke="#EF4444" strokeWidth="2.4" strokeLinecap="round" />
+          <rect x="27" y="29" width="5" height="5" rx="1" fill="#F97316" />
+          <line x1="34" y1="31.5" x2="45" y2="31.5" stroke="#F97316" strokeWidth="2.4" strokeLinecap="round" />
+          <rect x="27" y="37" width="5" height="5" rx="1" fill="#64748B" />
+          <line x1="34" y1="39.5" x2="43" y2="39.5" stroke="#EF4444" strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+        {/* Angled pencil on left */}
+        <g transform="rotate(-38 18 22)">
+          <rect x="13" y="8" width="5" height="22" rx="1.2" fill="#F59E0B" stroke="#92400E" strokeWidth="1" />
+          <polygon points="13,30 18,30 15.5,35" fill="#FDE68A" />
+          <polygon points="14.7,33.3 16.3,33.3 15.5,35" fill="#1F2937" />
+          <rect x="13" y="6" width="5" height="3.5" rx="0.8" fill="#3B82F6" />
+        </g>
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 72 60" className="w-[64px] h-[54px] mb-1.5" aria-hidden="true">
+      {/* Headset band */}
+      <path d="M12 31 C12 14 22 8 31 11 C38 13 40 21 38 30" fill="none" stroke="#6488C4" strokeWidth="5.5" strokeLinecap="round" />
+      <rect x="8" y="24" width="7" height="16" rx="3.5" fill="#7D9CCF" stroke="#47669C" strokeWidth="1.2" />
+      {/* Ear illustration */}
+      <path d="M22 25 C22 14 35 12 40 21 C44 28 41 37 39 42 C37 49 28 52 24 46 C22 43 24 38 22 33 Z" fill="#F2C7BA" stroke="#B67B6C" strokeWidth="1.5" />
+      <path d="M27 24 C29 19 35 20 36 26 C37 31 32 33 32 38 C32 41 28 42 27 39" fill="none" stroke="#B67B6C" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="36" cy="36" r="3" fill="#2563EB" />
+      {/* Pink soundwaves */}
+      <path d="M47 22 C52 27 52 37 47 42" fill="none" stroke="#E889C1" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M53 18 C60 25 60 39 53 46" fill="none" stroke="#E889C1" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M59 14 C68 23 68 41 59 50" fill="none" stroke="#F0A5D2" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
   );
 }
 
@@ -726,29 +841,35 @@ export function EkasaSeedReportBook({
     {
       name: 'Cognitive Learner',
       pct: lp.cognitivePct,
-      bg: '#E1FDE3',
       desc: `${firstName}, you learn best by understanding how and why things work. Clear logic, structured explanations and facts you can verify help you grow.`,
     },
     {
       name: 'Reflective Learner',
       pct: lp.reflectivePct,
-      bg: '#E4E3FA',
       desc: 'You also like to think things over quietly and in depth. Time to read, reflect and connect ideas brings out your best.',
     },
     {
       name: 'Affective Learner',
       pct: lp.affectivePct,
-      bg: '#F6E99C',
       desc: 'A respectful, supportive setting and a clear purpose keep you motivated and engaged.',
     },
     {
       name: 'Integrative Learner',
       pct: lp.integrativePct,
-      bg: '#E0F2FE',
       desc: 'Connecting theory with real-life examples helps you turn insight into confident action.',
     },
   ].sort((a, b) => b.pct - a.pct);
-  const top3Learning = learningEntries.slice(0, 3);
+  const LEARNING_CARD_COLORS = ['#E1FDE3', '#E4E3FA', '#F6E99C'] as const;
+  const rawTop3 = learningEntries.slice(0, 3);
+  const top3Sum = Math.max(1, rawTop3.reduce((acc, item) => acc + item.pct, 0));
+  const top3Pct0 = Number(((rawTop3[0].pct / top3Sum) * 100).toFixed(1));
+  const top3Pct1 = Number(((rawTop3[1].pct / top3Sum) * 100).toFixed(1));
+  const top3Pct2 = Number((100 - top3Pct0 - top3Pct1).toFixed(1));
+  const top3Learning = [
+    { ...rawTop3[0], displayPct: top3Pct0.toFixed(1), bg: LEARNING_CARD_COLORS[0] },
+    { ...rawTop3[1], displayPct: top3Pct1.toFixed(1), bg: LEARNING_CARD_COLORS[1] },
+    { ...rawTop3[2], displayPct: top3Pct2.toFixed(1), bg: LEARNING_CARD_COLORS[2] },
+  ];
 
   // VAK Knowledge Acquiring
   const vak = coreData.knowledgeAcquiring ?? {
@@ -1421,28 +1542,79 @@ export function EkasaSeedReportBook({
             </div>
           </div>
 
-          {/* 4x3 Grid of 12 Gold-Framed Pastel Trait Circles */}
-          <div className="grid grid-cols-3 gap-x-5 gap-y-4 my-2">
-            {traits12.map((trait, idx) => (
-              <div
-                key={`${trait}-${idx}`}
-                className="w-[122px] h-[116px] rounded-[16px] p-2 flex items-center justify-center"
-                style={{
-                  border: `4px solid ${idx % 2 === 0 ? '#8C6239' : '#B9922B'}`,
-                  backgroundColor: '#FDF8EE',
-                }}
-              >
-                <div
-                  className="w-[92px] h-[82px] rounded-full flex items-center justify-center text-center px-2 text-[14.5px] font-bold"
-                  style={{
-                    backgroundColor: TRAIT_CIRCLE_COLORS[idx % TRAIT_CIRCLE_COLORS.length],
-                    color: '#5C3016',
-                  }}
-                >
-                  {trait}
+          {/* 4x3 Grid of 12 Puzzle-Interconnected Bronze/Gold Frames with Pastel Trait Circles */}
+          <div className="flex flex-col gap-3.5 my-1">
+            {[0, 1, 2, 3].map((rowIdx) => {
+              const rowColors: [string, string, string] =
+                rowIdx === 0
+                  ? ['#8C6239', '#B9922B', '#B9922B']
+                  : rowIdx === 1
+                    ? ['#B9922B', '#8C6239', '#8C6239']
+                    : ['#B9922B', '#B9922B', '#8C6239'];
+              const rowTraits = traits12.slice(rowIdx * 3, rowIdx * 3 + 3);
+              return (
+                <div key={`trait-row-${rowIdx}`} className="relative w-[436px] h-[112px] mx-auto">
+                  {/* Puzzle-Interconnected Frame SVG */}
+                  <svg
+                    viewBox="0 0 436 112"
+                    className="absolute inset-0 w-full h-full pointer-events-none"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    {/* Cell 0 (left) with right interlocking bridge into Cell 1 */}
+                    <path
+                      d="M124 44 V18 Q124 4 110 4 H18 Q4 4 4 18 V94 Q4 108 18 108 H110 Q124 108 124 94 V58 H148"
+                      stroke={rowColors[0]}
+                      strokeWidth="4.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {/* Cell 1 (center) upper path + right bridge into Cell 2 */}
+                    <path
+                      d="M148 58 V18 Q148 4 162 4 H254 Q268 4 268 18 V44"
+                      stroke={rowColors[1]}
+                      strokeWidth="4.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M148 70 V94 Q148 108 162 108 H254 Q268 108 268 94 V58 H292"
+                      stroke={rowColors[1]}
+                      strokeWidth="4.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {/* Cell 2 (right) closed on right, open notch on left */}
+                    <path
+                      d="M292 58 V18 Q292 4 306 4 H418 Q432 4 432 18 V94 Q432 108 418 108 H306 Q292 108 292 94 V70"
+                      stroke={rowColors[2]}
+                      strokeWidth="4.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+
+                  {/* 3 Centered Pastel Trait Circles */}
+                  {rowTraits.map((trait, colIdx) => {
+                    const globalIdx = rowIdx * 3 + colIdx;
+                    const leftPos = colIdx === 0 ? 14 : colIdx === 1 ? 158 : 302;
+                    return (
+                      <div
+                        key={`${trait}-${globalIdx}`}
+                        className="absolute top-[14px] w-[100px] h-[84px] rounded-full flex items-center justify-center text-center px-2 text-[14.5px] font-bold leading-tight"
+                        style={{
+                          left: `${leftPos}px`,
+                          backgroundColor: TRAIT_CIRCLE_COLORS[globalIdx % TRAIT_CIRCLE_COLORS.length],
+                          color: '#5C3016',
+                        }}
+                      >
+                        {trait}
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="pb-1">
@@ -1892,29 +2064,39 @@ export function EkasaSeedReportBook({
             </div>
 
             <div className="text-[24px] font-bold text-[#141110] mt-4">
-              {brain.dominantSide}
+              {brain.rightBrainPct > brain.leftBrainPct
+                ? 'Right Brain Dominance'
+                : brain.leftBrainPct > brain.rightBrainPct
+                  ? 'Left Brain Dominance'
+                  : 'Whole-Brain Balanced'}
             </div>
           </div>
 
           <div className="w-full space-y-6">
             <div>
               <div className="text-[22px] font-bold text-[#141110] mb-3">You Have:</div>
-              <ScallopedBox fill="#AEE2EB">
+              <ScallopedBox
+                fill={brain.rightBrainPct > brain.leftBrainPct ? '#F4B81D' : '#AEE2EB'}
+                maxWidthClass="max-w-[565px]"
+              >
                 <p className="text-left">
-                  {brain.leftBrainPct >= brain.rightBrainPct
-                    ? 'Analytical, logical thinking with a step-by-step approach. Good at expressing things clearly, and stays disciplined, organised and structured in daily work and life.'
-                    : 'A creative, intuitive mind that sees the whole picture. Brings fresh ideas, enjoys art, colour and imagination, and connects easily with people and their feelings.'}
+                  {brain.rightBrainPct > brain.leftBrainPct
+                    ? 'A creative, intuitive mind that sees the whole picture. Brings fresh ideas, enjoys art, colour and imagination, and connects easily with people and their feelings.'
+                    : 'Analytical, logical thinking with a step-by-step approach. Good at expressing things clearly, and stays disciplined, organised and structured in daily work and life.'}
                 </p>
               </ScallopedBox>
             </div>
 
             <div>
               <div className="text-[22px] font-bold text-[#141110] mb-3">You Also Have:</div>
-              <ScallopedBox fill="#F4BE2A">
+              <ScallopedBox
+                fill={brain.rightBrainPct > brain.leftBrainPct ? '#AEE2EB' : '#F4B81D'}
+                maxWidthClass="max-w-[495px]"
+              >
                 <p className="text-left">
-                  {brain.leftBrainPct >= brain.rightBrainPct
-                    ? 'A creative, intuitive mind that sees the whole picture. Brings fresh ideas, enjoys art, colour and imagination, and connects easily with people and their feelings.'
-                    : 'Analytical, logical thinking with a step-by-step approach. Good at expressing things clearly, and stays disciplined, organised and structured in daily work and life.'}
+                  {brain.rightBrainPct > brain.leftBrainPct
+                    ? 'Analytical, logical thinking with a step-by-step approach. Good at expressing things clearly, and stays disciplined, organised and structured in daily work and life.'
+                    : 'A creative, intuitive mind that sees the whole picture. Brings fresh ideas, enjoys art, colour and imagination, and connects easily with people and their feelings.'}
                 </p>
               </ScallopedBox>
             </div>
@@ -1935,13 +2117,13 @@ export function EkasaSeedReportBook({
               Your Learning Type is
             </div>
 
-            {/* Golden Fingerprint Diagram with Top 3 Badges */}
+            {/* Golden Fingerprint Diagram with Top 3 Badges (Normalized to 100.0%) */}
             <div className="relative mt-7 flex items-center justify-center gap-5">
               {/* Left Badge */}
               <div className="flex flex-col items-center">
                 <div className="w-10 h-6 border-t-[6px] border-l-[6px] border-[#333333] self-end -mb-3 mr-1" />
-                <div className="w-[74px] h-[74px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[17px] font-bold tabular-nums">
-                  {top3Learning[0].pct}%
+                <div className="w-[78px] h-[78px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[16.5px] font-bold tabular-nums">
+                  {top3Learning[0].displayPct}%
                 </div>
                 <div className="text-[13px] font-bold text-[#1A1615] mt-1 leading-tight">
                   {top3Learning[0].name.split(' ')[0]}
@@ -1966,8 +2148,8 @@ export function EkasaSeedReportBook({
                 </svg>
                 {/* Bottom Center Badge */}
                 <div className="-mt-8 flex flex-col items-center">
-                  <div className="w-[70px] h-[70px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[17px] font-bold tabular-nums">
-                    {top3Learning[2].pct}%
+                  <div className="w-[74px] h-[74px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[16px] font-bold tabular-nums">
+                    {top3Learning[2].displayPct}%
                   </div>
                   <div className="text-[13px] font-bold text-[#1A1615] mt-1 leading-tight">
                     {top3Learning[2].name.split(' ')[0]}
@@ -1980,8 +2162,8 @@ export function EkasaSeedReportBook({
               {/* Right Badge */}
               <div className="flex flex-col items-center">
                 <div className="w-10 h-6 border-t-[6px] border-r-[6px] border-[#333333] self-start -mb-3 ml-1" />
-                <div className="w-[74px] h-[74px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[17px] font-bold tabular-nums">
-                  {top3Learning[1].pct}%
+                <div className="w-[78px] h-[78px] rounded-full border border-[#8E7D6F] bg-[#E8DFD3] flex items-center justify-center text-[16.5px] font-bold tabular-nums">
+                  {top3Learning[1].displayPct}%
                 </div>
                 <div className="text-[13px] font-bold text-[#1A1615] mt-1 leading-tight">
                   {top3Learning[1].name.split(' ')[0]}
@@ -2049,48 +2231,54 @@ export function EkasaSeedReportBook({
             <p className="text-[15px] text-[#221C1B] max-w-[500px] mx-auto">{vakPrimary.tip}</p>
           </div>
 
-          {/* 3-Step Colorful Podium */}
-          <div className="w-full max-w-[520px] mx-auto pt-2">
+          {/* 3-Step Colorful Podium with Crisp Inline SVG Icons & Overhanging Ledges */}
+          <div className="w-full max-w-[530px] mx-auto pt-2">
             <div className="grid grid-cols-3 items-end gap-0">
               {/* Left (2nd place) */}
               <div className="flex flex-col items-center">
-                <div className="text-[26px] mb-1">
-                  {vakSecond.key === 'Visual' ? '👁️' : vakSecond.key === 'Auditory' ? '🎧' : '📋'}
-                </div>
+                <VakChannelIcon channel={vakSecond.key} />
                 <div
-                  className="w-full rounded-t-md pt-3 pb-6 text-center text-[#141110]"
-                  style={{ backgroundColor: '#8EC038', height: '108px' }}
+                  className="relative w-full text-center text-[#141110]"
+                  style={{ backgroundColor: '#8CC63F', height: '112px' }}
                 >
-                  <div className="text-[13px] font-bold">{vakSecond.key}</div>
-                  <div className="text-[22px] font-bold mt-2 tabular-nums">{vakSecond.pct}%</div>
+                  <div
+                    className="h-[8px] -mx-[6px] rounded-full"
+                    style={{ backgroundColor: '#8CC63F' }}
+                  />
+                  <div className="pt-2 text-[13.5px] font-bold">{vakSecond.key}</div>
+                  <div className="text-[22px] font-bold mt-3 tabular-nums">{vakSecond.pct}%</div>
                 </div>
               </div>
 
               {/* Center (1st place) */}
-              <div className="flex flex-col items-center">
-                <div className="text-[28px] mb-1">
-                  {vakPrimary.key === 'Visual' ? '👁️' : vakPrimary.key === 'Auditory' ? '🎧' : '📋'}
-                </div>
+              <div className="flex flex-col items-center z-10">
+                <VakChannelIcon channel={vakPrimary.key} />
                 <div
-                  className="w-full rounded-t-md pt-3 pb-8 text-center text-[#141110] border-x-2 border-[#FDF8EE]"
-                  style={{ backgroundColor: '#36C275', height: '140px' }}
+                  className="relative w-full text-center text-[#141110] border-x-[2px] border-[#FDF8EE]"
+                  style={{ backgroundColor: '#34C77B', height: '142px' }}
                 >
-                  <div className="text-[14px] font-bold">{vakPrimary.key}</div>
-                  <div className="text-[24px] font-bold mt-3 tabular-nums">{vakPrimary.pct}%</div>
+                  <div
+                    className="h-[9px] -mx-[8px] rounded-full"
+                    style={{ backgroundColor: '#34C77B' }}
+                  />
+                  <div className="pt-2 text-[14px] font-bold">{vakPrimary.key}</div>
+                  <div className="text-[24px] font-bold mt-4 tabular-nums">{vakPrimary.pct}%</div>
                 </div>
               </div>
 
               {/* Right (3rd place) */}
               <div className="flex flex-col items-center">
-                <div className="text-[26px] mb-1">
-                  {vakThird.key === 'Visual' ? '👁️' : vakThird.key === 'Auditory' ? '🎧' : '📋'}
-                </div>
+                <VakChannelIcon channel={vakThird.key} />
                 <div
-                  className="w-full rounded-t-md pt-3 pb-4 text-center text-[#141110]"
-                  style={{ backgroundColor: '#1E9FD8', height: '84px' }}
+                  className="relative w-full text-center text-[#141110]"
+                  style={{ backgroundColor: '#1BA1E2', height: '86px' }}
                 >
-                  <div className="text-[13px] font-bold">{vakThird.key}</div>
-                  <div className="text-[20px] font-bold mt-1.5 tabular-nums">{vakThird.pct}%</div>
+                  <div
+                    className="h-[8px] -mx-[6px] rounded-full"
+                    style={{ backgroundColor: '#1BA1E2' }}
+                  />
+                  <div className="pt-2 text-[13.5px] font-bold">{vakThird.key}</div>
+                  <div className="text-[21px] font-bold mt-1.5 tabular-nums">{vakThird.pct}%</div>
                 </div>
               </div>
             </div>
@@ -2131,96 +2319,165 @@ export function EkasaSeedReportBook({
           </div>
 
           {/* 4-Branch Leader's Style Profile Analysis Diagram */}
-          <div className="grid grid-cols-12 items-center gap-2 my-3 font-sans">
-            <div className="col-span-4 space-y-6 text-right pr-2">
-              <div className="border-r-[3px] border-[#D99B38] pr-3">
-                <div className="text-[14px] font-bold text-[#1F2937]">Concept-Driven</div>
-                <div className="text-[11.5px] text-[#4B5563] mt-1 space-y-0.5">
-                  <div>Abstract Ideas</div>
-                  <div>Long-Term Vision</div>
-                  <div>Innovation</div>
-                </div>
-              </div>
-              <div className="border-r-[3px] border-[#D95D52] pr-3">
-                <div className="text-[14px] font-bold text-[#1F2937]">Object-Driven Motive</div>
-                <div className="text-[11.5px] text-[#4B5563] mt-1 space-y-0.5">
-                  <div>Clear Objectives</div>
-                  <div>Pragmatic Approach</div>
-                  <div>Results-Driven</div>
-                </div>
-              </div>
-            </div>
+          <div className="relative my-2 font-sans">
+            <svg viewBox="0 0 600 295" className="w-full max-w-[590px] mx-auto" aria-label="Leader's Style Profile Analysis">
+              {/* Top-left gold stem -> Concept-Driven */}
+              <path d="M236 128 H222 Q212 128 212 118 V30 Q212 20 202 20 H196" fill="none" stroke="#D99B38" strokeWidth="1.8" />
+              <circle cx="196" cy="20" r="3.5" fill="#D99B38" />
+              {/* Concept sub-branches */}
+              <path d="M188 46 V100 Q188 108 180 108" fill="none" stroke="#D99B38" strokeWidth="1.5" />
+              <line x1="188" y1="62" x2="180" y2="62" stroke="#D99B38" strokeWidth="1.5" />
+              <line x1="188" y1="84" x2="180" y2="84" stroke="#D99B38" strokeWidth="1.5" />
+              {/* Lightbulb icon */}
+              <circle cx="228" cy="20" r="5" fill="none" stroke="#D99B38" strokeWidth="1.5" />
+              <line x1="228" y1="10" x2="228" y2="12" stroke="#D99B38" strokeWidth="1.5" />
+              <line x1="219" y1="20" x2="221" y2="20" stroke="#D99B38" strokeWidth="1.5" />
+              <line x1="235" y1="20" x2="237" y2="20" stroke="#D99B38" strokeWidth="1.5" />
+              <text x="186" y="24" textAnchor="end" fontSize="14.5" fontWeight="600" fill="#1F2937">Concept-Driven</text>
+              <text x="174" y="66" textAnchor="end" fontSize="12" fill="#374151">Abstract Ideas</text>
+              <text x="174" y="88" textAnchor="end" fontSize="12" fill="#374151">Long-Term Vision</text>
+              <text x="174" y="112" textAnchor="end" fontSize="12" fill="#374151">Innovation</text>
 
-            <div className="col-span-4 flex justify-center">
-              <div className="rounded-lg bg-[#5A5A5A] text-white px-5 py-4 text-center text-[14px] font-semibold leading-snug shadow-sm">
+              {/* Bottom-left coral stem -> Object-Driven Motive */}
+              <path d="M236 146 H222 Q212 146 212 156 V164 Q212 174 202 174 H196" fill="none" stroke="#D95D52" strokeWidth="1.8" />
+              <circle cx="196" cy="174" r="3.5" fill="#D95D52" />
+              <path d="M188 196 V266 Q188 274 180 274" fill="none" stroke="#D95D52" strokeWidth="1.5" />
+              <line x1="188" y1="212" x2="180" y2="212" stroke="#D95D52" strokeWidth="1.5" />
+              <line x1="188" y1="238" x2="180" y2="238" stroke="#D95D52" strokeWidth="1.5" />
+              {/* Target icon */}
+              <circle cx="218" cy="191" r="8" fill="none" stroke="#D95D52" strokeWidth="1.5" />
+              <circle cx="218" cy="191" r="3.5" fill="none" stroke="#D95D52" strokeWidth="1.5" />
+              <line x1="224" y1="185" x2="230" y2="179" stroke="#D95D52" strokeWidth="1.5" />
+              <text x="186" y="178" textAnchor="end" fontSize="14.5" fontWeight="600" fill="#1F2937">Object-Driven Motive</text>
+              <text x="174" y="216" textAnchor="end" fontSize="12" fill="#374151">Clear Objectives</text>
+              <text x="174" y="236" textAnchor="end" fontSize="12" fill="#374151">Pragmatic</text>
+              <text x="174" y="251" textAnchor="end" fontSize="12" fill="#374151">Approach</text>
+              <text x="174" y="278" textAnchor="end" fontSize="12" fill="#374151">Results-Driven</text>
+
+              {/* Top-right magenta stem -> Task-Oriented Leading */}
+              <path d="M364 128 H378 Q388 128 388 118 V30 Q388 20 398 20 H404" fill="none" stroke="#D94B9F" strokeWidth="1.8" />
+              <circle cx="404" cy="20" r="3.5" fill="#D94B9F" />
+              <path d="M412 40 V88 Q412 96 420 96" fill="none" stroke="#D94B9F" strokeWidth="1.5" />
+              <line x1="412" y1="50" x2="420" y2="50" stroke="#D94B9F" strokeWidth="1.5" />
+              <line x1="412" y1="70" x2="420" y2="70" stroke="#D94B9F" strokeWidth="1.5" />
+              {/* Checklist icon */}
+              <rect x="364" y="13" width="14" height="17" rx="2" fill="none" stroke="#D94B9F" strokeWidth="1.5" />
+              <line x1="368" y1="19" x2="375" y2="19" stroke="#D94B9F" strokeWidth="1.4" />
+              <line x1="368" y1="24" x2="375" y2="24" stroke="#D94B9F" strokeWidth="1.4" />
+              <text x="414" y="24" textAnchor="start" fontSize="14.5" fontWeight="600" fill="#1F2937">Task-Oriented Leading</text>
+              <text x="426" y="54" textAnchor="start" fontSize="12" fill="#374151">Organizing Work</text>
+              <text x="426" y="74" textAnchor="start" fontSize="12" fill="#374151">Assigning Duties</text>
+              <text x="426" y="96" textAnchor="start" fontSize="12" fill="#374151">Ensuring Task</text>
+              <text x="426" y="111" textAnchor="start" fontSize="12" fill="#374151">Completion</text>
+
+              {/* Bottom-right green stem -> Relationship-Oriented */}
+              <path d="M364 146 H378 Q388 146 388 156 V164 Q388 174 398 174 H404" fill="none" stroke="#7FB542" strokeWidth="1.8" />
+              <circle cx="404" cy="174" r="3.5" fill="#7FB542" />
+              <path d="M412 196 V250 Q412 258 420 258" fill="none" stroke="#7FB542" strokeWidth="1.5" />
+              <line x1="412" y1="212" x2="420" y2="212" stroke="#7FB542" strokeWidth="1.5" />
+              <line x1="412" y1="234" x2="420" y2="234" stroke="#7FB542" strokeWidth="1.5" />
+              {/* People icon */}
+              <circle cx="381" cy="186" r="3" fill="none" stroke="#7FB542" strokeWidth="1.5" />
+              <circle cx="390" cy="186" r="3" fill="none" stroke="#7FB542" strokeWidth="1.5" />
+              <path d="M376 196 C376 191 395 191 395 196" fill="none" stroke="#7FB542" strokeWidth="1.5" />
+              <text x="414" y="178" textAnchor="start" fontSize="14.5" fontWeight="600" fill="#1F2937">Relationship-Oriented</text>
+              <text x="426" y="216" textAnchor="start" fontSize="12" fill="#374151">Empathy</text>
+              <text x="426" y="238" textAnchor="start" fontSize="12" fill="#374151">Communication</text>
+              <text x="426" y="262" textAnchor="start" fontSize="12" fill="#374151">Team Morale</text>
+
+              {/* Center Hub Box */}
+              <rect x="236" y="110" width="128" height="54" rx="5" fill="#5E5E5E" />
+              <text x="300" y="134" textAnchor="middle" fontSize="14.5" fontWeight="600" fill="#FFFFFF">
                 Leader&apos;s Style
-                <br />
+              </text>
+              <text x="300" y="153" textAnchor="middle" fontSize="14.5" fontWeight="600" fill="#FFFFFF">
                 Profile Analysis
-              </div>
-            </div>
-
-            <div className="col-span-4 space-y-6 text-left pl-2">
-              <div className="border-l-[3px] border-[#C95AA0] pl-3">
-                <div className="text-[14px] font-bold text-[#1F2937]">Task-Oriented Leading</div>
-                <div className="text-[11.5px] text-[#4B5563] mt-1 space-y-0.5">
-                  <div>Organizing Work</div>
-                  <div>Assigning Duties</div>
-                  <div>Ensuring Task Completion</div>
-                </div>
-              </div>
-              <div className="border-l-[3px] border-[#7FB542] pl-3">
-                <div className="text-[14px] font-bold text-[#1F2937]">Relationship-Oriented</div>
-                <div className="text-[11.5px] text-[#4B5563] mt-1 space-y-0.5">
-                  <div>Empathy</div>
-                  <div>Communication</div>
-                  <div>Team Morale</div>
-                </div>
-              </div>
-            </div>
+              </text>
+            </svg>
           </div>
 
-          {/* 4 Interlocking Colorful Chevrons */}
-          <div className="pb-4">
-            <svg viewBox="0 0 600 265" className="w-full max-w-[570px] mx-auto" aria-label="Leadership Style Percentages">
-              {/* Chevron 1: Relationship-oriented */}
-              <polygon points="10,12 135,12 178,108 135,204 10,204 53,108" fill="#8CC63F" />
-              <text x="98" y="156" textAnchor="middle" fontSize="27" fontWeight="700" fill="#141110" fontFamily="Georgia, serif">
+          {/* 4 Uniform Horizontal Chevrons + Dual "= 100%" Bordered Summary Pills */}
+          <div className="space-y-6 pb-3">
+            <svg viewBox="0 0 600 138" className="w-full max-w-[590px] mx-auto" aria-label="Leadership Style Percentages">
+              {/* Chevron 1: Green — Relationship-oriented */}
+              <polygon points="8,8 134,8 172,69 134,130 8,130 46,69" fill="#8CC63F" />
+              <text x="93" y="57" textAnchor="middle" fontSize="29" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
                 {relLead}%
               </text>
-              <text x="86" y="232" textAnchor="middle" fontSize="13.5" fill="#77AA2D" fontFamily="Georgia, serif">
+              <text x="93" y="84" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
                 Relationship-
               </text>
-              <text x="86" y="248" textAnchor="middle" fontSize="13.5" fill="#77AA2D" fontFamily="Georgia, serif">
+              <text x="93" y="100" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
                 oriented
               </text>
 
-              {/* Chevron 2: Concept-driven */}
-              <polygon points="154,34 278,34 318,112 278,190 154,190 194,112" fill="#FA9A2B" />
-              <text x="242" y="148" textAnchor="middle" fontSize="26" fontWeight="700" fill="#141110" fontFamily="Georgia, serif">
-                {conLead}%
-              </text>
-              <text x="234" y="220" textAnchor="middle" fontSize="13.5" fill="#DE7C16" fontFamily="Georgia, serif">
-                Concept-driven
-              </text>
-
-              {/* Chevron 3: Object-driven */}
-              <polygon points="298,48 418,48 454,114 418,180 298,180 334,114" fill="#F86962" />
-              <text x="382" y="146" textAnchor="middle" fontSize="25" fontWeight="700" fill="#141110" fontFamily="Georgia, serif">
-                {objLead}%
-              </text>
-              <text x="374" y="208" textAnchor="middle" fontSize="13.5" fill="#DC4A42" fontFamily="Georgia, serif">
-                Object-driven
-              </text>
-
-              {/* Chevron 4: Task-oriented */}
-              <polygon points="438,56 554,56 588,116 554,176 438,176 472,116" fill="#F466BF" />
-              <text x="518" y="145" textAnchor="middle" fontSize="24" fontWeight="700" fill="#141110" fontFamily="Georgia, serif">
+              {/* Chevron 2: Pink/Magenta — Task-oriented */}
+              <polygon points="152,8 278,8 316,69 278,130 152,130 190,69" fill="#F466BF" />
+              <text x="238" y="57" textAnchor="middle" fontSize="29" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
                 {taskLead}%
               </text>
-              <text x="510" y="202" textAnchor="middle" fontSize="13.5" fill="#D4489F" fontFamily="Georgia, serif">
-                Task-oriented
+              <text x="238" y="84" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
+                Task-
+              </text>
+              <text x="238" y="100" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
+                oriented
+              </text>
+
+              {/* Chevron 3: Orange — Concept-driven */}
+              <polygon points="296,8 422,8 460,69 422,130 296,130 334,69" fill="#FA9A2B" />
+              <text x="382" y="57" textAnchor="middle" fontSize="29" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
+                {conLead}%
+              </text>
+              <text x="382" y="84" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
+                Concept-
+              </text>
+              <text x="382" y="100" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
+                driven
+              </text>
+
+              {/* Chevron 4: Coral/Red — Object-driven */}
+              <polygon points="440,8 566,8 598,69 566,130 440,130 478,69" fill="#F86962" />
+              <text x="524" y="57" textAnchor="middle" fontSize="29" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
+                {objLead}%
+              </text>
+              <text x="524" y="84" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
+                Object-
+              </text>
+              <text x="524" y="100" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#FFFFFF" fontFamily="Georgia, serif">
+                driven
               </text>
             </svg>
+
+            {/* Two Bordered Pair-Sum Summary Cards */}
+            <div className="grid grid-cols-2 gap-5 max-w-[555px] mx-auto font-sans">
+              <div
+                className="rounded-xl bg-white/90 px-4 py-3 text-center"
+                style={{ border: '2px solid #7FB542' }}
+              >
+                <div className="text-[13.5px] font-bold">
+                  <span style={{ color: '#6AA832' }}>Relationship</span>
+                  <span className="text-[#4B5563]"> + </span>
+                  <span style={{ color: '#D94B9F' }}>Task</span>
+                </div>
+                <div className="text-[16px] font-bold text-[#1F2937] mt-1 tabular-nums">
+                  {relLead}% + {taskLead}% = 100%
+                </div>
+              </div>
+
+              <div
+                className="rounded-xl bg-white/90 px-4 py-3 text-center"
+                style={{ border: '2px solid #E47824' }}
+              >
+                <div className="text-[13.5px] font-bold">
+                  <span style={{ color: '#E47824' }}>Concept</span>
+                  <span className="text-[#4B5563]"> + </span>
+                  <span style={{ color: '#E04F45' }}>Object</span>
+                </div>
+                <div className="text-[16px] font-bold text-[#1F2937] mt-1 tabular-nums">
+                  {conLead}% + {objLead}% = 100%
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </ParchmentPage>

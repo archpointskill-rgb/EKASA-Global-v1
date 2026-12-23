@@ -231,11 +231,10 @@ async function startServer() {
         !inputs.palm ||
         !inputs.handwriting ||
         !inputs.astrology ||
-        !inputs.voice ||
         !inputs.chakra
       ) {
         res.status(400).json({
-          error: 'All 5 core skills plus Chakra status payload are required before compiling the locked report.',
+          error: 'All 4 core skills (Face, Palm, Handwriting, Horoscope) plus Chakra status payload are required before compiling the locked report.',
         });
         return;
       }
@@ -251,7 +250,7 @@ async function startServer() {
   app.post('/api/engine/preview-synthesis', (req: Request, res: Response) => {
     try {
       const rawInputs = req.body?.inputs as Partial<SynthesisInputs> | undefined;
-      if (!rawInputs || !rawInputs.face || !rawInputs.palm || !rawInputs.handwriting || !rawInputs.voice) {
+      if (!rawInputs || !rawInputs.face || !rawInputs.palm || !rawInputs.handwriting) {
         res.status(400).json({ error: 'Skill inputs are required for live synthesis preview.' });
         return;
       }
@@ -281,7 +280,7 @@ async function startServer() {
         palm: rawInputs.palm,
         handwriting: rawInputs.handwriting,
         astrology: fallbackAstrology,
-        voice: rawInputs.voice,
+        ...(rawInputs.voice ? { voice: rawInputs.voice } : {}),
         chakra: rawInputs.chakra ?? { provided: false, notes: '' },
         personality: rawInputs.personality,
         weights: rawInputs.weights,

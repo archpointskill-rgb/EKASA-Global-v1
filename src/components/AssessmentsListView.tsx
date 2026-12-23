@@ -193,7 +193,7 @@ export function AssessmentsListView({
           STAGE_LABEL[a.stage],
           a.paymentStatus || 'pending',
           a.paymentRef || '',
-          `${a.skillsConfirmedCount}/5`,
+          `${Math.min(a.skillsConfirmedCount, 4)}/4`,
           DELIVERY_LABEL[a.deliveryStatus || 'not_sent'],
           a.reportGeneratedAt || '',
         ]
@@ -582,7 +582,7 @@ export function AssessmentsListView({
                           </span>
                         </td>
                         <td className="py-3 px-3 text-xs font-mono text-slate-700 tabular-nums">
-                          {item.skillsConfirmedCount} / 5 Core
+                          {Math.min(item.skillsConfirmedCount, 4)} / 4 Core
                         </td>
                         <td className="py-3 px-3 text-xs text-slate-600">
                           {DELIVERY_LABEL[item.deliveryStatus || 'not_sent']}
@@ -703,7 +703,7 @@ export function AssessmentsListView({
                           <div className="text-[11px] text-slate-500 flex items-center justify-between">
                             <span className="truncate">{item.birthPlace}</span>
                             <span className="font-mono text-slate-700 shrink-0 ml-2">
-                              {item.skillsConfirmedCount}/5
+                              {Math.min(item.skillsConfirmedCount, 4)}/4
                             </span>
                           </div>
 

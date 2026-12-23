@@ -299,7 +299,7 @@ export function AssessmentClientHub({
                     </div>
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
                       <span className="font-mono text-slate-500">
-                        Skills: {item.skillsConfirmedCount}/5
+                        Skills: {Math.min(item.skillsConfirmedCount, 4)}/4
                       </span>
                       <span className="font-semibold text-[#1E3A5F]">
                         {hasReport ? 'Open / Add Version →' : 'Create Report →'}
@@ -443,7 +443,7 @@ export function AssessmentClientHub({
                     </span>
                   </div>
                   <div className="text-[11px] font-mono text-slate-500 mt-0.5 truncate">
-                    {item.clientCode} · {item.skillsConfirmedCount}/5 skills
+                    {item.clientCode} · {Math.min(item.skillsConfirmedCount, 4)}/4 skills
                   </div>
                 </button>
               );

@@ -970,7 +970,6 @@ export class GoogleSheetsSyncService {
           palm: palmDraft,
           handwriting: hwDraft,
           astrology: astrologyData,
-          voice: voiceData,
           chakra: chakraDraft,
         });
 

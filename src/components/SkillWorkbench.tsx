@@ -107,8 +107,7 @@ const CORE_SKILLS: Array<{ id: SkillId; label: string; subtitle: string }> = [
   { id: 'palm', label: '02. Palm Reading', subtitle: 'Chiromancy & mounts' },
   { id: 'handwriting', label: '03. Handwriting', subtitle: '7-feature graphology' },
   { id: 'astrology', label: '04. Astrology', subtitle: 'Ephemeris & 0–80 Dasha' },
-  { id: 'voice', label: '05. Voice Acoustics', subtitle: 'Pitch, RMS & cadence' },
-  { id: 'chakra', label: '06. Chakra (Optional)', subtitle: 'Section 10 placeholder' },
+  { id: 'chakra', label: '05. Chakra (Optional)', subtitle: 'Optional add-on · off by default' },
 ];
 
 const DEFAULT_FACE: FaceReadingData = {
@@ -658,7 +657,7 @@ function SkillWorkbenchInner({
   });
   // Authorized Assessment Portal staff can always edit skills & add new versions (prior editions are preserved in reportVersions)
   const isLockedFinal = false;
-  const coreSkillIds: SkillId[] = ['face', 'palm', 'handwriting', 'astrology', 'voice'];
+  const coreSkillIds: SkillId[] = ['face', 'palm', 'handwriting', 'astrology'];
   const confirmedCoreCount = coreSkillIds.filter(
     (id) => skills[id]?.status === 'confirmed'
   ).length;
@@ -668,7 +667,7 @@ function SkillWorkbenchInner({
   const confirmedAddOnCount =
     (skills.personality?.status === 'confirmed' ? 1 : 0) + confirmedCustomCount;
   const totalAddOnCount = 1 + customSkillDefs.length;
-  const allFiveConfirmed = confirmedCoreCount === 5;
+  const allCoreConfirmed = confirmedCoreCount === 4;
 
   // Live Pre-Report Synthesis Preview (runs server-side engine whenever skill inputs or ratio sliders change)
   useEffect(() => {
@@ -703,7 +702,6 @@ function SkillWorkbenchInner({
           palm: palmForm,
           handwriting: hwForm,
           astrology: astroForm || undefined,
-          voice: voiceForm,
           chakra: chakraForm,
           ...(paeiReady ? { personality: paeiForm } : {}),
           customSkills: customPayload,
@@ -810,7 +808,7 @@ function SkillWorkbenchInner({
         setAstroForm(computedAstro);
       }
 
-      const targets: SkillId[] = ['face', 'palm', 'handwriting', 'astrology', 'voice'];
+      const targets: SkillId[] = ['face', 'palm', 'handwriting', 'astrology'];
       for (let i = 0; i < targets.length; i++) {
         const id = targets[i];
         const structuredData =
@@ -830,7 +828,7 @@ function SkillWorkbenchInner({
         );
       }
       setStatusMessage(
-        `All 5 core skill models confirmed by ${currentUser.displayName}. You can now build a report or add a new version.`
+        `All 4 core skill models confirmed by ${currentUser.displayName}. You can now build a report or add a new version.`
       );
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Unable to confirm all skill models.');
@@ -1055,8 +1053,8 @@ function SkillWorkbenchInner({
   };
 
   const handleCompileLockedCore = async () => {
-    if (!allFiveConfirmed || !astroForm) {
-      setErrorBanner('Confirm all 5 core skills before locking the deterministic report core.');
+    if (!allCoreConfirmed || !astroForm) {
+      setErrorBanner('Confirm all 4 core skills (Face, Palm, Handwriting, Horoscope) before locking the deterministic report core.');
       return;
     }
     setErrorBanner(null);
@@ -1070,7 +1068,6 @@ function SkillWorkbenchInner({
         palm: palmForm,
         handwriting: hwForm,
         astrology: astroForm,
-        voice: voiceForm,
         chakra: chakraForm,
         ...(paeiReady ? { personality: paeiForm } : {}),
         customSkills,
@@ -1162,8 +1159,8 @@ function SkillWorkbenchInner({
   };
 
   const handleGenerateEkasaGlobalReport = async () => {
-    if (!allFiveConfirmed || !astroForm) {
-      setErrorBanner('Confirm all 5 core skills before generating the EKASA Global Report.');
+    if (!allCoreConfirmed || !astroForm) {
+      setErrorBanner('Confirm all 4 core skills (Face, Palm, Handwriting, Horoscope) before generating the EKASA Global Report.');
       return;
     }
     setErrorBanner(null);
@@ -1177,7 +1174,6 @@ function SkillWorkbenchInner({
         palm: palmForm,
         handwriting: hwForm,
         astrology: astroForm,
-        voice: voiceForm,
         chakra: chakraForm,
         ...(paeiReady ? { personality: paeiForm } : {}),
         customSkills,
@@ -1220,8 +1216,8 @@ function SkillWorkbenchInner({
   };
 
   const handleBuildAndAddVersion = async (finalizeImmediately: boolean) => {
-    if (!allFiveConfirmed || !astroForm) {
-      setErrorBanner('Confirm all 5 core skills first (use "Confirm All Reviewed (5/5)" above) before building a report version.');
+    if (!allCoreConfirmed || !astroForm) {
+      setErrorBanner('Confirm all 4 core skills first (use "Confirm All Reviewed (4/4)" above) before building a report version.');
       return;
     }
     setErrorBanner(null);
@@ -1235,7 +1231,6 @@ function SkillWorkbenchInner({
         palm: palmForm,
         handwriting: hwForm,
         astrology: astroForm,
-        voice: voiceForm,
         chakra: chakraForm,
         ...(paeiReady ? { personality: paeiForm } : {}),
         customSkills,
@@ -1448,7 +1443,7 @@ function SkillWorkbenchInner({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {!allFiveConfirmed && (
+            {!allCoreConfirmed && (
               <button
                 type="button"
                 disabled={busyAction === 'confirm_all'}
@@ -1456,7 +1451,7 @@ function SkillWorkbenchInner({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{busyAction === 'confirm_all' ? 'Confirming 5/5...' : 'Confirm All Reviewed (5/5)'}</span>
+                <span>{busyAction === 'confirm_all' ? 'Confirming 4/4...' : 'Confirm All Reviewed (4/4)'}</span>
               </button>
             )}
             {lockedReport && (
@@ -1470,7 +1465,7 @@ function SkillWorkbenchInner({
               </button>
             )}
             <div className="text-xs font-mono text-slate-600 tabular-nums">
-              Confirmed: {confirmedCoreCount}/5
+              Confirmed: {confirmedCoreCount}/4
             </div>
           </div>
         </div>
@@ -1483,15 +1478,15 @@ function SkillWorkbenchInner({
           </div>
           <div
             className={`flex items-center gap-2 font-medium ${
-              allFiveConfirmed ? 'text-emerald-700' : 'text-[#1E3A5F]'
+              allCoreConfirmed ? 'text-emerald-700' : 'text-[#1E3A5F]'
             }`}
           >
-            {allFiveConfirmed ? (
+            {allCoreConfirmed ? (
               <CheckCircle2 className="w-4 h-4 shrink-0" />
             ) : (
               <CircleDot className="w-4 h-4 shrink-0" />
             )}
-            <span>2. Five-Skill Verification ({confirmedCoreCount}/5)</span>
+            <span>2. Four-Skill Verification ({confirmedCoreCount}/4)</span>
           </div>
           <div
             className={`flex items-center gap-2 font-medium ${
@@ -1608,7 +1603,7 @@ function SkillWorkbenchInner({
         <div className="lg:col-span-3 space-y-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto ek-scroll lg:pr-1">
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wide">
-              Core Skill Models ({confirmedCoreCount}/5)
+              Core Skill Models ({confirmedCoreCount}/4)
             </div>
             <div className="divide-y divide-slate-200">
               {CORE_SKILLS.map((item) => {
@@ -2940,7 +2935,7 @@ function SkillWorkbenchInner({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Pre-Report Attribution &amp; Final Report Synthesis ({confirmedCoreCount}/5 Core · {confirmedAddOnCount}/{totalAddOnCount} Add-On)
+              Pre-Report Attribution &amp; Final Report Synthesis ({confirmedCoreCount}/4 Core · {confirmedAddOnCount}/{totalAddOnCount} Add-On)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Inspect exactly which result comes from which skill and at what ratio before building the report. Edit any ratio slider below to see the Four-Bird Personality Type and Brain Dominance recalculate live.
@@ -2961,7 +2956,7 @@ function SkillWorkbenchInner({
             </button>
             <button
               type="button"
-              disabled={!allFiveConfirmed || isLockedFinal || Boolean(busyAction)}
+              disabled={!allCoreConfirmed || isLockedFinal || Boolean(busyAction)}
               onClick={() => void handleGenerateEkasaGlobalReport()}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
             >
@@ -2975,7 +2970,7 @@ function SkillWorkbenchInner({
 
             <button
               type="button"
-              disabled={!allFiveConfirmed || isLockedFinal || Boolean(busyAction)}
+              disabled={!allCoreConfirmed || isLockedFinal || Boolean(busyAction)}
               onClick={() => void handleCompileLockedCore()}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap"
             >
@@ -3012,9 +3007,9 @@ function SkillWorkbenchInner({
           const adizesActive = paeiLiveEval.isComplete;
           const pActiveTotal = Math.max(
             1,
-            p.face + p.handwriting + p.astrology + (adizesActive ? p.adizesPaei : 0) + p.palm + p.voice
+            p.face + p.handwriting + p.astrology + (adizesActive ? p.adizesPaei : 0) + p.palm
           );
-          const bTotal = Math.max(1, b.palm + b.handwriting + b.face + b.astrology + b.voice);
+          const bTotal = Math.max(1, b.palm + b.handwriting + b.face + b.astrology);
           const norm = (v: number, t: number) => Math.round((v / t) * 100);
 
           const pSources = livePreview?.skillAttribution?.personalitySources ?? [];
@@ -3042,7 +3037,6 @@ function SkillWorkbenchInner({
               isAddOn: true,
             },
             { key: 'palm', label: 'Palmistry (Lines & Mounts)', hint: 'Default 0% for Personality (100% Brain)' },
-            { key: 'voice', label: 'Voice Acoustics', hint: 'Default 0% · Optional blend' },
           ];
 
           const brainRows: Array<{
@@ -3054,7 +3048,6 @@ function SkillWorkbenchInner({
             { key: 'handwriting', label: 'Handwriting (7-Feature)', hint: 'Default 0% · Optional blend' },
             { key: 'face', label: 'Face Reading (Mianxiang)', hint: 'Default 0% · Optional blend' },
             { key: 'astrology', label: 'Horoscope (Sidereal / Dasha)', hint: 'Default 0% · Optional blend' },
-            { key: 'voice', label: 'Voice Acoustics', hint: 'Default 0% · Optional blend' },
           ];
 
           const birdBars: Array<{ bird: BirdType; label: string; pct: number; color: string }> = [
@@ -3440,7 +3433,7 @@ function SkillWorkbenchInner({
           onBuildAndAddVersion={handleBuildAndAddVersion}
           onActivateVersion={handleActivateVersion}
           onDeleteVersion={handleDeleteVersion}
-          canBuild={allFiveConfirmed && Boolean(astroForm)}
+          canBuild={allCoreConfirmed && Boolean(astroForm)}
           busyAction={busyAction}
         />
 

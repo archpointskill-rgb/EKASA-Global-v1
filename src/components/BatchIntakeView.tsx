@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Upload,
-  Mic,
-  Square,
   CheckCircle2,
   AlertCircle,
-  FileAudio,
   Image as ImageIcon,
   ArrowLeft,
   Activity,
@@ -20,10 +17,8 @@ import {
   type HandwritingData,
   type PalmReadingData,
   type SkillVerificationRecord,
-  type VoiceAcousticData,
 } from '../types/ekasa';
 import { ApiClient } from '../services/ApiClient';
-import { AudioAnalyzer } from '../services/AudioAnalyzer';
 import { compressImageFile } from '../utils/imageCompression';
 import { BirthPlacePicker, type ResolvedBirthLocation } from './BirthPlacePicker';
 import { DateInputDDMMYYYY } from './DateInputDDMMYYYY';
@@ -128,22 +123,17 @@ export function BatchIntakeView({
     timezoneOffset: initialPrefill?.timezoneOffset ? Number(initialPrefill.timezoneOffset) : 5.5,
   });
 
-  // M6-M9 Media Inputs uploaded all at once
+  // M6-M8 Media Inputs uploaded all at once (Voice Vibration disabled; Chakra optional)
   const [faceImg, setFaceImg] = useState<EncodedImage | null>(null);
   const [palmFrontImg, setPalmFrontImg] = useState<EncodedImage | null>(null);
   const [palmSecondaryImg, setPalmSecondaryImg] = useState<EncodedImage | null>(null);
   const [handwritingImg, setHandwritingImg] = useState<EncodedImage | null>(null);
-  const [voiceFile, setVoiceFile] = useState<{ name: string; blob: Blob } | null>(null);
   const [geniusInsightsFile, setGeniusInsightsFile] = useState<{
     fileName: string;
     textContent?: string;
     imageBase64?: string;
     mimeType?: string;
   } | null>(null);
-
-  const [isRecording, setIsRecording] = useState(false);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
 
   const [processingStep, setProcessingStep] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -175,11 +165,6 @@ export function BatchIntakeView({
     const files = Array.from(fileList);
     for (const file of files) {
       const lower = file.name.toLowerCase();
-      if (file.type.startsWith('audio/') || /\.(wav|mp3|m4a|ogg|webm)$/i.test(lower)) {
-        setVoiceFile({ name: file.name, blob: file });
-        continue;
-      }
-
       if (lower.includes('genius') || lower.includes('chakra') || /\.(txt|csv|json|md)$/i.test(lower)) {
         await handleGeniusInsightsSelect(file);
         continue;
@@ -204,34 +189,6 @@ export function BatchIntakeView({
           else setPalmSecondaryImg(encoded);
         }
       }
-    }
-  };
-
-  const handleToggleRecording = async () => {
-    setErrorBanner(null);
-    if (isRecording && mediaRecorderRef.current) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data);
-      };
-      recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        setVoiceFile({ name: 'live-voice-capture.webm', blob });
-      };
-      mediaRecorderRef.current = recorder;
-      recorder.start();
-      setIsRecording(true);
-    } catch {
-      setErrorBanner('Microphone access unavailable. Please select an audio file instead.');
     }
   };
 
@@ -302,33 +259,7 @@ export function BatchIntakeView({
         timezoneOffset: resolvedLoc.timezoneOffset,
       });
 
-      // Step 2: M9 Voice Acoustic Signal Extraction (if audio provided)
-      let voiceData: VoiceAcousticData = {
-        durationSeconds: 0,
-        pitchHzMean: 185,
-        pitchHzStd: 18.5,
-        pitchHzMin: 145,
-        pitchHzMax: 230,
-        energyRms: 0.045,
-        pauseRatio: 0.28,
-        onsetRatePerSec: 3.1,
-        spectralCentroidHz: 1420,
-        vocalProfileLabel: 'Pending audio sample verification',
-        primaryTemperamentSignal: astrologyData.primaryTemperamentSignal,
-        ...(geniusInsightsFile ? { geniusInsightsFileName: geniusInsightsFile.fileName } : {}),
-      };
-      let voiceNote = 'No audio sample uploaded; baseline placeholder metrics awaiting IT verification.';
-
-      if (voiceFile) {
-        setProcessingStep('Extracting M9 voice acoustic parameters...');
-        voiceData = await AudioAnalyzer.analyzeAudioBlob(voiceFile.blob);
-        if (geniusInsightsFile) {
-          voiceData.geniusInsightsFileName = geniusInsightsFile.fileName;
-        }
-        voiceNote = `Extracted from "${voiceFile.name}" (${voiceData.durationSeconds}s, ${voiceData.pitchHzMean} Hz).`;
-      }
-
-      // Step 3: M6-M8 Batch Image Draft Extraction
+      // Step 2: M6-M8 Batch Image Draft Extraction (Voice Vibration disabled)
       const imagePayload: Partial<
         Record<'face' | 'palm' | 'handwriting', { imageBase64: string; mimeType: string }>
       > = {};
@@ -423,7 +354,6 @@ export function BatchIntakeView({
         palmDraft.primaryTemperamentSignal,
         hwDraft.primaryTemperamentSignal,
         astrologyData.primaryTemperamentSignal,
-        voiceData.primaryTemperamentSignal,
       ];
       if (new Set(signals).size >= 3) {
         faceDraft.ambiguityFlag = `Divergent signals detected across modalities (${Array.from(new Set(signals)).join(', ')}). Review before locking.`;
@@ -465,14 +395,6 @@ export function BatchIntakeView({
           status: 'draft',
           structuredData: astrologyData as unknown as Record<string, unknown>,
           verifiedNotes: `Computed M2–M5 chart: Sun ${astrologyData.sunSign}, Moon ${astrologyData.moonSign}, Ascendant ${astrologyData.ascendantSign} (${astrologyData.nakshatra}).`,
-          confirmedByUid: '',
-          confirmedByName: '',
-        },
-        {
-          skillId: 'voice',
-          status: 'draft',
-          structuredData: voiceData as unknown as Record<string, unknown>,
-          verifiedNotes: voiceNote,
           confirmedByUid: '',
           confirmedByName: '',
         },
@@ -582,7 +504,7 @@ export function BatchIntakeView({
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {isClientMode
-              ? 'Complete your birth details and upload your photos, handwriting, and voice clip.'
+              ? 'Complete your birth details and upload your face photo, palm photos, and handwriting sample.'
               : 'Enter client details and upload all diagnostic inputs in one step.'}
           </p>
         </div>
@@ -743,7 +665,7 @@ export function BatchIntakeView({
                 02. Upload All Multi-Modal Inputs At Once
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Select multiple files together or upload each input slot individually (Face, Palms, Handwriting, Voice &amp; Genius Insights).
+                Select multiple files together or upload each input slot individually (Face, Palms, Handwriting &amp; Optional Chakra Scan).
               </p>
             </div>
             <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] cursor-pointer whitespace-nowrap shrink-0">
@@ -752,7 +674,7 @@ export function BatchIntakeView({
               <input
                 type="file"
                 multiple
-                accept="image/jpeg,image/png,image/webp,audio/*,.txt,.csv,.json,.md"
+                accept="image/jpeg,image/png,image/webp,.txt,.csv,.json,.md"
                 className="hidden"
                 onChange={(e) => {
                   void handleSelectAllFilesAtOnce(e.target.files);
@@ -927,52 +849,11 @@ export function BatchIntakeView({
               </label>
             </div>
 
-            {/* Slot 5: Voice Audio */}
-            <div className="p-4 border border-slate-200 rounded-md bg-slate-50/50 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-800">Voice Sample (Acoustics)</span>
-                {voiceFile && <CheckCircle2 className="w-4 h-4 text-emerald-700" />}
-              </div>
-              <div className="text-xs text-slate-600 flex items-center gap-1.5">
-                <FileAudio className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span className="truncate">
-                  {voiceFile ? `Loaded: ${voiceFile.name}` : 'Upload audio or record voice'}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-block px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded cursor-pointer hover:bg-slate-50">
-                  <span>{voiceFile ? 'Replace Audio' : 'Choose Audio'}</span>
-                  <input
-                    type="file"
-                    accept="audio/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = '';
-                      if (f) setVoiceFile({ name: f.name, blob: f });
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => void handleToggleRecording()}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${
-                    isRecording
-                      ? 'bg-red-600 text-white hover:bg-red-700'
-                      : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                  <span>{isRecording ? 'Stop' : 'Record'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Slot 6: Genius Insights Chakra Report */}
+            {/* Slot 5: Optional Genius Insights Chakra Report */}
             <div className="p-4 border border-slate-200 rounded-md bg-slate-50/50 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-800">
-                  Genius Insights Report (Chakra)
+                  Genius Insights Chakra (Optional)
                 </span>
                 {geniusInsightsFile && <CheckCircle2 className="w-4 h-4 text-emerald-700" />}
               </div>

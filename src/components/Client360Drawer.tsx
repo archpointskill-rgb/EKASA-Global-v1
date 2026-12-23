@@ -259,7 +259,7 @@ export function Client360Drawer({
               </span>
               <span className="text-xs text-slate-400">·</span>
               <span className="text-xs text-slate-600 font-mono tabular-nums">
-                {assessment.skillsConfirmedCount}/5 Core Models
+                {Math.min(assessment.skillsConfirmedCount, 4)}/4 Core Models
               </span>
             </div>
             <h2 className="ek-display text-2xl font-bold text-slate-900 truncate mt-1">

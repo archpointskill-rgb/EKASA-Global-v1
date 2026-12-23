@@ -176,7 +176,7 @@ export class ApiClient {
     palm: PalmReadingData;
     handwriting: HandwritingData;
     astrology: AstrologyData;
-    voice: VoiceAcousticData;
+    voice?: VoiceAcousticData;
     chakra: ChakraData;
     personality?: import('../../shared/paeiPersonalityModel').PaeiPersonalityData;
     weights?: import('../types/ekasa').SkillWeightConfig;
@@ -204,7 +204,7 @@ export class ApiClient {
     palm: PalmReadingData;
     handwriting: HandwritingData;
     astrology?: AstrologyData | null;
-    voice: VoiceAcousticData;
+    voice?: VoiceAcousticData;
     chakra: ChakraData;
     personality?: import('../../shared/paeiPersonalityModel').PaeiPersonalityData;
     weights?: import('../types/ekasa').SkillWeightConfig;

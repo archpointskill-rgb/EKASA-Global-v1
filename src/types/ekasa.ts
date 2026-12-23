@@ -170,7 +170,7 @@ export const FEATURE_PERMISSION_CATALOG: FeaturePermissionDescriptor[] = [
   {
     key: 'batch_upload',
     label: 'Upload All Inputs (Batch Intake)',
-    description: 'Upload all client birth, face, palm, handwriting, voice, and Genius Insights files in one step.',
+    description: 'Upload all client birth, face, palm, handwriting, and optional Genius Insights Chakra files in one step.',
     moduleGroup: 'Onboarding',
   },
   {
