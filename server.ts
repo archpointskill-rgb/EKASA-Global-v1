@@ -150,6 +150,22 @@ async function startServer() {
     }
   });
 
+  app.get('/api/geo/google-enrich', async (req: Request, res: Response) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lon = Number(req.query.lon);
+      const birthDate = typeof req.query.date === 'string' ? req.query.date : undefined;
+      if (Number.isNaN(lat) || Number.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        res.status(400).json({ error: 'Valid lat/lon coordinates required.' });
+        return;
+      }
+      const enriched = await GeoResolverService.enrichCoordinatesWithGoogleMaps(lat, lon, birthDate);
+      res.json({ enriched });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Coordinate enrichment failed.' });
+    }
+  });
+
   app.post('/api/skills/parse-genius-insights', async (req: Request, res: Response) => {
     try {
       const { fileName, textContent, imageBase64, mimeType } = req.body ?? {};

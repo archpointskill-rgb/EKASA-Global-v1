@@ -27,6 +27,8 @@ import { AssessmentRepository } from '../services/AssessmentRepository';
 import { GoogleWorkspaceService } from '../services/GoogleWorkspaceService';
 import { ApiClient } from '../services/ApiClient';
 import { getCachedWorkspaceAccessToken } from '../services/firebase';
+import { DateInputDDMMYYYY } from './DateInputDDMMYYYY';
+import { formatDateDDMMYYYY, formatTime12Hour } from '../utils/dateTimeFormat';
 import {
   buildClientStatusUrl,
   buildOnboardingWhatsAppMessage,
@@ -448,7 +450,7 @@ export function EmployeeOnboardingView({
                         {item.clientPhone || '—'} · {item.clientEmail || '—'}
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">
-                        {item.birthDate} · {item.birthTime} · {item.birthPlace}
+                        {formatDateDDMMYYYY(item.birthDate)} · {formatTime12Hour(item.birthTime)} · {item.birthPlace}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
@@ -488,7 +490,8 @@ export function EmployeeOnboardingView({
                     {selected.clientName}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                    <span className="capitalize">{selected.gender}</span> · DOB {selected.birthDate} · TOB {selected.birthTime} · {selected.birthPlace}
+                    <span className="capitalize">{selected.gender}</span> · DOB {formatDateDDMMYYYY(selected.birthDate)} · TOB {formatTime12Hour(selected.birthTime)} · {selected.birthPlace}
+                    {typeof selected.altitude === 'number' ? ` (${Math.round(selected.altitude)}m)` : ''}
                     {selected.inviteToken ? ' · Submitted via Form Link' : ''}
                   </p>
                 </div>
@@ -736,13 +739,12 @@ export function EmployeeOnboardingView({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Anniversary Date (For Reminder Alerts)
+                    Anniversary Date (DD/MM/YYYY · For Reminder Alerts)
                   </label>
-                  <input
-                    type="date"
+                  <DateInputDDMMYYYY
                     value={anniversaryDate}
-                    onChange={(e) => setAnniversaryDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                    onChange={setAnniversaryDate}
+                    showPreview={false}
                   />
                 </div>
               </div>

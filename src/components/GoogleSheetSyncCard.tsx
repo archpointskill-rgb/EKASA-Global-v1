@@ -27,6 +27,7 @@ import {
   type SheetColumnMapping,
   type SpreadsheetListItem,
 } from '../services/GoogleSheetsSyncService';
+import { formatDateDDMMYYYY, formatTime12Hour } from '../utils/dateTimeFormat';
 
 interface GoogleSheetSyncCardProps {
   currentUser: TeamMember;
@@ -1023,7 +1024,7 @@ export function GoogleSheetSyncCard({
                       </div>
                     </td>
                     <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap tabular-nums">
-                      {row.birthDate} · {row.birthTime} · {row.birthPlace}
+                      {formatDateDDMMYYYY(row.birthDate)} · {formatTime12Hour(row.birthTime)} · {row.birthPlace}
                     </td>
                     <td className="py-2.5 px-3 text-slate-700">
                       {mediaTags.length === 0 ? (

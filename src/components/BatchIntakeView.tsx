@@ -26,6 +26,8 @@ import { ApiClient } from '../services/ApiClient';
 import { AudioAnalyzer } from '../services/AudioAnalyzer';
 import { compressImageFile } from '../utils/imageCompression';
 import { BirthPlacePicker, type ResolvedBirthLocation } from './BirthPlacePicker';
+import { DateInputDDMMYYYY } from './DateInputDDMMYYYY';
+import { TimeInputAmPm } from './TimeInputAmPm';
 
 export interface BatchIntakePrefill {
   clientName?: string;
@@ -38,6 +40,7 @@ export interface BatchIntakePrefill {
   birthPlace?: string;
   latitude?: string;
   longitude?: string;
+  altitude?: string;
   timezoneOffset?: string;
   sourcePlan?: string;
 }
@@ -59,6 +62,7 @@ interface BatchIntakeViewProps {
       birthPlace: string;
       latitude: number;
       longitude: number;
+      altitude?: number;
       timezoneOffset: number;
     };
     drafts: SkillVerificationRecord[];
@@ -116,6 +120,11 @@ export function BatchIntakeView({
     birthPlace: initialPrefill?.birthPlace || 'Jaipur, India',
     latitude: initialPrefill?.latitude ? Number(initialPrefill.latitude) : 26.9124,
     longitude: initialPrefill?.longitude ? Number(initialPrefill.longitude) : 75.7873,
+    altitude: initialPrefill?.altitude
+      ? Number(initialPrefill.altitude)
+      : !initialPrefill?.birthPlace
+        ? 431
+        : undefined,
     timezoneOffset: initialPrefill?.timezoneOffset ? Number(initialPrefill.timezoneOffset) : 5.5,
   });
 
@@ -249,21 +258,38 @@ export function BatchIntakeView({
     }
 
     try {
-      // Automatically verify coordinates & DST offset if user edited place text directly without picking from dropdown
+      // Preserve Google Maps resolved coordinates/altitude; only run fallback lookup if coordinates are missing or altitude is not yet populated
       let resolvedLoc = location;
-      setProcessingStep('Verifying Place of Birth & regional timezone...');
+      setProcessingStep('Verifying Place of Birth, altitude & regional timezone...');
       try {
-        const lookup = await ApiClient.resolveBirthPlace(location.birthPlace, birthDate);
-        if (lookup.primary) {
+        if (!Number.isFinite(resolvedLoc.latitude) || !Number.isFinite(resolvedLoc.longitude)) {
+          const lookup = await ApiClient.resolveBirthPlace(location.birthPlace, birthDate);
+          if (lookup.primary) {
+            resolvedLoc = {
+              birthPlace: lookup.primary.placeLabel,
+              latitude: lookup.primary.latitude,
+              longitude: lookup.primary.longitude,
+              altitude: lookup.primary.altitude ?? resolvedLoc.altitude,
+              timezoneOffset: lookup.primary.timezoneOffset,
+            };
+          }
+        } else if (typeof resolvedLoc.altitude !== 'number') {
+          const enriched = await ApiClient.enrichBirthCoordinates(
+            resolvedLoc.latitude,
+            resolvedLoc.longitude,
+            birthDate
+          );
           resolvedLoc = {
-            birthPlace: lookup.primary.placeLabel,
-            latitude: lookup.primary.latitude,
-            longitude: lookup.primary.longitude,
-            timezoneOffset: lookup.primary.timezoneOffset,
+            ...resolvedLoc,
+            altitude: enriched.altitude ?? resolvedLoc.altitude,
+            timezoneOffset:
+              typeof enriched.timezoneOffset === 'number'
+                ? enriched.timezoneOffset
+                : resolvedLoc.timezoneOffset,
           };
         }
       } catch {
-        // Keep current location coords if lookup endpoint unavailable
+        // Keep current location coords if enrichment endpoint unavailable
       }
 
       // Step 1: Deterministic M2-M5 Astrology & Numerology
@@ -520,6 +546,9 @@ export function BatchIntakeView({
           birthPlace: resolvedLoc.birthPlace.trim(),
           latitude: resolvedLoc.latitude,
           longitude: resolvedLoc.longitude,
+          ...(typeof resolvedLoc.altitude === 'number' && Number.isFinite(resolvedLoc.altitude)
+            ? { altitude: Math.round(resolvedLoc.altitude) }
+            : {}),
           timezoneOffset: resolvedLoc.timezoneOffset,
         },
         drafts,
@@ -670,50 +699,39 @@ export function BatchIntakeView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Date of Birth *
-              </label>
-              <input
-                type="date"
+              <DateInputDDMMYYYY
+                label="Date of Birth"
                 required
                 value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                onChange={setBirthDate}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Time of Birth *
-              </label>
-              <input
-                type="time"
+              <TimeInputAmPm
+                label="Time of Birth"
                 required
                 value={birthTime}
-                onChange={(e) => setBirthTime(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                onChange={setBirthTime}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Anniversary Date (Optional)
-              </label>
-              <input
-                type="date"
+              <DateInputDDMMYYYY
+                label="Anniversary Date (Optional)"
                 value={anniversaryDate}
-                onChange={(e) => setAnniversaryDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                onChange={setAnniversaryDate}
               />
             </div>
-            <div className="sm:col-span-2 lg:col-span-1">
-              {/* Place of Birth Auto-Detection without manual Lat/Lon/UTC */}
-              <BirthPlacePicker
-                value={location}
-                birthDate={birthDate}
-                onChange={setLocation}
-              />
-            </div>
+          </div>
+
+          <div className="pt-1">
+            {/* Place of Birth via Google Maps Platform (Auto Latitude, Longitude, Altitude & Timezone) */}
+            <BirthPlacePicker
+              value={location}
+              birthDate={birthDate}
+              onChange={setLocation}
+            />
           </div>
         </div>
 

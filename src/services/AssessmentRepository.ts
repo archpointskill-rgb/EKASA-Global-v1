@@ -768,6 +768,7 @@ export class AssessmentRepository {
       birthPlace: string;
       latitude: number;
       longitude: number;
+      altitude?: number;
       timezoneOffset: number;
     },
     drafts: SkillVerificationRecord[],
@@ -795,6 +796,9 @@ export class AssessmentRepository {
       birthPlace: sanitizeString(input.birthPlace, VOLUMETRIC_LIMITS.BIRTH_PLACE_MAX),
       latitude: Number(input.latitude),
       longitude: Number(input.longitude),
+      ...(typeof input.altitude === 'number' && Number.isFinite(input.altitude)
+        ? { altitude: Math.max(-500, Math.min(9000, Math.round(input.altitude))) }
+        : {}),
       timezoneOffset: Number(input.timezoneOffset),
       stage: 'client_submitted',
       paymentStatus: 'pending',
@@ -873,6 +877,7 @@ export class AssessmentRepository {
       birthPlace: string;
       latitude: number;
       longitude: number;
+      altitude?: number;
       timezoneOffset: number;
     },
     actor: TeamMember
@@ -901,6 +906,9 @@ export class AssessmentRepository {
       birthPlace: sanitizeString(input.birthPlace, VOLUMETRIC_LIMITS.BIRTH_PLACE_MAX),
       latitude: Number(input.latitude),
       longitude: Number(input.longitude),
+      ...(typeof input.altitude === 'number' && Number.isFinite(input.altitude)
+        ? { altitude: Math.max(-500, Math.min(9000, Math.round(input.altitude))) }
+        : {}),
       timezoneOffset: Number(input.timezoneOffset),
       stage: 'onboarding_verified',
       paymentStatus: 'verified',
@@ -1456,6 +1464,7 @@ export class AssessmentRepository {
       birthPlace?: string;
       latitude?: number;
       longitude?: number;
+      altitude?: number;
       timezoneOffset?: number;
       anniversaryDate?: string;
       paymentStatus?: PaymentStatus;
@@ -1500,6 +1509,9 @@ export class AssessmentRepository {
       }
       if (patch.longitude !== undefined && Number.isFinite(Number(patch.longitude))) {
         updateFields.longitude = Math.max(-180, Math.min(180, Number(patch.longitude)));
+      }
+      if (patch.altitude !== undefined && Number.isFinite(Number(patch.altitude))) {
+        updateFields.altitude = Math.max(-500, Math.min(9000, Math.round(Number(patch.altitude))));
       }
       if (patch.timezoneOffset !== undefined && Number.isFinite(Number(patch.timezoneOffset))) {
         updateFields.timezoneOffset = Math.max(-12, Math.min(14, Number(patch.timezoneOffset)));

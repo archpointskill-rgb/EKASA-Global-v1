@@ -2,9 +2,20 @@ export interface ResolvedGeoPlace {
   placeLabel: string;
   latitude: number;
   longitude: number;
+  altitude?: number;
   timezoneOffset: number;
   timezoneName: string;
-  source: 'geocoding' | 'catalog';
+  source: 'google_maps' | 'geocoding' | 'catalog';
+}
+
+export interface GoogleMapsEnrichmentResult {
+  latitude: number;
+  longitude: number;
+  altitude?: number;
+  timezoneOffset: number;
+  timezoneName: string;
+  quotaExceeded?: boolean;
+  source: 'google_maps' | 'fallback';
 }
 
 const CITY_CATALOG: Array<{
@@ -80,6 +91,7 @@ export class GeoResolverService {
             country?: string;
             latitude: number;
             longitude: number;
+            elevation?: number;
             timezone?: string;
           }>;
         };
@@ -91,6 +103,9 @@ export class GeoResolverService {
               placeLabel: label,
               latitude: Number(r.latitude.toFixed(4)),
               longitude: Number(r.longitude.toFixed(4)),
+              ...(typeof r.elevation === 'number' && Number.isFinite(r.elevation)
+                ? { altitude: Math.round(r.elevation) }
+                : {}),
               timezoneOffset: computeTimezoneOffsetHours(tzName, birthDate),
               timezoneName: tzName,
               source: 'geocoding',
@@ -179,6 +194,149 @@ export class GeoResolverService {
       timezoneOffset: nearest.tzOffset,
       timezoneName: nearest.tzName,
       source: 'catalog',
+    };
+  }
+
+  /**
+   * Enriches Google Maps Place coordinates with Elevation (altitude in meters above sea level)
+   * and Time Zone offset using official Google Maps Platform REST APIs server-side (avoids CORS CF1).
+   * Docs:
+   * - https://developers.google.com/maps/documentation/elevation/overview?utm_campaign=gmp_mcp_codeassist_v1_aistudio
+   * - https://developers.google.com/maps/documentation/timezone/overview?utm_campaign=gmp_mcp_codeassist_v1_aistudio
+   */
+  public static async enrichCoordinatesWithGoogleMaps(
+    lat: number,
+    lon: number,
+    birthDate?: string
+  ): Promise<GoogleMapsEnrichmentResult> {
+    const apiKey = (
+      process.env.GOOGLE_MAPS_API_KEY ||
+      process.env.VITE_GOOGLE_MAPS_API_KEY ||
+      ''
+    ).trim();
+
+    let altitude: number | undefined;
+    let timezoneOffset: number | undefined;
+    let timezoneName = 'UTC';
+    let quotaExceeded = false;
+    let usedGoogleMaps = false;
+
+    const refTimestamp =
+      birthDate && /^\d{4}-\d{2}-\d{2}$/.test(birthDate)
+        ? Math.floor(new Date(`${birthDate}T12:00:00Z`).getTime() / 1000)
+        : Math.floor(Date.now() / 1000);
+
+    if (apiKey) {
+      const headers = {
+        'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+      };
+
+      const [elevRes, tzRes] = await Promise.allSettled([
+        (async () => {
+          const url = new URL('https://maps.googleapis.com/maps/api/elevation/json');
+          url.searchParams.set('locations', `${lat},${lon}`);
+          url.searchParams.set('key', apiKey);
+          url.searchParams.set('solution_id', 'gmp_mcp_codeassist_v1_aistudio');
+          const res = await fetch(url.toString(), {
+            headers,
+            signal: AbortSignal.timeout(5000),
+          });
+          if (res.status === 429) {
+            quotaExceeded = true;
+            return null;
+          }
+          const data = (await res.json()) as {
+            status?: string;
+            results?: Array<{ elevation?: number }>;
+            error?: { status?: string };
+          };
+          if (
+            data.status === 'OVER_QUERY_LIMIT' ||
+            data.status === 'OVER_DAILY_LIMIT' ||
+            data.error?.status === 'RESOURCE_EXHAUSTED'
+          ) {
+            quotaExceeded = true;
+            return null;
+          }
+          if (data.status === 'OK' && typeof data.results?.[0]?.elevation === 'number') {
+            return Math.round(data.results[0].elevation);
+          }
+          return null;
+        })(),
+        (async () => {
+          const url = new URL('https://maps.googleapis.com/maps/api/timezone/json');
+          url.searchParams.set('location', `${lat},${lon}`);
+          url.searchParams.set('timestamp', String(refTimestamp));
+          url.searchParams.set('key', apiKey);
+          url.searchParams.set('solution_id', 'gmp_mcp_codeassist_v1_aistudio');
+          const res = await fetch(url.toString(), {
+            headers,
+            signal: AbortSignal.timeout(5000),
+          });
+          if (res.status === 429) {
+            quotaExceeded = true;
+            return null;
+          }
+          const data = (await res.json()) as {
+            status?: string;
+            rawOffset?: number;
+            dstOffset?: number;
+            timeZoneId?: string;
+            error?: { status?: string };
+          };
+          if (
+            data.status === 'OVER_QUERY_LIMIT' ||
+            data.status === 'OVER_DAILY_LIMIT' ||
+            data.error?.status === 'RESOURCE_EXHAUSTED'
+          ) {
+            quotaExceeded = true;
+            return null;
+          }
+          if (
+            data.status === 'OK' &&
+            typeof data.rawOffset === 'number' &&
+            typeof data.dstOffset === 'number'
+          ) {
+            const totalHours = Number(((data.rawOffset + data.dstOffset) / 3600).toFixed(2));
+            return {
+              offset: totalHours,
+              tzName: data.timeZoneId || 'UTC',
+            };
+          }
+          return null;
+        })(),
+      ]);
+
+      if (elevRes.status === 'fulfilled' && elevRes.value !== null) {
+        altitude = elevRes.value;
+        usedGoogleMaps = true;
+      }
+      if (tzRes.status === 'fulfilled' && tzRes.value !== null) {
+        timezoneOffset = tzRes.value.offset;
+        timezoneName = tzRes.value.tzName;
+        usedGoogleMaps = true;
+      }
+    }
+
+    // Fallback timezone estimate if Time Zone API did not return a result
+    if (timezoneOffset === undefined) {
+      if (lon >= 68 && lon <= 97 && lat >= 6 && lat <= 37) {
+        timezoneOffset = 5.5;
+        timezoneName = 'Asia/Kolkata';
+      } else {
+        timezoneOffset = Math.round((lon / 15) * 2) / 2;
+        timezoneName = `UTC${timezoneOffset >= 0 ? '+' : ''}${timezoneOffset}`;
+      }
+    }
+
+    return {
+      latitude: Number(lat.toFixed(5)),
+      longitude: Number(lon.toFixed(5)),
+      ...(altitude !== undefined ? { altitude } : {}),
+      timezoneOffset,
+      timezoneName,
+      ...(quotaExceeded ? { quotaExceeded: true } : {}),
+      source: usedGoogleMaps ? 'google_maps' : 'fallback',
     };
   }
 }

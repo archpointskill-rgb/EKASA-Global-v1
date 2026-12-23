@@ -255,7 +255,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'clientCode', 'clientName', 'clientEmail', 'clientPhone', 'gender',
           'birthDate', 'anniversaryDate', 'birthTime', 'birthPlace', 'latitude',
-          'longitude', 'timezoneOffset', 'stage', 'paymentStatus', 'paymentRef',
+          'longitude', 'altitude', 'timezoneOffset', 'stage', 'paymentStatus', 'paymentRef',
           'onboardingVerified', 'deliveryStatus', 'ownerUid', 'ownerName',
           'assignedCounsellorUid', 'skillsConfirmedCount', 'coreHash',
           'reportNotes', 'counsellingNotes', 'counsellingSession',
@@ -275,6 +275,7 @@ service cloud.firestore {
         data.birthPlace is string && data.birthPlace.size() >= 1 && data.birthPlace.size() <= 120 &&
         data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
         data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        (!('altitude' in data) || (data.altitude is number && data.altitude >= -500 && data.altitude <= 9000)) &&
         data.timezoneOffset is number && data.timezoneOffset >= -12 && data.timezoneOffset <= 14 &&
         data.stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification', 'core_locked', 'finalized'] &&
         (!('paymentStatus' in data) || data.paymentStatus in ['pending', 'paid', 'verified']) &&
@@ -744,7 +745,7 @@ service cloud.firestore {
               (hasStaffRole(['it_processor']) || hasFeaturePermission('it_workbench')) && (
                 (incoming().diff(existing()).affectedKeys().hasOnly([
                   'clientName', 'clientEmail', 'clientPhone', 'gender', 'birthDate', 'anniversaryDate',
-                  'birthTime', 'birthPlace', 'latitude', 'longitude', 'timezoneOffset',
+                  'birthTime', 'birthPlace', 'latitude', 'longitude', 'altitude', 'timezoneOffset',
                   'paymentStatus', 'paymentRef', 'onboardingVerified', 'assignedCounsellorUid',
                   'deliveryStatus', 'counsellingNotes', 'reportNotes', 'stage', 'updatedAt'
                 ]) && incoming().stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification', 'core_locked', 'finalized']) ||

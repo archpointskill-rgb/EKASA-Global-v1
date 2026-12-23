@@ -75,6 +75,7 @@ export class LocalAssessmentStore {
       birthPlace: string;
       latitude: number;
       longitude: number;
+      altitude?: number;
       timezoneOffset: number;
     },
     actor: TeamMember
@@ -104,6 +105,9 @@ export class LocalAssessmentStore {
       birthPlace: input.birthPlace.trim().slice(0, VOLUMETRIC_LIMITS.BIRTH_PLACE_MAX),
       latitude: Number(input.latitude),
       longitude: Number(input.longitude),
+      ...(typeof input.altitude === 'number' && Number.isFinite(input.altitude)
+        ? { altitude: Math.round(input.altitude) }
+        : {}),
       timezoneOffset: Number(input.timezoneOffset),
       stage: 'onboarding_verified',
       paymentStatus: 'verified',
@@ -212,6 +216,7 @@ export class LocalAssessmentStore {
       birthPlace: string;
       latitude: number;
       longitude: number;
+      altitude?: number;
       timezoneOffset: number;
       stage: Extract<AssessmentStage, 'intake' | 'skill_verification'>;
     },

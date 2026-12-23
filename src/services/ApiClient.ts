@@ -31,9 +31,20 @@ export interface ResolvedGeoMatch {
   placeLabel: string;
   latitude: number;
   longitude: number;
+  altitude?: number;
   timezoneOffset: number;
   timezoneName: string;
-  source: 'geocoding' | 'catalog';
+  source: 'google_maps' | 'geocoding' | 'catalog';
+}
+
+export interface EnrichedGeoCoordinates {
+  latitude: number;
+  longitude: number;
+  altitude?: number;
+  timezoneOffset: number;
+  timezoneName: string;
+  quotaExceeded?: boolean;
+  source: 'google_maps' | 'fallback';
 }
 
 export class ApiClient {
@@ -109,6 +120,22 @@ export class ApiClient {
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Location detection failed.');
     return json.resolved;
+  }
+
+  public static async enrichBirthCoordinates(
+    lat: number,
+    lon: number,
+    birthDate?: string
+  ): Promise<EnrichedGeoCoordinates> {
+    const qs = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+    if (birthDate) qs.set('date', birthDate);
+    const res = await fetch(`/api/geo/google-enrich?${qs.toString()}`);
+    const json = await res.json();
+    if (res.status === 429 || json?.enriched?.quotaExceeded) {
+      window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+    }
+    if (!res.ok) throw new Error(json.error || 'Coordinate enrichment failed.');
+    return json.enriched;
   }
 
   public static async parseGeniusInsightsReport(params: {

@@ -31,6 +31,8 @@ import {
 import { AssessmentRepository } from '../services/AssessmentRepository';
 import { GoogleWorkspaceService } from '../services/GoogleWorkspaceService';
 import { getCachedWorkspaceAccessToken } from '../services/firebase';
+import { DateInputDDMMYYYY } from './DateInputDDMMYYYY';
+import { formatDateDDMMYYYY } from '../utils/dateTimeFormat';
 import {
   addDaysIsoDate,
   buildDailySummaryWhatsAppText,
@@ -932,13 +934,13 @@ export function NotificationsView({
                         <td className="py-3 px-4 whitespace-nowrap">
                           {isEditing ? (
                             <div className="space-y-1.5">
-                              <input
-                                type="date"
+                              <DateInputDDMMYYYY
                                 value={prDraft.nextFollowUpDate}
-                                onChange={(e) =>
-                                  setPrDraft((d) => ({ ...d, nextFollowUpDate: e.target.value }))
+                                onChange={(iso) =>
+                                  setPrDraft((d) => ({ ...d, nextFollowUpDate: iso }))
                                 }
-                                className="px-2 py-1 text-xs font-mono border border-slate-300 rounded"
+                                compact
+                                showPreview={false}
                               />
                               <input
                                 type="text"
@@ -950,7 +952,7 @@ export function NotificationsView({
                             </div>
                           ) : (
                             <span className="text-xs font-mono text-slate-600 tabular-nums">
-                              {client.nextFollowUpDate || '—'}
+                              {client.nextFollowUpDate ? formatDateDDMMYYYY(client.nextFollowUpDate) : '—'}
                             </span>
                           )}
                         </td>

@@ -51,9 +51,9 @@ const SECTION_TOGGLES: Array<{
   { key: 'includeIeacs', label: 'IEACS Quotients', pagesHint: '1 page (14)' },
   { key: 'includeHandwriting', label: 'Handwriting Analysis', pagesHint: '1 page (15)' },
   { key: 'includeAstrologyAndNumerology', label: 'Dasha, Phase & Numerology', pagesHint: '3 pages (16–18)' },
-  { key: 'includeChakras', label: '7 Chakras Assessment', pagesHint: '1 page (19)' },
-  { key: 'includeGrowthAndLifeStory', label: 'Growth, Career & Word Picture', pagesHint: '3 pages (20–22)' },
-  { key: 'includeNotes', label: 'Counsellor Notes Page', pagesHint: '1 page (23)' },
+  { key: 'includeChakras', label: '7 Chakras Assessment', pagesHint: '1 page (optional)' },
+  { key: 'includeGrowthAndLifeStory', label: 'Growth, Career & Word Picture', pagesHint: '3 pages (19–21)' },
+  { key: 'includeNotes', label: 'Counsellor Notes Page', pagesHint: '1 page (22)' },
 ];
 
 export function DynamicReportBuilderPanel({

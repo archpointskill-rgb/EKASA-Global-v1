@@ -3,6 +3,11 @@ import { ApiClient } from './ApiClient';
 import { AudioAnalyzer } from './AudioAnalyzer';
 import { AssessmentRepository } from './AssessmentRepository';
 import { compressImageFile } from '../utils/imageCompression';
+import {
+  parseStrictDDMMYYYY,
+  parseTime24To12,
+  to24HourTime,
+} from '../utils/dateTimeFormat';
 import type {
   AssessmentMediaRecord,
   BirdType,
@@ -240,31 +245,19 @@ export function extractDriveFileId(url: string): string | null {
 export function normalizeBirthDate(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '1995-01-01';
-  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-    return trimmed.slice(0, 10);
-  }
-  const dmy = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
-  if (dmy) {
-    const p1 = Number(dmy[1]);
-    const p2 = Number(dmy[2]);
-    const yyyy = dmy[3];
-    // Assume DD/MM/YYYY unless second segment > 12 (US MM/DD/YYYY)
-    let dd = p1;
-    let mm = p2;
-    if (p2 > 12 && p1 <= 12) {
-      mm = p1;
-      dd = p2;
+  const strict = parseStrictDDMMYYYY(trimmed);
+  if (strict) return strict;
+  // Support Google Sheets numeric serial dates (days since 1899-12-30)
+  if (/^\d{4,5}(\.\d+)?$/.test(trimmed)) {
+    const serial = Math.floor(Number(trimmed));
+    if (serial > 1000 && serial < 100000) {
+      const utcMs = Date.UTC(1899, 11, 30) + serial * 86400000;
+      const d = new Date(utcMs);
+      const yyyy = d.getUTCFullYear();
+      const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
     }
-    if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
-      return `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
-    }
-  }
-  const parsed = new Date(trimmed);
-  if (!Number.isNaN(parsed.getTime())) {
-    const yyyy = parsed.getFullYear();
-    const mm = String(parsed.getMonth() + 1).padStart(2, '0');
-    const dd = String(parsed.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
   }
   return '1995-01-01';
 }
@@ -272,14 +265,16 @@ export function normalizeBirthDate(raw: string): string {
 export function normalizeBirthTime(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '09:00';
-  const ampm = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
-  if (ampm) {
-    let hh = Number(ampm[1]);
-    const mm = Number(ampm[2]);
-    const mer = ampm[3].toUpperCase();
-    if (mer === 'PM' && hh < 12) hh += 12;
-    if (mer === 'AM' && hh === 12) hh = 0;
-    return `${String(Math.min(23, hh)).padStart(2, '0')}:${String(Math.min(59, mm)).padStart(2, '0')}`;
+  // Support AM/PM and 24-hour time formats
+  if (/^\d{1,2}:\d{2}(:\d{2})?(\s*(am|pm))?$/i.test(trimmed)) {
+    const { hour12, minute, meridiem } = parseTime24To12(trimmed);
+    return to24HourTime(hour12, minute, meridiem);
+  }
+  // Support embedded time string inside longer text
+  const ampmMatch = trimmed.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)/i);
+  if (ampmMatch) {
+    const { hour12, minute, meridiem } = parseTime24To12(`${ampmMatch[1]}:${ampmMatch[2]} ${ampmMatch[3]}`);
+    return to24HourTime(hour12, minute, meridiem);
   }
   const h24 = trimmed.match(/(\d{1,2}):(\d{2})/);
   if (h24) {

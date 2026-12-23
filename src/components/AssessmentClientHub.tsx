@@ -27,6 +27,10 @@ import type {
   TeamMember,
 } from '../types/ekasa';
 import { AssessmentRepository } from '../services/AssessmentRepository';
+import { DateInputDDMMYYYY } from './DateInputDDMMYYYY';
+import { TimeInputAmPm } from './TimeInputAmPm';
+import { BirthPlacePicker } from './BirthPlacePicker';
+import { formatDateDDMMYYYY, formatTime12Hour } from '../utils/dateTimeFormat';
 
 interface AssessmentClientHubProps {
   assessments: ClientAssessment[];
@@ -79,6 +83,7 @@ export function AssessmentClientHub({
   const [birthPlace, setBirthPlace] = useState('');
   const [latitude, setLatitude] = useState('26.9124');
   const [longitude, setLongitude] = useState('75.7873');
+  const [altitude, setAltitude] = useState('');
   const [timezoneOffset, setTimezoneOffset] = useState('5.5');
   const [anniversaryDate, setAnniversaryDate] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('pending');
@@ -100,6 +105,9 @@ export function AssessmentClientHub({
     setBirthPlace(selectedAssessment.birthPlace || '');
     setLatitude(String(selectedAssessment.latitude ?? 26.9124));
     setLongitude(String(selectedAssessment.longitude ?? 75.7873));
+    setAltitude(
+      typeof selectedAssessment.altitude === 'number' ? String(selectedAssessment.altitude) : ''
+    );
     setTimezoneOffset(String(selectedAssessment.timezoneOffset ?? 5.5));
     setAnniversaryDate(selectedAssessment.anniversaryDate || '');
     setPaymentStatus(selectedAssessment.paymentStatus || 'pending');
@@ -162,6 +170,9 @@ export function AssessmentClientHub({
           birthPlace: birthPlace.trim(),
           latitude: Number(latitude),
           longitude: Number(longitude),
+          ...(altitude.trim() !== '' && Number.isFinite(Number(altitude))
+            ? { altitude: Math.round(Number(altitude)) }
+            : {}),
           timezoneOffset: Number(timezoneOffset),
           anniversaryDate: anniversaryDate.trim(),
           paymentStatus,
@@ -280,7 +291,7 @@ export function AssessmentClientHub({
                         </span>
                       </div>
                       <div className="text-[11px] font-mono text-slate-500">
-                        {item.clientCode} · {item.birthDate}
+                        {item.clientCode} · {formatDateDDMMYYYY(item.birthDate)}
                       </div>
                       <div className="text-xs text-slate-600 truncate">
                         {item.clientEmail || item.clientPhone || item.birthPlace}
@@ -519,7 +530,7 @@ export function AssessmentClientHub({
                 <div className="text-slate-600">
                   Gender: <strong className="capitalize">{selectedAssessment.gender}</strong>
                   {selectedAssessment.anniversaryDate && (
-                    <> · Anniversary: <strong>{selectedAssessment.anniversaryDate}</strong></>
+                    <> · Anniversary: <strong>{formatDateDDMMYYYY(selectedAssessment.anniversaryDate)}</strong></>
                   )}
                 </div>
               </div>
@@ -531,7 +542,8 @@ export function AssessmentClientHub({
                 <div className="text-slate-800 flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-slate-400" />
                   <span>
-                    {selectedAssessment.birthDate} at {selectedAssessment.birthTime}
+                    {formatDateDDMMYYYY(selectedAssessment.birthDate)} at{' '}
+                    {formatTime12Hour(selectedAssessment.birthTime)}
                   </span>
                 </div>
                 <div className="text-slate-800 flex items-center gap-1.5">
@@ -539,7 +551,11 @@ export function AssessmentClientHub({
                   <span>{selectedAssessment.birthPlace}</span>
                 </div>
                 <div className="text-[11px] font-mono text-slate-500">
-                  Lat {selectedAssessment.latitude} · Lon {selectedAssessment.longitude} · UTC
+                  Lat {selectedAssessment.latitude} · Lon {selectedAssessment.longitude}
+                  {typeof selectedAssessment.altitude === 'number'
+                    ? ` · Alt ${Math.round(selectedAssessment.altitude)}m`
+                    : ''}{' '}
+                  · UTC
                   {selectedAssessment.timezoneOffset >= 0 ? '+' : ''}
                   {selectedAssessment.timezoneOffset}
                 </div>
@@ -613,40 +629,55 @@ export function AssessmentClientHub({
                   <option value="other">Other</option>
                 </select>
               </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Birth Date</label>
-                <input
-                  type="date"
+              <div className="sm:col-span-2">
+                <DateInputDDMMYYYY
+                  label="Date of Birth"
+                  required
+                  compact
                   value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  onChange={setBirthDate}
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Birth Time (HH:MM)</label>
-                <input
-                  type="text"
+                <TimeInputAmPm
+                  label="Time of Birth"
+                  required
+                  compact
                   value={birthTime}
-                  onChange={(e) => setBirthTime(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  onChange={setBirthTime}
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Birth Place</label>
-                <input
-                  type="text"
-                  value={birthPlace}
-                  onChange={(e) => setBirthPlace(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
-                />
-              </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Anniversary Date</label>
-                <input
-                  type="date"
+                <DateInputDDMMYYYY
+                  label="Anniversary Date"
+                  compact
                   value={anniversaryDate}
-                  onChange={(e) => setAnniversaryDate(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  onChange={setAnniversaryDate}
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-4">
+                <BirthPlacePicker
+                  value={{
+                    birthPlace,
+                    latitude: Number(latitude) || 26.9124,
+                    longitude: Number(longitude) || 75.7873,
+                    altitude: altitude.trim() !== '' && Number.isFinite(Number(altitude))
+                      ? Number(altitude)
+                      : undefined,
+                    timezoneOffset: Number(timezoneOffset) || 5.5,
+                  }}
+                  birthDate={birthDate}
+                  onChange={(loc) => {
+                    setBirthPlace(loc.birthPlace);
+                    setLatitude(String(loc.latitude));
+                    setLongitude(String(loc.longitude));
+                    setAltitude(
+                      typeof loc.altitude === 'number' && Number.isFinite(loc.altitude)
+                        ? String(Math.round(loc.altitude))
+                        : ''
+                    );
+                    setTimezoneOffset(String(loc.timezoneOffset));
+                  }}
                 />
               </div>
               <div>
@@ -666,6 +697,17 @@ export function AssessmentClientHub({
                   step="0.0001"
                   value={longitude}
                   onChange={(e) => setLongitude(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Altitude (m)</label>
+                <input
+                  type="number"
+                  step="1"
+                  value={altitude}
+                  onChange={(e) => setAltitude(e.target.value)}
+                  placeholder="Auto from Maps"
                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
                 />
               </div>

@@ -496,6 +496,7 @@ export interface ClientAssessment {
   birthPlace: string;
   latitude: number;
   longitude: number;
+  altitude?: number;
   timezoneOffset: number;
   stage: AssessmentStage;
   paymentStatus?: PaymentStatus;
@@ -905,7 +906,7 @@ export const DEFAULT_REPORT_PAGE_CONFIG: DynamicReportPageConfig = {
   includeIeacs: true,
   includeHandwriting: true,
   includeAstrologyAndNumerology: true,
-  includeChakras: true,
+  includeChakras: false,
   includeGrowthAndLifeStory: true,
   includeNotes: true,
   customPages: [],

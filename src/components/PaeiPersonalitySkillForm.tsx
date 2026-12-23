@@ -22,6 +22,7 @@ import {
   type PaeiRawAnswers,
 } from '../../shared/paeiPersonalityModel';
 import type { BirdType } from '../types/ekasa';
+import { computeAgeYearsFromIso } from '../utils/dateTimeFormat';
 
 interface PaeiPersonalitySkillFormProps {
   clientName: string;
@@ -41,14 +42,7 @@ const LIKERT_OPTIONS: Array<{ score: number; label: string; short: string }> = [
 ];
 
 function computeAgeFromDob(birthDate?: string): number | null {
-  if (!birthDate) return null;
-  const parsed = new Date(birthDate);
-  if (Number.isNaN(parsed.getTime())) return null;
-  const now = new Date();
-  let age = now.getFullYear() - parsed.getFullYear();
-  const m = now.getMonth() - parsed.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < parsed.getDate())) age -= 1;
-  return age;
+  return computeAgeYearsFromIso(birthDate);
 }
 
 /**

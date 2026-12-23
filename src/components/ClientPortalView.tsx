@@ -43,6 +43,7 @@ export function ClientPortalView({
       birthPlace: string;
       latitude: number;
       longitude: number;
+      altitude?: number;
       timezoneOffset: number;
     };
     drafts: SkillVerificationRecord[];

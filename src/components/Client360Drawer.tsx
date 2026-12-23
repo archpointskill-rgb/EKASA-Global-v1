@@ -30,6 +30,8 @@ import type {
   TeamMember,
 } from '../types/ekasa';
 import { AssessmentRepository } from '../services/AssessmentRepository';
+import { DateInputDDMMYYYY } from './DateInputDDMMYYYY';
+import { formatDateDDMMYYYY, formatTime12Hour } from '../utils/dateTimeFormat';
 import {
   buildClientStatusUrl,
   buildOnboardingWhatsAppMessage,
@@ -264,7 +266,9 @@ export function Client360Drawer({
               {assessment.clientName}
             </h2>
             <p className="text-xs text-slate-500 truncate">
-              {assessment.birthDate} {assessment.birthTime} · {assessment.birthPlace}
+              {formatDateDDMMYYYY(assessment.birthDate)} {formatTime12Hour(assessment.birthTime)} ·{' '}
+              {assessment.birthPlace}
+              {typeof assessment.altitude === 'number' ? ` (${Math.round(assessment.altitude)}m)` : ''}
             </p>
           </div>
           <button
@@ -406,12 +410,13 @@ export function Client360Drawer({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Anniversary Date</label>
-                    <input
-                      type="date"
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Anniversary Date (DD/MM/YYYY)
+                    </label>
+                    <DateInputDDMMYYYY
                       value={anniversaryDate}
-                      onChange={(e) => setAnniversaryDate(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                      onChange={setAnniversaryDate}
+                      showPreview={false}
                     />
                   </div>
                 </div>

@@ -22,6 +22,7 @@ import type {
   TeamMember,
 } from '../types/ekasa';
 import { AssessmentRepository } from '../services/AssessmentRepository';
+import { formatDateDDMMYYYY, formatTime12Hour } from '../utils/dateTimeFormat';
 
 interface AssessmentsListViewProps {
   assessments: ClientAssessment[];
@@ -186,8 +187,8 @@ export function AssessmentsListView({
           a.clientEmail || '',
           a.clientPhone || '',
           a.gender,
-          a.birthDate,
-          a.birthTime,
+          formatDateDDMMYYYY(a.birthDate),
+          formatTime12Hour(a.birthTime),
           a.birthPlace,
           STAGE_LABEL[a.stage],
           a.paymentStatus || 'pending',
@@ -569,7 +570,7 @@ export function AssessmentsListView({
                         </td>
                         <td className="py-3 px-3 text-xs text-slate-600">
                           <div className="font-mono tabular-nums">
-                            {item.birthDate} {item.birthTime}
+                            {formatDateDDMMYYYY(item.birthDate)} {formatTime12Hour(item.birthTime)}
                           </div>
                           <div className="text-slate-500 truncate max-w-[180px]">
                             {item.birthPlace}

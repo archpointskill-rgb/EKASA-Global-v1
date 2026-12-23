@@ -19,6 +19,7 @@ import type {
   TeamMember,
 } from '../types/ekasa';
 import { AssessmentRepository } from '../services/AssessmentRepository';
+import { DateInputDDMMYYYY } from './DateInputDDMMYYYY';
 import {
   addDaysIsoDate,
   buildLeadIntakeLinkWhatsAppMessage,
@@ -375,12 +376,14 @@ export function LeadsDeskPanel({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Next Follow-Up</label>
-              <input
-                type="date"
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Next Follow-Up (DD/MM/YYYY)
+              </label>
+              <DateInputDDMMYYYY
                 value={nextFollowUpDate}
-                onChange={(e) => setNextFollowUpDate(e.target.value)}
-                className="w-full px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-md"
+                onChange={setNextFollowUpDate}
+                compact
+                showPreview={false}
               />
             </div>
 

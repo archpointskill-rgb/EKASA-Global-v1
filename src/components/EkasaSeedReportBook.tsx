@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Upload } from 'lucide-react';
+import { Globe, Mail, MapPin, Phone, Upload } from 'lucide-react';
 import {
   BIRD_ARCHETYPE_PROFILES,
   DEFAULT_REPORT_BRAND_CONFIG,
@@ -18,6 +18,7 @@ import {
   PAEI_ROLE_GUIDES,
   PAEI_ROLE_ORDER,
 } from '../../shared/paeiPersonalityModel';
+import { formatDateReadable, parseIsoDateParts } from '../utils/dateTimeFormat';
 import eagleBirdImg from '../assets/images/bird_eagle_emblem_1797682543064.jpg';
 import peacockBirdImg from '../assets/images/bird_peacock_emblem_1797682544470.jpg';
 import doveBirdImg from '../assets/images/bird_dove_emblem_1797682546362.jpg';
@@ -300,28 +301,75 @@ function getFirstName(fullName: string): string {
 
 function formatReadableDate(dateInput?: string): string {
   if (!dateInput) return '—';
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(dateInput)
-    ? new Date(`${dateInput}T00:00:00`)
-    : new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return dateInput;
-  const day = d.getDate();
-  const month = d.toLocaleString('en-US', { month: 'long' });
-  return `${day} ${month} ${d.getFullYear()}`;
+  // If ISO timestamp (e.g. calculatedAtIso), extract YYYY-MM-DD prefix first
+  const isoDay = dateInput.trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoDay)) {
+    return formatDateReadable(isoDay);
+  }
+  return formatDateReadable(dateInput);
 }
 
 function computeDestinyMathBreakdown(birthDate: string, lifePathNumber: number): string {
-  const digits = birthDate.replace(/\D/g, '');
-  if (digits.length !== 8) return `Life Path Number: ${lifePathNumber}`;
-  // Format DDMMYYYY from YYYYMMDD
-  const y = digits.slice(0, 4);
-  const m = digits.slice(4, 6);
-  const d = digits.slice(6, 8);
-  const ordered = `${d}${m}${y}`.split('').map(Number);
+  const parts = parseIsoDateParts(birthDate);
+  if (!parts) return `Life Path Number: ${lifePathNumber}`;
+  const ordered = `${String(parts.day).padStart(2, '0')}${String(parts.month).padStart(2, '0')}${String(parts.year).padStart(4, '0')}`
+    .split('')
+    .map(Number);
   const sum = ordered.reduce((a, b) => a + b, 0);
   if (sum < 10) return `${ordered.join(' + ')} = ${sum}`;
   const step2 = String(sum).split('').map(Number);
   const finalVal = step2.reduce((a, b) => a + b, 0);
   return `${ordered.join(' + ')} = ${sum} → ${step2.join(' + ')} = ${finalVal}`;
+}
+
+const VIMSHOTTARI_CYCLE: Array<{ planet: string; years: number }> = [
+  { planet: 'Ketu', years: 7 },
+  { planet: 'Venus', years: 20 },
+  { planet: 'Sun', years: 6 },
+  { planet: 'Moon', years: 10 },
+  { planet: 'Mars', years: 7 },
+  { planet: 'Rahu', years: 18 },
+  { planet: 'Jupiter', years: 16 },
+  { planet: 'Saturn', years: 19 },
+  { planet: 'Mercury', years: 17 },
+];
+
+const SHORT_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function formatYearMonth(decimalYear: number): string {
+  const yr = Math.floor(decimalYear);
+  const monthIdx = Math.min(11, Math.max(0, Math.floor((decimalYear - yr) * 12)));
+  return `${SHORT_MONTH_NAMES[monthIdx]} ${yr}`;
+}
+
+function computeCurrentAntardasha(
+  activeDasha?: { planet: string; startYear: number; endYear: number }
+): { planet: string; rangeLabel: string } | null {
+  if (!activeDasha) return null;
+  const startIdx = VIMSHOTTARI_CYCLE.findIndex(
+    (entry) => entry.planet.toLowerCase() === activeDasha.planet.trim().toLowerCase()
+  );
+  if (startIdx < 0) return null;
+  const now = new Date();
+  const nowDec = now.getFullYear() + now.getMonth() / 12;
+  const totalSpan = Math.max(1, activeDasha.endYear - activeDasha.startYear);
+  let cursor = activeDasha.startYear;
+  for (let offset = 0; offset < VIMSHOTTARI_CYCLE.length; offset++) {
+    const sub = VIMSHOTTARI_CYCLE[(startIdx + offset) % VIMSHOTTARI_CYCLE.length];
+    const subSpan = (totalSpan * sub.years) / 120;
+    const subEnd = cursor + subSpan;
+    if (nowDec <= subEnd || offset === VIMSHOTTARI_CYCLE.length - 1) {
+      return {
+        planet: sub.planet,
+        rangeLabel: `Approximately ${formatYearMonth(cursor)} to ${formatYearMonth(subEnd)}`,
+      };
+    }
+    cursor = subEnd;
+  }
+  return null;
 }
 
 function GoldFlourishCorner({ className = '' }: { className?: string }) {
@@ -481,7 +529,7 @@ function CrimsonOliveBranches({ flip = false }: { flip?: boolean }) {
   );
 }
 
-function EkasaFlowerDiagram() {
+function EkasaFlowerDiagram({ includeChakras = false }: { includeChakras?: boolean }) {
   const nodes: Array<{ label: string[]; color: string; angleDeg: number }> = [
     { label: ['Personality', 'Type'], color: '#F97316', angleDeg: -90 },
     { label: ['Personality', 'Trait'], color: '#4ADE80', angleDeg: -60 },
@@ -493,7 +541,13 @@ function EkasaFlowerDiagram() {
     { label: ['Subjective', 'Skills'], color: '#BE3455', angleDeg: 120 },
     { label: ["IEAC'S", 'Analysis'], color: '#0EA5E9', angleDeg: 150 },
     { label: ['Handwriting', 'Analysis'], color: '#B93C3C', angleDeg: 180 },
-    { label: ['Astrology,', 'Numerology,', 'Chakra'], color: '#9D7A6E', angleDeg: 210 },
+    {
+      label: includeChakras
+        ? ['Astrology,', 'Numerology,', 'Chakra']
+        : ['Astrology &', 'Numerology'],
+      color: '#9D7A6E',
+      angleDeg: 210,
+    },
     { label: ['Life Story', '& Word', 'Picture'], color: '#D97706', angleDeg: 240 },
   ];
 
@@ -804,6 +858,7 @@ export function EkasaSeedReportBook({
   const activeDasha =
     coreData.dashaTimeline.find((d) => currentYear >= d.startYear && currentYear <= d.endYear) ||
     coreData.dashaTimeline[0];
+  const activeAntardasha = computeCurrentAntardasha(activeDasha);
   const moonPos = coreData.astrologySummary.planetaryPositions?.find((p) =>
     p.body.toLowerCase().includes('moon')
   );
@@ -813,7 +868,7 @@ export function EkasaSeedReportBook({
 
   // Numerology (Page 18)
   const num = coreData.numerology;
-  const destinyFormula = computeDestinyMathBreakdown(assessment.birthDate, num.lifePathNumber);
+  void computeDestinyMathBreakdown(assessment.birthDate, num.lifePathNumber);
 
   // Chakras (Page 19)
   const chakraProvided = Boolean(coreData.chakraProvided && coreData.chakraCenters && coreData.chakraCenters.length === 7);
@@ -925,7 +980,7 @@ export function EkasaSeedReportBook({
             </p>
 
             <div className="mt-4 w-full flex justify-center">
-              <EkasaFlowerDiagram />
+              <EkasaFlowerDiagram includeChakras={layout.includeChakras && chakraProvided} />
             </div>
           </div>
         </ParchmentPage>
@@ -1163,18 +1218,18 @@ export function EkasaSeedReportBook({
             {/* Twin Birds Perched on Branch */}
             <div className="relative flex flex-col items-center mt-4">
               <div className="flex items-end justify-center gap-8 relative z-10">
-                <div className="w-[152px] h-[152px] rounded-full overflow-hidden border border-[#E7D8B6] bg-[#FDF8EE]">
+                <div className="w-[152px] h-[152px] rounded-2xl overflow-hidden bg-[#FDF8EE]">
                   <img
                     src={EKASA_BIRD_ARTWORK[primaryBird]}
                     alt={primaryName}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain mix-blend-multiply"
                   />
                 </div>
-                <div className="w-[152px] h-[152px] rounded-full overflow-hidden border border-[#E7D8B6] bg-[#FDF8EE]">
+                <div className="w-[152px] h-[152px] rounded-2xl overflow-hidden bg-[#FDF8EE]">
                   <img
                     src={EKASA_BIRD_ARTWORK[secondaryBird]}
                     alt={secondaryName}
-                    className="w-full h-full object-cover -scale-x-100"
+                    className="w-full h-full object-contain mix-blend-multiply -scale-x-100"
                   />
                 </div>
               </div>
@@ -1268,12 +1323,10 @@ export function EkasaSeedReportBook({
               <div className="w-4 h-[230px] border-y-2 border-r-2 border-slate-400 rounded-r-md" />
               <div className="w-3 h-[2px] bg-slate-400" />
               <div
-                className="px-4 py-5 rounded-xl text-white text-center text-[13.5px] font-sans font-bold leading-snug shrink-0 shadow-sm"
+                className="px-6 py-5 rounded-2xl text-white text-center text-[15px] font-sans font-bold leading-snug shrink-0 shadow-sm min-w-[162px]"
                 style={{ backgroundColor: '#8A1219' }}
               >
                 {pairLabel}
-                <br />
-                Personality
                 {paeiMatchesMain && paei && (
                   <div className="mt-1 text-[11px] font-mono tracking-wider text-[#FDE68A]">
                     {paei.letterCode}
@@ -1315,7 +1368,7 @@ export function EkasaSeedReportBook({
               </div>
               <div>
                 <div className="rounded-full py-1.5 px-4 text-white text-[13px] font-sans font-semibold bg-[#5CA22D]">
-                  Grows Further By
+                  Growth Areas
                 </div>
                 <div className="mt-1.5 text-[12px] font-sans text-[#231D1C] leading-snug">
                   {paeiMatchesMain && paei ? (
@@ -2546,21 +2599,17 @@ export function EkasaSeedReportBook({
               <div>
                 Moon in {coreData.astrologySummary.moonSign}
                 {moonDegStr ? ` (about ${moonDegStr})` : ''}, {coreData.astrologySummary.nakshatra}{' '}
-                Nakshatra, Pada {coreData.astrologySummary.nakshatraPada}
+                Nakshatra, Pada {coreData.astrologySummary.nakshatraPada || 1}
               </div>
               <div>
-                Current period (as of {assessmentDateFormatted}):{' '}
+                Current period:{' '}
                 {activeDasha ? `${activeDasha.planet} Mahadasha` : 'Active Mahadasha'}
+                {activeAntardasha ? `, ${activeAntardasha.planet} Antardasha` : ''}
               </div>
             </div>
-
-            <p className="mt-3 text-[11.5px] italic text-[#4B4440] max-w-[500px] mx-auto">
-              The following interpretations are traditional astrology themes for reflection, rather
-              than established personality findings or guaranteed predictions.
-            </p>
           </div>
 
-          <div className="space-y-5 mt-3">
+          <div className="space-y-5 mt-4">
             {/* Characteristics Sky-Blue Card */}
             <div className="rounded-[22px] px-8 py-6" style={{ backgroundColor: '#DFF0FE' }}>
               <h3 className="text-center text-[18px] font-bold mb-3" style={{ color: '#8A1219' }}>
@@ -2604,8 +2653,7 @@ export function EkasaSeedReportBook({
                 </div>
                 {activeDasha && (
                   <div>
-                    Approximately {activeDasha.startYear} to {activeDasha.endYear} (Age{' '}
-                    {activeDasha.startAge}–{activeDasha.endAge})
+                    Approximately {activeDasha.startYear} to {activeDasha.endYear}
                   </div>
                 )}
                 <p className="pt-1">
@@ -2613,6 +2661,14 @@ export function EkasaSeedReportBook({
                   <strong>{activeDasha?.theme || 'purposeful inner growth'}</strong>. A constructive
                   focus is to {activeDasha?.focusGuidance?.toLowerCase() || 'align daily action with clarity and wellbeing'}.
                 </p>
+                {activeDasha && activeAntardasha && (
+                  <div className="pt-1.5">
+                    <div>
+                      Current Antardasha: {activeDasha.planet} / {activeAntardasha.planet}
+                    </div>
+                    <div>{activeAntardasha.rangeLabel}</div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2644,22 +2700,13 @@ export function EkasaSeedReportBook({
             </div>
 
             <div
-              className="text-[54px] font-sans font-bold leading-none mt-3 tabular-nums"
+              className="text-[58px] font-sans font-bold leading-none mt-3 tabular-nums"
               style={{ color: '#8A1219' }}
             >
               {num.birthNumber} / {num.lifePathNumber}
             </div>
 
-            <div className="text-[17px] font-bold text-[#141110] mt-2">{num.coreArchetype}</div>
-
-            <div className="text-[11.5px] font-sans text-[#2C2422] mt-1.5 leading-snug">
-              <div>Date of Birth: {dobFormatted}</div>
-              <div>Psychic Number: {num.birthNumber}</div>
-              <div>Destiny Number: {destinyFormula}</div>
-              <div className="text-[#4B4440]">
-                The descriptions below are traditional numerology themes for reflection.
-              </div>
-            </div>
+            <div className="text-[17px] font-bold text-[#141110] mt-3 mb-2">{num.coreArchetype}</div>
           </div>
 
           <table
@@ -3138,7 +3185,7 @@ export function EkasaSeedReportBook({
       </ParchmentPage>
       )}
 
-      {/* ==================== PAGE 24: CRIMSON BACK COVER ==================== */}
+      {/* ==================== BACK COVER: CRIMSON ARCH POINT WELLNESS ==================== */}
       {layout.includeBrandPages && (
         <section
           id="report-page-24"
@@ -3150,6 +3197,35 @@ export function EkasaSeedReportBook({
             alt="EKASA Back Cover — Arch Point Wellness Jaipur"
             className="w-full h-full object-cover select-none"
           />
+          {/* Updated official contact bar matching attached PDF back cover (contact@ekasa.in) */}
+          <div
+            className="absolute inset-x-[12mm] bottom-[10mm] py-2.5 px-4 flex flex-col items-center justify-center gap-1.5 text-white font-sans text-[13px]"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(108,10,16,0.92) 0%, #6C0A10 20%, #6C0A10 100%)',
+            }}
+          >
+            <div className="flex items-center justify-center gap-1.5 text-center leading-tight">
+              <MapPin className="w-3.5 h-3.5 text-white shrink-0" />
+              <span>
+                Plot No. 92/ 64, Patel Marg, Sector 9, Mansarovar Jaipur, Rajasthan, 302020
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-5 leading-tight">
+              <span className="inline-flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-white shrink-0" />
+                <span>www.ekasa.life</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-white shrink-0" />
+                <span>contact@ekasa.in</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-white shrink-0" />
+                <span>9694300555</span>
+              </span>
+            </div>
+          </div>
         </section>
       )}
     </div>

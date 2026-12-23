@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  computeAgeYearsFromIso,
+  formatDateDDMMYYYY,
+  formatTime12Hour,
+} from '../utils/dateTimeFormat';
+import {
   CheckCircle2,
   CircleDot,
   Lock,
@@ -551,13 +556,8 @@ function SkillWorkbenchInner({
       });
     } else {
       let defaultAgeGroup: 'adult' | 'student_under_18' = 'adult';
-      if (assessment.birthDate) {
-        const dob = new Date(assessment.birthDate);
-        if (!Number.isNaN(dob.getTime())) {
-          const age = Math.floor((Date.now() - dob.getTime()) / (365.25 * 24 * 3600 * 1000));
-          if (age >= 0 && age < 18) defaultAgeGroup = 'student_under_18';
-        }
-      }
+      const age = computeAgeYearsFromIso(assessment.birthDate);
+      if (age !== null && age < 18) defaultAgeGroup = 'student_under_18';
       setPaeiForm(createEmptyPaeiPersonalityData(defaultAgeGroup));
     }
 
@@ -1431,9 +1431,16 @@ function SkillWorkbenchInner({
             <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
               <span>{assessment.clientCode}</span>
               <span aria-hidden="true">·</span>
-              <span>{assessment.birthDate} {assessment.birthTime}</span>
+              <span>
+                {formatDateDDMMYYYY(assessment.birthDate)} {formatTime12Hour(assessment.birthTime)}
+              </span>
               <span aria-hidden="true">·</span>
-              <span>{assessment.birthPlace}</span>
+              <span>
+                {assessment.birthPlace}
+                {typeof assessment.altitude === 'number'
+                  ? ` (${Math.round(assessment.altitude)}m)`
+                  : ''}
+              </span>
             </div>
             <h1 className="text-xl font-semibold text-slate-900 mt-1">
               {assessment.clientName} — Assessment &amp; Report Portal
@@ -2234,7 +2241,10 @@ function SkillWorkbenchInner({
                     Deterministic Astrology &amp; Numerology Engine
                   </h2>
                   <p className="text-xs text-slate-500 font-mono">
-                    {assessment.birthDate} · {assessment.birthTime} · {assessment.birthPlace}
+                    {formatDateDDMMYYYY(assessment.birthDate)} · {formatTime12Hour(assessment.birthTime)} · {assessment.birthPlace}
+                    {typeof assessment.altitude === 'number'
+                      ? ` · Alt ${Math.round(assessment.altitude)}m`
+                      : ''}
                   </p>
                 </div>
                 <button

@@ -31,6 +31,9 @@ import {
   buildMeetInviteWhatsAppMessage,
   buildWhatsAppUrl,
 } from '../utils/clientMessaging';
+import { DateInputDDMMYYYY } from './DateInputDDMMYYYY';
+import { TimeInputAmPm } from './TimeInputAmPm';
+import { formatDateDDMMYYYY, formatTime12Hour } from '../utils/dateTimeFormat';
 
 interface CounsellingPortalViewProps {
   assessments: ClientAssessment[];
@@ -716,7 +719,7 @@ export function CounsellingPortalView({
                       {selected.clientName}
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      DOB: {selected.birthDate} · TOB: {selected.birthTime} · POB: {selected.birthPlace}
+                      DOB: {formatDateDDMMYYYY(selected.birthDate)} · TOB: {formatTime12Hour(selected.birthTime)} · POB: {selected.birthPlace}
                       {selected.clientPhone ? ` · Phone: ${selected.clientPhone}` : ''}
                     </p>
                   </div>
@@ -819,8 +822,8 @@ export function CounsellingPortalView({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <div className="sm:col-span-2">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-4">
                     <label className="block text-xs font-medium text-slate-700 mb-1">
                       Session Title
                     </label>
@@ -831,37 +834,39 @@ export function CounsellingPortalView({
                       className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Date</label>
-                    <input
-                      type="date"
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Date (DD/MM/YYYY)
+                    </label>
+                    <DateInputDDMMYYYY
                       value={meetDate}
-                      onChange={(e) => setMeetDate(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
+                      onChange={setMeetDate}
+                      compact
+                      showPreview={false}
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Time</label>
-                      <input
-                        type="time"
-                        value={meetTime}
-                        onChange={(e) => setMeetTime(e.target.value)}
-                        className="w-full px-2 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Mins</label>
-                      <select
-                        value={meetDurationMins}
-                        onChange={(e) => setMeetDurationMins(Number(e.target.value))}
-                        className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
-                      >
-                        <option value={30}>30m</option>
-                        <option value={45}>45m</option>
-                        <option value={60}>60m</option>
-                      </select>
-                    </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Time (AM/PM)
+                    </label>
+                    <TimeInputAmPm
+                      value={meetTime}
+                      onChange={setMeetTime}
+                      compact
+                      showPreview={false}
+                    />
+                  </div>
+                  <div className="sm:col-span-1">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Mins</label>
+                    <select
+                      value={meetDurationMins}
+                      onChange={(e) => setMeetDurationMins(Number(e.target.value))}
+                      className="w-full px-1.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                    >
+                      <option value={30}>30m</option>
+                      <option value={45}>45m</option>
+                      <option value={60}>60m</option>
+                    </select>
                   </div>
                 </div>
 
