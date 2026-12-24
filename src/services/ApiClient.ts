@@ -1,3 +1,4 @@
+import { auth } from './firebase';
 import type {
   AstrologyData,
   ChakraData,
@@ -48,6 +49,21 @@ export interface EnrichedGeoCoordinates {
 }
 
 export class ApiClient {
+  private static async getAuthHeaders(
+    extra: Record<string, string> = {}
+  ): Promise<Record<string, string>> {
+    const headers: Record<string, string> = { ...extra };
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Proceed without Authorization header if session token cannot be refreshed
+    }
+    return headers;
+  }
+
   public static async getPublicAppOriginHint(): Promise<{ sharedAppUrl?: string; appUrl?: string }> {
     const res = await fetch('/api/health');
     if (!res.ok) return {};
@@ -81,7 +97,7 @@ export class ApiClient {
   }): Promise<SkillDefinitionSummary> {
     const res = await fetch('/api/skills/override', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await this.getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(params),
     });
     const json = await res.json();
@@ -92,6 +108,7 @@ export class ApiClient {
   public static async deleteCustomSkillDefinition(skillId: string): Promise<void> {
     const res = await fetch(`/api/skills/custom/${encodeURIComponent(skillId)}`, {
       method: 'DELETE',
+      headers: await this.getAuthHeaders(),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to remove custom skill model.');
@@ -286,7 +303,7 @@ export class ApiClient {
   }): Promise<{ sent: boolean; smtpConfigured: boolean; message?: string }> {
     const res = await fetch('/api/delivery/send-thank-you', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await this.getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(params),
     });
     const json = await res.json();
@@ -301,7 +318,7 @@ export class ApiClient {
   }): Promise<{ sent: boolean; smtpConfigured: boolean; message?: string }> {
     const res = await fetch('/api/delivery/send-invite-email', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await this.getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(params),
     });
     const json = await res.json();
@@ -319,7 +336,7 @@ export class ApiClient {
   }): Promise<{ sent: boolean; smtpConfigured: boolean; message?: string; messageId?: string }> {
     const res = await fetch('/api/delivery/send-email', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await this.getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(params),
     });
     const json = await res.json();
@@ -334,7 +351,7 @@ export class ApiClient {
   }> {
     const res = await fetch('/api/media/proxy-fetch', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await this.getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ url }),
     });
     const json = await res.json();
@@ -347,7 +364,9 @@ export class ApiClient {
     mimeType: string;
     fileName: string;
   }> {
-    const res = await fetch(`/api/media/proxy-binary?url=${encodeURIComponent(url)}`);
+    const res = await fetch(`/api/media/proxy-binary?url=${encodeURIComponent(url)}`, {
+      headers: await this.getAuthHeaders(),
+    });
     if (!res.ok) {
       let msg = `Failed to download external file (${res.status}).`;
       try {
@@ -378,7 +397,7 @@ export class ApiClient {
   }> {
     const res = await fetch('/api/sheets/fetch-public-csv', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await this.getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ url }),
     });
     const json = await res.json();

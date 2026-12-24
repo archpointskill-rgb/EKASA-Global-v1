@@ -22,9 +22,13 @@ import {
   X,
   RefreshCw,
   LayoutDashboard,
+  LayoutTemplate,
   ChevronDown,
   Search,
   Palette,
+  Sparkles,
+  Moon,
+  Contrast,
 } from 'lucide-react';
 import {
   auth,
@@ -69,8 +73,15 @@ import { ClientStatusView } from './components/ClientStatusView';
 import { Client360Drawer } from './components/Client360Drawer';
 import { loadSavedSheetConfig } from './components/GoogleSheetSyncCard';
 import { EkasaDesignStudioView } from './design-system/EkasaDesignStudioView';
+import { ReportTemplateStudioView } from './components/ReportTemplateStudioView';
 import { EkasaMainLogo, PoweredByApw } from './components/BrandMarks';
-import { applyEkasaTokensToDocument, loadEkasaTokens } from './design-system/themeStore';
+import {
+  applyEkasaPreset,
+  applyEkasaTokensToDocument,
+  detectActivePresetKey,
+  loadEkasaTokens,
+  type EkasaThemeTokens,
+} from './design-system/themeStore';
 import {
   GoogleSheetsSyncService,
   autoDetectColumnMapping,
@@ -91,6 +102,7 @@ type WorkspaceView =
   | 'notifications'
   | 'skills'
   | 'team'
+  | 'report_template'
   | 'design_studio'
   | 'profile';
 
@@ -184,6 +196,13 @@ const MODULE_NAV_ITEMS: NavModule[] = [
     group: 'More & Admin',
     icon: ShieldCheck,
     anyOfPermissions: ['team_admin_panel'],
+  },
+  {
+    id: 'report_template',
+    label: 'Report Template',
+    group: 'More & Admin',
+    icon: LayoutTemplate,
+    anyOfPermissions: ['team_admin_panel', 'it_workbench', 'report_export_delivery'],
   },
   {
     id: 'design_studio',
@@ -361,10 +380,24 @@ function EkasaWorkspace() {
     [assessments, client360AssessmentId]
   );
 
-  // Apply centralized EKASA Design Studio tokens on startup
+  const [themeTokens, setThemeTokens] = useState<EkasaThemeTokens>(() => loadEkasaTokens());
+
+  // Apply centralized EKASA Design Studio tokens on startup & listen for live changes
   useEffect(() => {
-    applyEkasaTokensToDocument(loadEkasaTokens());
+    const initial = loadEkasaTokens();
+    applyEkasaTokensToDocument(initial);
+    setThemeTokens(initial);
+    const onThemeChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<EkasaThemeTokens>).detail;
+      if (detail) setThemeTokens(detail);
+    };
+    window.addEventListener('ekasa-theme-change', onThemeChange);
+    return () => window.removeEventListener('ekasa-theme-change', onThemeChange);
   }, []);
+
+  const activePresetKey = detectActivePresetKey(themeTokens);
+  const isDarkScheme = themeTokens.colorScheme === 'dark';
+  const isDarkSidebar = isDarkScheme || themeTokens.sidebarMode === 'dark_brand';
 
   // Reset main viewport scroll cleanly when switching workspace views
   useEffect(() => {
@@ -980,9 +1013,9 @@ function EkasaWorkspace() {
       <div className="ekasa-app-shell ekasa-app-surface h-dvh w-full overflow-hidden flex flex-col">
         <header className="h-15 bg-[var(--ek-surface)] border-b border-[var(--ek-border)] px-4 sm:px-8 flex items-center justify-between gap-3 shrink-0 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
-            <EkasaMainLogo size="xs" tone="light-bg" />
+            <EkasaMainLogo size="xs" tone={isDarkScheme ? 'dark-bg' : 'light-bg'} />
             <span className="hidden md:inline-flex">
-              <PoweredByApw variant="inline" />
+              <PoweredByApw variant={isDarkScheme ? 'dark' : 'inline'} />
             </span>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -1024,8 +1057,8 @@ function EkasaWorkspace() {
       {/* Desktop EKASA Sidebar (Pinned Full-Height with Independent Vertical Scroll) */}
       <aside className="no-print hidden lg:flex lg:flex-col w-64 h-full ek-sidebar shrink-0 overflow-hidden">
         <div className="ek-sidebar-content px-5 py-3.5 border-b border-[var(--ek-nav-border)] flex flex-col gap-1.5 shrink-0">
-          <EkasaMainLogo size="sm" tone="light-bg" />
-          <PoweredByApw variant="inline" />
+          <EkasaMainLogo size="sm" tone={isDarkSidebar ? 'dark-bg' : 'light-bg'} />
+          <PoweredByApw variant={isDarkSidebar ? 'dark' : 'inline'} />
         </div>
 
         <nav className="ek-sidebar-content flex-1 min-h-0 p-3 space-y-4 overflow-y-auto ek-scroll">
@@ -1130,7 +1163,7 @@ function EkasaWorkspace() {
 
         <div className="ek-sidebar-content p-4 border-t border-[var(--ek-nav-border)] space-y-2.5 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-[var(--ek-primary)] text-white border border-[var(--ek-nav-border)] ek-display font-bold text-sm flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-full bg-[var(--ek-primary)] text-[var(--ek-primary-ink)] border border-[var(--ek-nav-border)] ek-display font-bold text-sm flex items-center justify-center shrink-0">
               {(currentUser.displayName || 'E').slice(0, 2).toUpperCase()}
             </div>
             <div className="min-w-0">
@@ -1141,6 +1174,40 @@ function EkasaWorkspace() {
                 {currentUser.role.replace('_', ' ')}
               </div>
             </div>
+          </div>
+
+          {/* 1-Click Glassmorphism & Black-and-White Theme Switcher */}
+          <div
+            className="grid grid-cols-3 gap-1 p-1 rounded-[var(--ek-radius-sm)] bg-[var(--ek-glass-bg-subtle)] border border-[var(--ek-nav-border)]"
+            role="group"
+            aria-label="Theme mode switcher"
+          >
+            {(
+              [
+                { id: 'bw_glass', label: 'Glass', icon: Sparkles, title: 'B&W Glassmorphism (Light Frosted)' },
+                { id: 'noir_glass', label: 'Noir', icon: Moon, title: 'Noir Dark Glass (Black Frosted)' },
+                { id: 'bw_solid', label: 'B&W', icon: Contrast, title: 'Pure Black & White (Solid)' },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = activePresetKey === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.title}
+                  onClick={() => applyEkasaPreset(opt.id)}
+                  className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 text-[11px] font-semibold rounded-[calc(var(--ek-radius-sm)-2px)] transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[var(--ek-primary)] text-[var(--ek-primary-ink)] shadow-xs'
+                      : 'text-[var(--ek-nav-muted)] hover:bg-[var(--ek-nav-hover)] hover:text-[var(--ek-nav-text)]'
+                  }`}
+                >
+                  <Icon className="w-3 h-3 shrink-0" />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {!workspaceConnected && (
@@ -1402,7 +1469,7 @@ function EkasaWorkspace() {
               <button
                 type="button"
                 onClick={() => setActiveView('batch_intake')}
-                className="px-3 py-1.5 text-xs font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] whitespace-nowrap"
+                className="px-3 py-1.5 text-xs font-semibold text-[var(--ek-primary-ink)] bg-[var(--ek-primary)] rounded-md hover:bg-[var(--ek-primary-dark)] whitespace-nowrap transition-colors"
               >
                 Add Client
               </button>
@@ -1439,7 +1506,38 @@ function EkasaWorkspace() {
                   </button>
                 );
               })}
-              <div className="pt-3 mt-3 border-t border-[var(--ek-nav-border)]">
+              <div className="pt-3 mt-3 border-t border-[var(--ek-nav-border)] space-y-2.5">
+                <div
+                  className="grid grid-cols-3 gap-1 p-1 rounded-[var(--ek-radius-sm)] bg-[var(--ek-glass-bg-subtle)] border border-[var(--ek-nav-border)]"
+                  role="group"
+                  aria-label="Mobile theme mode switcher"
+                >
+                  {(
+                    [
+                      { id: 'bw_glass', label: 'Glass', icon: Sparkles },
+                      { id: 'noir_glass', label: 'Noir', icon: Moon },
+                      { id: 'bw_solid', label: 'B&W', icon: Contrast },
+                    ] as const
+                  ).map((opt) => {
+                    const Icon = opt.icon;
+                    const active = activePresetKey === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => applyEkasaPreset(opt.id)}
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 text-xs font-semibold rounded-[calc(var(--ek-radius-sm)-2px)] transition-colors ${
+                          active
+                            ? 'bg-[var(--ek-primary)] text-[var(--ek-primary-ink)]'
+                            : 'text-[var(--ek-nav-muted)] hover:bg-[var(--ek-nav-hover)]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
@@ -1650,6 +1748,13 @@ function EkasaWorkspace() {
                 setLockedReport(refreshed);
                 await refreshAllStaffData();
               }}
+              onOpenTemplateEditor={
+                hasPerm('team_admin_panel') ||
+                hasPerm('it_workbench') ||
+                hasPerm('report_export_delivery')
+                  ? () => setActiveView('report_template')
+                  : undefined
+              }
             />
           )}
 
@@ -1694,6 +1799,13 @@ function EkasaWorkspace() {
               }}
             />
           )}
+
+          {activeView === 'report_template' &&
+            (hasPerm('team_admin_panel') ||
+              hasPerm('it_workbench') ||
+              hasPerm('report_export_delivery')) && (
+              <ReportTemplateStudioView currentUser={currentUser} />
+            )}
 
           {activeView === 'design_studio' && hasPerm('team_admin_panel') && (
             <EkasaDesignStudioView />

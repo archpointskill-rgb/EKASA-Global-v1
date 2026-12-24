@@ -59,7 +59,15 @@ export class DeterministicReportComposer {
       ? `${coreData.brainDominance.dominantSide} (${coreData.brainDominance.leftBrainPct}% Left / ${coreData.brainDominance.rightBrainPct}% Right)`
       : 'balanced analytical and intuitive processing';
 
-    const leadershipSummary = `${clientName} leads as a ${pairs.peopleVsTaskLabel} (${pairs.relationshipPct}% Relationship-Oriented vs ${pairs.taskPct}% Task-Oriented) paired with a ${pairs.objectVsConceptLabel} focus (${pairs.objectDrivenPct}% Object-Driven vs ${pairs.conceptDrivenPct}% Concept-Driven). Supported by ${coreData.voiceSummary.vocalProfileLabel.toLowerCase()} and ${brainText}${activeDasha ? `, the active ${activeDasha.planet} period (${activeDasha.startYear}–${activeDasha.endYear}) highlights ${activeDasha.theme.toLowerCase()}` : ''}.`;
+    const hasActiveVoice =
+      Number(coreData.voiceSummary?.pitchHzMean) > 0 &&
+      !/not used/i.test(coreData.voiceSummary?.vocalProfileLabel || '');
+
+    const leadershipSupportClause = hasActiveVoice
+      ? `Supported by ${coreData.voiceSummary.vocalProfileLabel.toLowerCase()} and ${brainText}`
+      : `Grounded in verified face, palm, and handwriting signals with ${brainText}`;
+
+    const leadershipSummary = `${clientName} leads as a ${pairs.peopleVsTaskLabel} (${pairs.relationshipPct}% Relationship-Oriented vs ${pairs.taskPct}% Task-Oriented) paired with a ${pairs.objectVsConceptLabel} focus (${pairs.objectDrivenPct}% Object-Driven vs ${pairs.conceptDrivenPct}% Concept-Driven). ${leadershipSupportClause}${activeDasha ? `, while the active ${activeDasha.planet} period (${activeDasha.startYear}–${activeDasha.endYear}) highlights ${activeDasha.theme.toLowerCase()}` : ''}.`;
 
     const iaceqExplanations = {
       iq: `${clientName} scores ${coreData.iaceq.iq}/100 in Analytical IQ, applying ${innerProfile.displayName} clarity and ${coreData.brainDominance?.leftBrainPct ?? 50}% Left-Brain structure to break complex problems into logical, verifiable steps.`,

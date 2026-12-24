@@ -6,13 +6,22 @@ import {
   type LockedReportDocument,
 } from '../types/ekasa';
 import { PAEI_ROLE_GUIDES, PAEI_ROLE_ORDER } from '../../shared/paeiPersonalityModel';
+import { formatDateReadable, formatTime12Hour } from '../utils/dateTimeFormat';
 
 function escapeHtml(text: string): string {
-  return text
+  return String(text ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeFileSlug(name: string): string {
+  const cleaned = String(name || '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || 'Client';
 }
 
 const BIRD_ORDER: BirdType[] = ['Eagle', 'Peacock', 'Dove', 'Owl'];
@@ -176,7 +185,7 @@ export class ReportExporter {
       <div class="cover-accent"></div>
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;">Prepared Exclusively For</div>
       <div style="font-size:24px;font-weight:700;color:#0f172a;margin-top:4px;">${safeName}</div>
-      <div style="font-size:12px;color:#475569;font-family:monospace;margin-top:4px;">Birth: ${escapeHtml(assessment.birthDate)} · ${escapeHtml(assessment.birthTime)} · ${escapeHtml(assessment.birthPlace)}</div>
+      <div style="font-size:12px;color:#475569;font-family:monospace;margin-top:4px;">Birth: ${escapeHtml(formatDateReadable(assessment.birthDate))} · ${escapeHtml(formatTime12Hour(assessment.birthTime))} · ${escapeHtml(assessment.birthPlace)}</div>
       <div class="grid-4" style="margin-top:20px;">
         <div class="box"><div class="metric-label">Four-Bird</div><div style="font-weight:700;color:#1e3a5f;">${escapeHtml(formatBirdName(coreData.innerBird))} / ${escapeHtml(formatBirdName(coreData.outerBird))}</div></div>
         <div class="box"><div class="metric-label">Brain Split</div><div style="font-weight:700;font-family:monospace;">L ${m.brainDominance.leftBrainPct}% · R ${m.brainDominance.rightBrainPct}%</div></div>
@@ -200,7 +209,7 @@ export class ReportExporter {
         </svg>
       </div>
       <div class="meta">
-        <span>Date: ${escapeHtml(new Date(coreData.calculatedAtIso).toLocaleDateString())}</span> · <span>SHA: ${escapeHtml(report.integrityHash.slice(0, 12))}</span>
+        <span>SHA: ${escapeHtml(report.integrityHash.slice(0, 12))}</span>
       </div>
     </div>
   </section>
@@ -209,7 +218,7 @@ export class ReportExporter {
     <div>
       <div class="org">EKASA · Powered by Arch Point Wellness Pvt. Ltd.</div>
       <div class="brand">${safeName}</div>
-      <div style="font-size:11px;color:#334155;font-family:monospace;">Birth: ${escapeHtml(assessment.birthDate)} · ${escapeHtml(assessment.birthTime)} · ${escapeHtml(assessment.birthPlace)}</div>
+      <div style="font-size:11px;color:#334155;font-family:monospace;">Birth: ${escapeHtml(formatDateReadable(assessment.birthDate))} · ${escapeHtml(formatTime12Hour(assessment.birthTime))} · ${escapeHtml(assessment.birthPlace)}</div>
     </div>
     <div class="meta">
       <div>Client ID: ${safeCode}</div>
@@ -394,9 +403,9 @@ export class ReportExporter {
   </div>
 
   <div class="section">
-    <h2>10. Handwriting Graphology &amp; Chakra Analysis</h2>
+    <h2>10. Handwriting Graphology${coreData.chakraProvided ? ' &amp; Chakra Analysis' : ''}</h2>
     <p>${escapeHtml(phrasing.handwritingParagraph)}</p>
-    <p>${escapeHtml(phrasing.chakraNarrative)}</p>
+    ${coreData.chakraProvided ? `<p>${escapeHtml(phrasing.chakraNarrative)}</p>` : ''}
   </div>
 
   ${
@@ -468,7 +477,7 @@ export class ReportExporter {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `EKASA_${assessment.clientName.replace(/[^a-zA-Z0-9]+/g, '_')}_Report.html`;
+    link.download = `EKASA_${safeFileSlug(assessment.clientName)}_Report.html`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -487,7 +496,7 @@ export class ReportExporter {
       ``,
       `- **Client**: ${assessment.clientName}`,
       `- **Client ID**: ${assessment.clientCode}`,
-      `- **Birth Details**: ${assessment.birthDate} · ${assessment.birthTime} · ${assessment.birthPlace}`,
+      `- **Birth Details**: ${formatDateReadable(assessment.birthDate)} · ${formatTime12Hour(assessment.birthTime)} · ${assessment.birthPlace}`,
       `- **Engine Version**: ${coreData.engineVersion}`,
       `- **Audit Hash**: \`${report.integrityHash}\``,
       ``,
@@ -587,10 +596,11 @@ export class ReportExporter {
       ``,
       phrasing.numerologyBehavior,
       ``,
-      `## 10. Handwriting Graphology & Chakra Analysis`,
+      coreData.chakraProvided
+        ? `## 10. Handwriting Graphology & Chakra Analysis`
+        : `## 10. Handwriting Graphology`,
       phrasing.handwritingParagraph,
-      ``,
-      phrasing.chakraNarrative,
+      ...(coreData.chakraProvided && phrasing.chakraNarrative ? [``, phrasing.chakraNarrative] : []),
     ];
 
     if (m.skillModelOutputs.length > 0) {
@@ -630,7 +640,7 @@ export class ReportExporter {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `EKASA_${assessment.clientName.replace(/[^a-zA-Z0-9]+/g, '_')}_Report.md`;
+    link.download = `EKASA_${safeFileSlug(assessment.clientName)}_Report.md`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -643,8 +653,11 @@ export class ReportExporter {
     origin: string
   ): string {
     const normalizedOrigin = origin.replace(/\/$/, '');
-    // Rewrite root-relative asset paths (/assets/...) to absolute URLs so downloaded HTML loads brand pages cleanly
-    const absolutized = renderedInnerHtml.replace(
+    // Strip interactive Visual Edit Mode attributes and rewrite root-relative asset paths to absolute URLs
+    const cleaned = renderedInnerHtml
+      .replace(/\scontenteditable="(?:true|false|plaintext-only)"/gi, '')
+      .replace(/\bek-visual-edit-active\b/g, '');
+    const absolutized = cleaned.replace(
       /src="(\/[^"]+)"/g,
       (_m, relPath: string) => `src="${normalizedOrigin}${relPath}"`
     );
@@ -695,7 +708,7 @@ export class ReportExporter {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `EKASA_SEED_${assessment.clientName.replace(/[^a-zA-Z0-9]+/g, '_')}_Report.html`;
+    link.download = `EKASA_SEED_${safeFileSlug(assessment.clientName)}_Report.html`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

@@ -13,6 +13,13 @@ import {
   deleteRuntimeCustomSkill,
   updateRuntimeSkillDefinition,
 } from './server/skills/skillDefinitions.ts';
+import {
+  isValidIsoCalendarDate,
+  isValidTime24,
+  requireFirebaseAuth,
+  safeFetchPublicResource,
+  sanitizeProxyMediaMimeType,
+} from './server/services/ServerSecurity.ts';
 import type { LockedCoreData, SkillId } from './src/types/ekasa.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -57,7 +64,7 @@ async function startServer() {
     res.json({ definitions: EKASA_SKILL_DEFINITIONS });
   });
 
-  app.post('/api/skills/override', (req: Request, res: Response) => {
+  app.post('/api/skills/override', requireFirebaseAuth, (req: Request, res: Response) => {
     try {
       const {
         skillId,
@@ -109,7 +116,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/skills/custom/:skillId', (req: Request, res: Response) => {
+  app.delete('/api/skills/custom/:skillId', requireFirebaseAuth, (req: Request, res: Response) => {
     const skillId = String(req.params.skillId || '').trim();
     const deleted = deleteRuntimeCustomSkill(skillId);
     if (!deleted) {
@@ -139,7 +146,7 @@ async function startServer() {
       const lat = Number(req.query.lat);
       const lon = Number(req.query.lon);
       const birthDate = typeof req.query.date === 'string' ? req.query.date : undefined;
-      if (Number.isNaN(lat) || Number.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
         res.status(400).json({ error: 'Valid lat/lon coordinates required.' });
         return;
       }
@@ -155,7 +162,7 @@ async function startServer() {
       const lat = Number(req.query.lat);
       const lon = Number(req.query.lon);
       const birthDate = typeof req.query.date === 'string' ? req.query.date : undefined;
-      if (Number.isNaN(lat) || Number.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
         res.status(400).json({ error: 'Valid lat/lon coordinates required.' });
         return;
       }
@@ -190,20 +197,23 @@ async function startServer() {
       const { birthDate, birthTime, latitude, longitude, timezoneOffset } = req.body ?? {};
       if (
         typeof birthDate !== 'string' ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(birthDate) ||
+        !isValidIsoCalendarDate(birthDate) ||
         typeof birthTime !== 'string' ||
-        !/^\d{2}:\d{2}(:\d{2})?$/.test(birthTime) ||
+        !isValidTime24(birthTime) ||
         typeof latitude !== 'number' ||
+        !Number.isFinite(latitude) ||
         latitude < -90 ||
         latitude > 90 ||
         typeof longitude !== 'number' ||
+        !Number.isFinite(longitude) ||
         longitude < -180 ||
         longitude > 180 ||
         typeof timezoneOffset !== 'number' ||
+        !Number.isFinite(timezoneOffset) ||
         timezoneOffset < -12 ||
         timezoneOffset > 14
       ) {
-        res.status(400).json({ error: 'Invalid birth coordinates or date/time format.' });
+        res.status(400).json({ error: 'Invalid birth coordinates or calendar date/time format.' });
         return;
       }
 
@@ -389,7 +399,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/delivery/send-thank-you', async (req: Request, res: Response) => {
+  app.post('/api/delivery/send-thank-you', requireFirebaseAuth, async (req: Request, res: Response) => {
     try {
       const { toEmail, clientName } = req.body ?? {};
       if (
@@ -427,7 +437,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/delivery/send-invite-email', async (req: Request, res: Response) => {
+  app.post('/api/delivery/send-invite-email', requireFirebaseAuth, async (req: Request, res: Response) => {
     try {
       const { toEmail, clientName, inviteUrl } = req.body ?? {};
       if (
@@ -466,7 +476,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/delivery/send-email', async (req: Request, res: Response) => {
+  app.post('/api/delivery/send-email', requireFirebaseAuth, async (req: Request, res: Response) => {
     try {
       const { toEmail, clientName, clientCode, htmlContent, markdownContent, warmMessage } = req.body ?? {};
       if (
@@ -495,12 +505,19 @@ async function startServer() {
           ? warmMessage.trim()
           : `Dear ${clientName.trim()},\n\nPlease find your finalized EKASA Global Advisory Report attached.\n\nWarm regards,\nTeam Arch Point Wellness Pvt. Ltd. (EKASA)`;
 
+      const escapedIntro = introText
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
       const info = await smtp.transporter.sendMail({
         from: smtp.from,
         to: toEmail.trim(),
         subject: `EKASA Global Advisory Report — ${clientName.trim()} (${String(clientCode || '')})`,
         text: `${introText}\n\n${typeof markdownContent === 'string' ? markdownContent : ''}`,
-        html: `<p style="font-family:sans-serif;white-space:pre-line;margin-bottom:18px;">${introText.replace(/</g, '&lt;')}</p>${htmlContent}`,
+        html: `<p style="font-family:sans-serif;white-space:pre-line;margin-bottom:18px;">${escapedIntro}</p>${htmlContent}`,
         attachments: [
           {
             filename: `EKASA_${clientName.trim().replace(/[^a-zA-Z0-9]+/g, '_')}_Report.html`,
@@ -529,49 +546,6 @@ async function startServer() {
       res.status(500).json({ error: message });
     }
   });
-
-  const validateSafePublicUrl = (rawUrl: string): URL | { error: string; status: number } => {
-    let parsed: URL;
-    try {
-      parsed = new URL(rawUrl);
-    } catch {
-      return { error: 'Invalid URL.', status: 400 };
-    }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return { error: 'Only HTTP/HTTPS URLs are allowed.', status: 400 };
-    }
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      host.startsWith('169.254.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-      host.endsWith('.internal') ||
-      host.endsWith('.local')
-    ) {
-      return { error: 'Private or internal network URLs are not allowed.', status: 403 };
-    }
-    return parsed;
-  };
-
-  const sniffMediaMime = (buf: Buffer, headerMime: string, fileName: string): string => {
-    if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
-    if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
-    if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
-    if (buf.length >= 4 && buf.toString('ascii', 0, 4) === 'GIF8') return 'image/gif';
-    if (headerMime && headerMime !== 'application/octet-stream') return headerMime;
-    if (/\.jpe?g$/i.test(fileName)) return 'image/jpeg';
-    if (/\.png$/i.test(fileName)) return 'image/png';
-    if (/\.webp$/i.test(fileName)) return 'image/webp';
-    if (/\.mp3$/i.test(fileName)) return 'audio/mpeg';
-    if (/\.wav$/i.test(fileName)) return 'audio/wav';
-    if (/\.m4a$/i.test(fileName)) return 'audio/mp4';
-    return headerMime || 'application/octet-stream';
-  };
 
   const resolveProxyFileName = (parsed: URL, disposition: string, mimeType: string): string => {
     const dispMatch =
@@ -617,79 +591,89 @@ async function startServer() {
     return fileName || 'sheet-attachment';
   };
 
-  app.get('/api/media/proxy-binary', async (req: Request, res: Response) => {
+  const mapProxyFetchErrorStatus = (err: unknown): { status: number; message: string } => {
+    const message = err instanceof Error ? err.message : 'Unable to fetch remote resource.';
+    if (/private or internal|not permitted/i.test(message)) {
+      return { status: 403, message };
+    }
+    if (/invalid url|only http/i.test(message)) {
+      return { status: 400, message };
+    }
+    if (/exceeds the .* safety limit/i.test(message)) {
+      return { status: 413, message };
+    }
+    return { status: 502, message };
+  };
+
+  app.get('/api/media/proxy-binary', requireFirebaseAuth, async (req: Request, res: Response) => {
     try {
       const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
-      const checked = validateSafePublicUrl(rawUrl);
-      if ('error' in checked) {
-        res.status(checked.status).json({ error: checked.error });
-        return;
-      }
-
-      const upstream = await fetch(checked.toString(), {
-        redirect: 'follow',
+      const fetched = await safeFetchPublicResource(rawUrl, {
+        maxBytes: 25 * 1024 * 1024,
+        timeoutMs: 15000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; EKASA-Global-SheetSync/2.0)',
-          Accept: 'image/*, audio/*, */*;q=0.8',
+          Accept: 'image/*, audio/*, application/pdf;q=0.8',
         },
       });
-      if (!upstream.ok) {
-        res.status(502).json({ error: `Unable to fetch remote file (${upstream.status}).` });
+      if (fetched.status < 200 || fetched.status >= 300) {
+        res.status(502).json({ error: `Unable to fetch remote file (${fetched.status}).` });
         return;
       }
 
-      const arrayBuf = await upstream.arrayBuffer();
-      if (arrayBuf.byteLength > 25 * 1024 * 1024) {
-        res.status(413).json({ error: 'Remote file exceeds 25 MB limit.' });
+      const buf = fetched.buffer;
+      const rawContentType = (fetched.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const mimeType = sanitizeProxyMediaMimeType(rawContentType, buf);
+      if (!mimeType) {
+        res.status(415).json({ error: 'Remote file type is not an allowed image, audio, or PDF attachment.' });
         return;
       }
-
-      const buf = Buffer.from(arrayBuf);
-      const rawContentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-      const prelimName = resolveProxyFileName(checked, upstream.headers.get('content-disposition') || '', rawContentType);
-      const mimeType = sniffMediaMime(buf, rawContentType, prelimName);
-      const fileName = resolveProxyFileName(checked, upstream.headers.get('content-disposition') || '', mimeType);
+      const fileName = resolveProxyFileName(
+        new URL(fetched.finalUrl),
+        fetched.headers.get('content-disposition') || '',
+        mimeType
+      );
 
       res.setHeader('Content-Type', mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('X-Ekasa-Filename', encodeURIComponent(fileName));
       res.setHeader('Cache-Control', 'private, max-age=300');
       res.send(buf);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Binary media proxy failed.' });
+      const mapped = mapProxyFetchErrorStatus(err);
+      res.status(mapped.status).json({ error: mapped.message });
     }
   });
 
-  app.post('/api/media/proxy-fetch', async (req: Request, res: Response) => {
+  app.post('/api/media/proxy-fetch', requireFirebaseAuth, async (req: Request, res: Response) => {
     try {
       const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
-      const checked = validateSafePublicUrl(rawUrl);
-      if ('error' in checked) {
-        res.status(checked.status).json({ error: checked.error });
-        return;
-      }
-
-      const upstream = await fetch(checked.toString(), {
-        redirect: 'follow',
+      const fetched = await safeFetchPublicResource(rawUrl, {
+        maxBytes: 25 * 1024 * 1024,
+        timeoutMs: 15000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; EKASA-Global-SheetSync/2.0)',
-          Accept: 'image/*, audio/*, */*;q=0.8',
+          Accept: 'image/*, audio/*, application/pdf;q=0.8',
         },
       });
-      if (!upstream.ok) {
-        res.status(502).json({ error: `Unable to fetch remote file (${upstream.status}).` });
-        return;
-      }
-      const arrayBuf = await upstream.arrayBuffer();
-      if (arrayBuf.byteLength > 25 * 1024 * 1024) {
-        res.status(413).json({ error: 'Remote file exceeds 25 MB limit.' });
+      if (fetched.status < 200 || fetched.status >= 300) {
+        res.status(502).json({ error: `Unable to fetch remote file (${fetched.status}).` });
         return;
       }
 
-      const buf = Buffer.from(arrayBuf);
-      const rawContentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-      const prelimName = resolveProxyFileName(checked, upstream.headers.get('content-disposition') || '', rawContentType);
-      const mimeType = sniffMediaMime(buf, rawContentType, prelimName);
-      const fileName = resolveProxyFileName(checked, upstream.headers.get('content-disposition') || '', mimeType);
+      const buf = fetched.buffer;
+      const rawContentType = (fetched.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const mimeType = sanitizeProxyMediaMimeType(rawContentType, buf);
+      if (!mimeType) {
+        res.status(415).json({ error: 'Remote file type is not an allowed image, audio, or PDF attachment.' });
+        return;
+      }
+      const fileName = resolveProxyFileName(
+        new URL(fetched.finalUrl),
+        fetched.headers.get('content-disposition') || '',
+        mimeType
+      );
 
       res.json({
         base64: buf.toString('base64'),
@@ -697,11 +681,12 @@ async function startServer() {
         fileName,
       });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Media proxy fetch failed.' });
+      const mapped = mapProxyFetchErrorStatus(err);
+      res.status(mapped.status).json({ error: mapped.message });
     }
   });
 
-  app.post('/api/sheets/fetch-public-csv', async (req: Request, res: Response) => {
+  app.post('/api/sheets/fetch-public-csv', requireFirebaseAuth, async (req: Request, res: Response) => {
     try {
       const rawInput = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
       if (!rawInput) {
@@ -719,27 +704,22 @@ async function startServer() {
         targetUrl = `https://docs.google.com/spreadsheets/d/${rawInput}/export?format=csv`;
       }
 
-      const checked = validateSafePublicUrl(targetUrl);
-      if ('error' in checked) {
-        res.status(checked.status).json({ error: checked.error });
-        return;
-      }
-
-      const upstream = await fetch(checked.toString(), {
-        redirect: 'follow',
+      const fetched = await safeFetchPublicResource(targetUrl, {
+        maxBytes: 8 * 1024 * 1024,
+        timeoutMs: 15000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; EKASA-Global-SheetSync/2.0)',
           Accept: 'text/csv,text/plain,*/*;q=0.8',
         },
       });
-      if (!upstream.ok) {
+      if (fetched.status < 200 || fetched.status >= 300) {
         res.status(502).json({
-          error: `Sheet is not publicly readable (${upstream.status}). Set sharing to "Anyone with the link can view" or click "Connect Google Sheets".`,
+          error: `Sheet is not publicly readable (${fetched.status}). Set sharing to "Anyone with the link can view" or click "Connect Google Sheets".`,
         });
         return;
       }
 
-      const csvText = await upstream.text();
+      const csvText = fetched.buffer.toString('utf8');
       if (/^\s*<!doctype html/i.test(csvText) || /<html[\s>]/i.test(csvText.slice(0, 400))) {
         res.status(403).json({
           error: 'Google returned a login page instead of CSV. Share the Sheet as "Anyone with the link can view" or connect with Google OAuth.',
@@ -749,12 +729,11 @@ async function startServer() {
 
       res.json({
         csvText,
-        resolvedUrl: checked.toString(),
+        resolvedUrl: fetched.finalUrl,
       });
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Unable to fetch live sheet CSV.',
-      });
+      const mapped = mapProxyFetchErrorStatus(err);
+      res.status(mapped.status).json({ error: mapped.message });
     }
   });
 

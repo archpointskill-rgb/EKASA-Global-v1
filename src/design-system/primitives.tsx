@@ -58,7 +58,7 @@ export function EkButton({
   const sizeClass = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm';
   const variantClass: Record<EkButtonVariant, string> = {
     primary:
-      'bg-[var(--ek-primary)] text-white border border-[var(--ek-primary)] shadow-xs hover:bg-[var(--ek-primary-dark)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ek-primary)]',
+      'bg-[var(--ek-primary)] text-[var(--ek-primary-ink)] border border-[var(--ek-primary)] shadow-xs hover:bg-[var(--ek-primary-dark)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ek-primary)]',
     accent:
       'bg-[var(--ek-gold)] text-[var(--ek-accent-ink)] border border-[var(--ek-gold)] shadow-xs hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ek-primary)]',
     secondary:

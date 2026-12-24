@@ -1,4 +1,8 @@
-import { DEFAULT_REPORT_BRAND_CONFIG, type ReportBrandConfig } from '../types/ekasa';
+import {
+  DEFAULT_REPORT_BRAND_CONFIG,
+  DEFAULT_REPORT_TEMPLATE_CONFIG,
+  type ReportBrandConfig,
+} from '../types/ekasa';
 
 const STORAGE_KEY = 'ekasa_report_brand_config_v1';
 
@@ -15,6 +19,10 @@ export function loadCachedReportBrand(): ReportBrandConfig {
         Array.isArray(parsed.testimonials) && parsed.testimonials.length > 0
           ? parsed.testimonials.slice(0, 6)
           : DEFAULT_REPORT_BRAND_CONFIG.testimonials,
+      templateConfig: {
+        ...DEFAULT_REPORT_TEMPLATE_CONFIG,
+        ...(parsed.templateConfig || {}),
+      },
     };
   } catch {
     return DEFAULT_REPORT_BRAND_CONFIG;

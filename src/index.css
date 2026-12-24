@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 @import "./theme/ekasa-tokens.css";
 
 @layer base {
@@ -76,6 +77,37 @@
     border-radius: 4px;
     margin-left: auto;
     margin-right: auto;
+  }
+
+  /* Visual Edit Mode (Screen-only cues — never rendered in A4 PDF Print) */
+  .ek-visual-edit-active [data-ek-text-slot] {
+    cursor: text;
+    border-radius: 3px;
+    transition: outline-color 120ms ease, background-color 120ms ease;
+  }
+
+  .ek-visual-edit-active [data-ek-text-slot]:hover {
+    outline: 1.5px dashed rgba(17, 17, 19, 0.55);
+    outline-offset: 2px;
+    background-color: rgba(255, 255, 255, 0.35);
+  }
+
+  .ek-visual-edit-active [data-ek-text-slot][contenteditable="true"]:focus {
+    outline: 2px solid #111113;
+    outline-offset: 3px;
+    background-color: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  }
+
+  .ek-visual-edit-active [data-ek-img-slot] {
+    cursor: pointer;
+    transition: outline-color 120ms ease, filter 120ms ease;
+  }
+
+  .ek-visual-edit-active [data-ek-img-slot]:hover {
+    outline: 2.5px dashed #111113;
+    outline-offset: 2px;
+    filter: brightness(0.94);
   }
 }
 

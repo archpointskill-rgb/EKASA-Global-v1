@@ -416,6 +416,8 @@ export function BirthPlacePicker({
             onChange({
               ...value,
               birthPlace: next,
+              resolvedLabel: undefined,
+              altitude: undefined,
             });
           }}
           onFocus={() => {

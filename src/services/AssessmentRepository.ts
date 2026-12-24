@@ -39,8 +39,10 @@ import {
   type PaymentStatus,
   type PrRelationshipStatus,
   type ReportBrandConfig,
+  type ReportCanvasElement,
   type ReportChecklistState,
   type ReportVersionRecord,
+  type ReportVisualOverrides,
   type SkillId,
   type SkillVerificationRecord,
   type SkillVersionRecord,
@@ -62,6 +64,118 @@ function sanitizeString(value: string, maxLength: number): string {
 function createSafeId(prefix: string): string {
   const random = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
   return `${prefix}_${Date.now()}_${random}`;
+}
+
+function sanitizeVisualOverrides(raw?: ReportVisualOverrides | null): ReportVisualOverrides {
+  if (!raw) return {};
+
+  const pageBackgrounds: Record<string, string> = {};
+  if (raw.pageBackgrounds && typeof raw.pageBackgrounds === 'object') {
+    let count = 0;
+    for (const [k, v] of Object.entries(raw.pageBackgrounds)) {
+      if (count >= 12) break;
+      if (typeof v === 'string' && v.length > 10 && v.length <= 260000) {
+        pageBackgrounds[sanitizeString(k, 64)] = v;
+        count++;
+      }
+    }
+  }
+
+  const inlineTextEdits: Record<string, string> = {};
+  if (raw.inlineTextEdits && typeof raw.inlineTextEdits === 'object') {
+    let count = 0;
+    for (const [k, v] of Object.entries(raw.inlineTextEdits)) {
+      if (count >= 240) break;
+      if (typeof v === 'string') {
+        inlineTextEdits[sanitizeString(k, 80)] = v.slice(0, 4000);
+        count++;
+      }
+    }
+  }
+
+  const imageOverrides: Record<string, string> = {};
+  if (raw.imageOverrides && typeof raw.imageOverrides === 'object') {
+    let count = 0;
+    for (const [k, v] of Object.entries(raw.imageOverrides)) {
+      if (count >= 16) break;
+      if (typeof v === 'string' && v.length > 10 && v.length <= 220000) {
+        imageOverrides[sanitizeString(k, 80)] = v;
+        count++;
+      }
+    }
+  }
+
+  const pageOrder = Array.isArray(raw.pageOrder)
+    ? raw.pageOrder
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        .map((id) => sanitizeString(id, 64))
+        .slice(0, 40)
+    : undefined;
+
+  const hiddenPageIds = Array.isArray(raw.hiddenPageIds)
+    ? raw.hiddenPageIds
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        .map((id) => sanitizeString(id, 64))
+        .slice(0, 40)
+    : undefined;
+
+  const canvasElements: ReportCanvasElement[] = Array.isArray(raw.canvasElements)
+    ? raw.canvasElements
+        .filter((el) => el && typeof el.id === 'string' && typeof el.pageId === 'string')
+        .slice(0, 40)
+        .map((el) => ({
+          id: sanitizeString(el.id, 64),
+          pageId: sanitizeString(el.pageId, 64),
+          type:
+            el.type === 'heading' || el.type === 'image' || el.type === 'badge'
+              ? el.type
+              : 'text',
+          xPct: Math.max(0, Math.min(95, Number(el.xPct) || 0)),
+          yPct: Math.max(0, Math.min(95, Number(el.yPct) || 0)),
+          widthPct: Math.max(8, Math.min(96, Number(el.widthPct) || 32)),
+          ...(typeof el.text === 'string' ? { text: el.text.slice(0, 2000) } : {}),
+          ...(typeof el.imageDataUrl === 'string' && el.imageDataUrl.length <= 200000
+            ? { imageDataUrl: el.imageDataUrl }
+            : {}),
+          ...(typeof el.fontSize === 'number'
+            ? { fontSize: Math.max(9, Math.min(48, Math.round(el.fontSize))) }
+            : {}),
+          ...(el.fontWeight === 'normal' || el.fontWeight === 'semibold' || el.fontWeight === 'bold'
+            ? { fontWeight: el.fontWeight }
+            : {}),
+          ...(el.textAlign === 'left' || el.textAlign === 'center' || el.textAlign === 'right'
+            ? { textAlign: el.textAlign }
+            : {}),
+          ...(typeof el.color === 'string' ? { color: sanitizeString(el.color, 32) } : {}),
+          ...(typeof el.backgroundColor === 'string'
+            ? { backgroundColor: sanitizeString(el.backgroundColor, 32) }
+            : {}),
+          ...(typeof el.borderColor === 'string'
+            ? { borderColor: sanitizeString(el.borderColor, 32) }
+            : {}),
+          ...(typeof el.borderRadius === 'number'
+            ? { borderRadius: Math.max(0, Math.min(40, Math.round(el.borderRadius))) }
+            : {}),
+          ...(typeof el.opacity === 'number'
+            ? { opacity: Math.max(0.1, Math.min(1, Number(el.opacity))) }
+            : {}),
+          ...(typeof el.zIndex === 'number'
+            ? { zIndex: Math.max(1, Math.min(50, Math.round(el.zIndex))) }
+            : {}),
+        }))
+    : [];
+
+  return {
+    ...(Object.keys(pageBackgrounds).length > 0 ? { pageBackgrounds } : {}),
+    ...(typeof raw.hideDefaultCorners === 'boolean'
+      ? { hideDefaultCorners: raw.hideDefaultCorners }
+      : {}),
+    ...(pageOrder && pageOrder.length > 0 ? { pageOrder } : {}),
+    ...(hiddenPageIds && hiddenPageIds.length > 0 ? { hiddenPageIds } : {}),
+    ...(Object.keys(inlineTextEdits).length > 0 ? { inlineTextEdits } : {}),
+    ...(Object.keys(imageOverrides).length > 0 ? { imageOverrides } : {}),
+    ...(canvasElements.length > 0 ? { canvasElements } : {}),
+  };
 }
 
 export class AssessmentRepository {
@@ -1167,7 +1281,7 @@ export class AssessmentRepository {
 
       batch.update(doc(db, 'assessments', assessmentId), {
         skillsConfirmedCount: confirmedCountAfterSave,
-        ...(confirmedCountAfterSave < 5 ? { stage: 'skill_verification' } : {}),
+        ...(confirmedCountAfterSave < 4 ? { stage: 'skill_verification' } : {}),
         updatedAt: serverTimestamp(),
       });
 
@@ -1271,6 +1385,58 @@ export class AssessmentRepository {
       await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  public static async saveReportVisualEdits(
+    assessmentId: string,
+    report: LockedReportDocument,
+    visualOverrides: ReportVisualOverrides,
+    actor: TeamMember
+  ): Promise<LockedReportDocument> {
+    const path = `assessments/${assessmentId}/reports/current`;
+    const sanitizedOverrides = sanitizeVisualOverrides(visualOverrides);
+    const updatedCoreData = {
+      ...report.coreData,
+      visualOverrides: sanitizedOverrides,
+    };
+
+    const approxBytes = new Blob([JSON.stringify(updatedCoreData)]).size;
+    if (approxBytes > 880_000) {
+      throw new Error(
+        'Report visual edits exceed the cloud document size limit (~880 KB). Please remove or compress extra large images and save again.'
+      );
+    }
+
+    try {
+      const batch = writeBatch(db);
+      const reportRef = doc(db, 'assessments', assessmentId, 'reports', 'current');
+      batch.update(reportRef, {
+        coreData: updatedCoreData,
+        phrasing: report.phrasing,
+        integrityHash: report.integrityHash,
+        status: report.status,
+        lockedByUid: actor.uid,
+        lockedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
+        action: 'REPORT_VISUAL_EDITS_SAVED',
+        detail: `Saved visual report edits (${Object.keys(sanitizedOverrides.inlineTextEdits || {}).length} text, ${Object.keys(sanitizedOverrides.imageOverrides || {}).length} image, ${(sanitizedOverrides.canvasElements || []).length} canvas blocks)`,
+        actorUid: actor.uid,
+        actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return {
+        ...report,
+        coreData: updatedCoreData,
+        lockedByUid: actor.uid,
+        lockedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+      throw error;
     }
   }
 
@@ -1496,11 +1662,31 @@ export class AssessmentRepository {
       if (patch.gender !== undefined) {
         updateFields.gender = patch.gender;
       }
-      if (patch.birthDate !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(patch.birthDate.trim())) {
-        updateFields.birthDate = patch.birthDate.trim();
+      if (patch.birthDate !== undefined) {
+        const cleanDate = patch.birthDate.trim();
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanDate);
+        if (match) {
+          const yr = Number(match[1]);
+          const mo = Number(match[2]);
+          const dy = Number(match[3]);
+          const dt = new Date(Date.UTC(yr, mo - 1, dy));
+          if (
+            yr >= 1800 &&
+            yr <= 2100 &&
+            dt.getUTCFullYear() === yr &&
+            dt.getUTCMonth() === mo - 1 &&
+            dt.getUTCDate() === dy
+          ) {
+            updateFields.birthDate = cleanDate;
+          }
+        }
       }
-      if (patch.birthTime !== undefined && patch.birthTime.trim().length >= 5) {
-        updateFields.birthTime = patch.birthTime.trim().slice(0, 8);
+      if (patch.birthTime !== undefined) {
+        const cleanTime = patch.birthTime.trim().slice(0, 8);
+        const tm = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(cleanTime);
+        if (tm && Number(tm[1]) <= 23 && Number(tm[2]) <= 59 && (tm[3] === undefined || Number(tm[3]) <= 59)) {
+          updateFields.birthTime = cleanTime;
+        }
       }
       if (patch.birthPlace !== undefined && patch.birthPlace.trim()) {
         updateFields.birthPlace = sanitizeString(patch.birthPlace, VOLUMETRIC_LIMITS.BIRTH_PLACE_MAX);
@@ -1829,6 +2015,10 @@ export class AssessmentRepository {
           Array.isArray(data.testimonials) && data.testimonials.length > 0
             ? data.testimonials.slice(0, 6)
             : DEFAULT_REPORT_BRAND_CONFIG.testimonials,
+        templateConfig: {
+          ...(DEFAULT_REPORT_BRAND_CONFIG.templateConfig!),
+          ...(data.templateConfig || {}),
+        },
       };
     } catch {
       return DEFAULT_REPORT_BRAND_CONFIG;
@@ -1840,6 +2030,49 @@ export class AssessmentRepository {
     actor: TeamMember
   ): Promise<ReportBrandConfig> {
     const path = 'appSettings/reportBrand';
+    const baseTpl = DEFAULT_REPORT_BRAND_CONFIG.templateConfig!;
+    const rawTpl = config.templateConfig || baseTpl;
+    const sanitizedTemplateConfig = {
+      showAssessmentDatePlace: Boolean(rawTpl.showAssessmentDatePlace),
+      chakraPageMode:
+        rawTpl.chakraPageMode === 'always_off' ||
+        rawTpl.chakraPageMode === 'always_on' ||
+        rawTpl.chakraPageMode === 'auto_when_provided'
+          ? rawTpl.chakraPageMode
+          : 'auto_when_provided',
+      showCoverAndWelcome: rawTpl.showCoverAndWelcome !== false,
+      showFoundersPage: rawTpl.showFoundersPage !== false,
+      showClientDobAndBirthPlace: rawTpl.showClientDobAndBirthPlace !== false,
+      showProfileTagline: rawTpl.showProfileTagline !== false,
+      showVisionBlock: rawTpl.showVisionBlock !== false,
+      showDisclaimerBlock: rawTpl.showDisclaimerBlock !== false,
+      showHandwritingPage: rawTpl.showHandwritingPage !== false,
+      showAstrologyAndNumerology: rawTpl.showAstrologyAndNumerology !== false,
+      showNotesPage: rawTpl.showNotesPage !== false,
+      showBackCover: rawTpl.showBackCover !== false,
+      showPageNumbers: rawTpl.showPageNumbers !== false,
+      welcomeHeading: sanitizeString(rawTpl.welcomeHeading || baseTpl.welcomeHeading, 120),
+      welcomeSubtitle: sanitizeString(rawTpl.welcomeSubtitle || baseTpl.welcomeSubtitle, 180),
+      welcomeIntro: sanitizeString(rawTpl.welcomeIntro || baseTpl.welcomeIntro, 1800),
+      congratsSubtitle: sanitizeString(rawTpl.congratsSubtitle || baseTpl.congratsSubtitle, 160),
+      congratsLead: sanitizeString(rawTpl.congratsLead || baseTpl.congratsLead, 800),
+      congratsQuote: sanitizeString(rawTpl.congratsQuote || baseTpl.congratsQuote, 500),
+      profileTagline: sanitizeString(rawTpl.profileTagline || baseTpl.profileTagline, 240),
+      visionTitle: sanitizeString(rawTpl.visionTitle || baseTpl.visionTitle, 100),
+      visionBody: sanitizeString(rawTpl.visionBody || baseTpl.visionBody, 1200),
+      disclaimerTitle: sanitizeString(rawTpl.disclaimerTitle || baseTpl.disclaimerTitle, 100),
+      disclaimerBody: sanitizeString(rawTpl.disclaimerBody || baseTpl.disclaimerBody, 1000),
+      gratitudeTitle: sanitizeString(rawTpl.gratitudeTitle || baseTpl.gratitudeTitle, 120),
+      gratitudeBody: sanitizeString(rawTpl.gratitudeBody || baseTpl.gratitudeBody, 1000),
+      closingHindiLine: sanitizeString(rawTpl.closingHindiLine || baseTpl.closingHindiLine, 200),
+      backCoverQuote: sanitizeString(rawTpl.backCoverQuote || baseTpl.backCoverQuote, 300),
+      backCoverAddress: sanitizeString(rawTpl.backCoverAddress || baseTpl.backCoverAddress, 240),
+      backCoverWebsite: sanitizeString(rawTpl.backCoverWebsite || baseTpl.backCoverWebsite, 120),
+      backCoverEmail: sanitizeString(rawTpl.backCoverEmail || baseTpl.backCoverEmail, 120),
+      backCoverPhone: sanitizeString(rawTpl.backCoverPhone || baseTpl.backCoverPhone, 60),
+      visualOverrides: sanitizeVisualOverrides(rawTpl.visualOverrides),
+    };
+
     const payload: Record<string, unknown> = {
       settingId: 'reportBrand',
       companyName: sanitizeString(config.companyName || DEFAULT_REPORT_BRAND_CONFIG.companyName, 120),
@@ -1857,21 +2090,30 @@ export class AssessmentRepository {
       counsellorName: sanitizeString(config.counsellorName || '', 120),
       counsellorTitle: sanitizeString(config.counsellorTitle || '', 160),
       footerContact: sanitizeString(config.footerContact || '', 240),
+      templateConfig: sanitizedTemplateConfig,
       updatedByUid: actor.uid,
       updatedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
       updatedAt: serverTimestamp(),
     };
+
     if (config.logoDataUrl && config.logoDataUrl.length <= 248000) {
       payload.logoDataUrl = config.logoDataUrl;
     }
     if (config.counsellorSignatureDataUrl && config.counsellorSignatureDataUrl.length <= 198000) {
       payload.counsellorSignatureDataUrl = config.counsellorSignatureDataUrl;
     }
+    const approxBytes = new Blob([JSON.stringify(payload)]).size;
+    if (approxBytes > 880_000) {
+      throw new Error(
+        'Template assets exceed the cloud storage limit (~880 KB). Please remove unused background images or upload smaller images.'
+      );
+    }
     try {
       await setDoc(doc(db, 'appSettings', 'reportBrand'), payload);
       return {
         ...config,
         settingId: 'reportBrand',
+        templateConfig: { ...sanitizedTemplateConfig },
         updatedByUid: actor.uid,
         updatedByName: actor.displayName,
       };
@@ -1933,12 +2175,19 @@ export class AssessmentRepository {
           },
           updatedAt: serverTimestamp(),
         };
-        if (mediaMap.face?.dataUrl && mediaMap.face.dataUrl.length <= 345000) {
-          snapshotPayload.facePhotoDataUrl = mediaMap.face.dataUrl;
-        }
-        if (mediaMap.handwriting?.dataUrl && mediaMap.handwriting.dataUrl.length <= 345000) {
-          snapshotPayload.handwritingPhotoDataUrl = mediaMap.handwriting.dataUrl;
-        }
+        let runningBytes = new Blob([JSON.stringify(snapshotPayload)]).size;
+        const maxSnapshotBytes = 920_000;
+        const attachIfFits = (key: string, dataUrl?: string) => {
+          if (!dataUrl || dataUrl.length > 345000) return;
+          const nextBytes = runningBytes + dataUrl.length + 64;
+          if (nextBytes <= maxSnapshotBytes) {
+            snapshotPayload[key] = dataUrl;
+            runningBytes = nextBytes;
+          }
+        };
+        attachIfFits('facePhotoDataUrl', mediaMap.face?.dataUrl);
+        attachIfFits('handwritingPhotoDataUrl', mediaMap.handwriting?.dataUrl);
+        attachIfFits('geniusInsightsPhotoDataUrl', mediaMap.genius_insights?.dataUrl);
         batch.set(snapshotRef, snapshotPayload);
       } else {
         batch.delete(snapshotRef);

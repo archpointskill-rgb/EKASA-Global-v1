@@ -783,26 +783,34 @@ export class FourBirdSynthesisEngine {
           value: String(v),
         }));
 
+      const signalBird: BirdType =
+        cs.data.primaryTemperamentSignal && BIRD_ARCHETYPE_PROFILES[cs.data.primaryTemperamentSignal]
+          ? cs.data.primaryTemperamentSignal
+          : 'Dove';
+      const vakBias = cs.data.vakBias || 'Visual';
+      const learningBias = cs.data.learningBias || 'Integrative';
+      const findingsText = typeof cs.data.findings === 'string' ? cs.data.findings.trim() : '';
+
       skillModelOutputs.push({
         skillId: cs.skillId,
         skillTitle: cs.title,
         version: cs.version || '1.0.0',
         isCustom: true,
-        signalBird: cs.data.primaryTemperamentSignal,
+        signalBird,
         weightPct: w,
         confidenceScore: cScore,
         leftBrainPct: cLeft,
         rightBrainPct: cRight,
         keyMetrics: [
           { label: 'Model Score', value: `${cScore}/100` },
-          { label: 'Personality Signal', value: BIRD_ARCHETYPE_PROFILES[cs.data.primaryTemperamentSignal].displayName },
+          { label: 'Personality Signal', value: BIRD_ARCHETYPE_PROFILES[signalBird].displayName },
           { label: 'Brain Split', value: `${cLeft}% L / ${cRight}% R` },
-          { label: 'VAK / Learning', value: `${cs.data.vakBias} · ${cs.data.learningBias}` },
+          { label: 'VAK / Learning', value: `${vakBias} · ${learningBias}` },
           ...fieldMetrics,
         ],
         outputSummary:
-          cs.data.findings.trim() ||
-          `${cs.title} recorded a deterministic index of ${cScore}/100 aligned with ${formatBirdName(cs.data.primaryTemperamentSignal)} (${cLeft}% Left / ${cRight}% Right brain, ${cs.data.vakBias} channel, ${cs.data.learningBias} learning).`,
+          findingsText ||
+          `${cs.title} recorded a deterministic index of ${cScore}/100 aligned with ${formatBirdName(signalBird)} (${cLeft}% Left / ${cRight}% Right brain, ${vakBias} channel, ${learningBias} learning).`,
         reportSectionTitle: cs.reportSectionTitle || `${cs.title} — Add-On Skill Report`,
       });
     }
@@ -1018,12 +1026,15 @@ export class FourBirdSynthesisEngine {
     addBirdWeights(innerBird, 1.1);
     addBirdWeights(outerBird, 0.9);
 
-    // 4-way combined breakdown (legacy compatibility)
-    const totalLead = rel + con + tsk + obj;
-    const relationshipOriented = Math.round((rel / totalLead) * 100);
-    const conceptDriven = Math.round((con / totalLead) * 100);
-    const taskOriented = Math.round((tsk / totalLead) * 100);
-    const objectDriven = Math.max(1, 100 - relationshipOriented - conceptDriven - taskOriented);
+    // 4-way combined breakdown (legacy compatibility — guaranteed exact 100% sum)
+    const leadDist = normalizePercentages(
+      { rel, con, tsk, obj },
+      ['rel', 'con', 'tsk', 'obj']
+    );
+    const relationshipOriented = leadDist.rel;
+    const conceptDriven = leadDist.con;
+    const taskOriented = leadDist.tsk;
+    const objectDriven = leadDist.obj;
 
     // Dual 100% Paired Axes requested by user:
     // Axis A: Relationship-Oriented % + Task-Oriented % = 100%

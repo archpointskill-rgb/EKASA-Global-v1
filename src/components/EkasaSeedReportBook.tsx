@@ -1,11 +1,24 @@
-import type { ReactNode } from 'react';
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Globe, Mail, MapPin, Phone, Upload } from 'lucide-react';
 import {
   BIRD_ARCHETYPE_PROFILES,
   DEFAULT_REPORT_BRAND_CONFIG,
   DEFAULT_REPORT_PAGE_CONFIG,
+  DEFAULT_REPORT_TEMPLATE_CONFIG,
   formatBirdName,
   formatBirdPairLabel,
+  mergeVisualOverrides,
+  resolveReportTemplateConfig,
   type AssessmentMediaId,
   type AssessmentMediaRecord,
   type BirdType,
@@ -13,7 +26,11 @@ import {
   type DynamicReportPageConfig,
   type LockedReportDocument,
   type ReportBrandConfig,
+  type ReportTemplateConfig,
+  type ReportVisualOverrides,
 } from '../types/ekasa';
+import { ReportPageCanvasOverlay } from './ReportVisualEditorLayer';
+import { compressImageFile } from '../utils/imageCompression';
 import {
   PAEI_ROLE_GUIDES,
   PAEI_ROLE_ORDER,
@@ -35,6 +52,7 @@ export interface ReportPageNavItem {
   anchorId: string;
   shortLabel: string;
   pageNumber: number;
+  hidden?: boolean;
 }
 
 export function resolveEffectiveReportLayout(
@@ -54,19 +72,61 @@ export function resolveEffectiveReportLayout(
   return merged;
 }
 
+export interface EkasaOutlineOptions {
+  templateConfig?: ReportTemplateConfig;
+  chakraProvided?: boolean;
+  hasChakraScreenshot?: boolean;
+  visualOverrides?: ReportVisualOverrides;
+  /** When true (Visual Edit Sidebar), includes hidden pages marked hidden: true so users can toggle them back on */
+  includeHidden?: boolean;
+}
+
+export function shouldIncludeChakraPage(params: {
+  layout?: DynamicReportPageConfig;
+  templateConfig?: ReportTemplateConfig;
+  chakraProvided?: boolean;
+  hasChakraScreenshot?: boolean;
+}): boolean {
+  const mode = params.templateConfig?.chakraPageMode ?? 'auto_when_provided';
+  if (mode === 'always_off') return false;
+  if (mode === 'always_on') return true;
+  return Boolean(
+    params.hasChakraScreenshot ||
+      params.chakraProvided ||
+      params.layout?.includeChakras
+  );
+}
+
 export function getEkasaReportOutline(
   includeBrandPages: boolean,
   hasPaeiProfile = false,
   reportLayout?: DynamicReportPageConfig,
-  hasCustomSkills = false
+  hasCustomSkills = false,
+  options?: EkasaOutlineOptions
 ): ReportPageNavItem[] {
   const layout = resolveEffectiveReportLayout(reportLayout, includeBrandPages);
+  const tpl = options?.templateConfig || DEFAULT_REPORT_TEMPLATE_CONFIG;
+  const showCoverAndWelcome = layout.includeBrandPages && tpl.showCoverAndWelcome;
+  const showFounders = layout.includeBrandPages && tpl.showFoundersPage;
+  const showHandwriting = layout.includeHandwriting && tpl.showHandwritingPage;
+  const showAstrology = layout.includeAstrologyAndNumerology && tpl.showAstrologyAndNumerology;
+  const showChakras = shouldIncludeChakraPage({
+    layout,
+    templateConfig: tpl,
+    chakraProvided: options?.chakraProvided,
+    hasChakraScreenshot: options?.hasChakraScreenshot,
+  });
+  const showNotes = layout.includeNotes && tpl.showNotesPage;
+  const showBackCover = layout.includeBrandPages && tpl.showBackCover;
+
   const items: ReportPageNavItem[] = [];
   let p = 0;
-  if (layout.includeBrandPages) {
+  if (showCoverAndWelcome) {
     items.push({ anchorId: 'report-page-01', shortLabel: 'Cover', pageNumber: ++p });
     items.push({ anchorId: 'report-page-02', shortLabel: 'Welcome', pageNumber: ++p });
     items.push({ anchorId: 'report-page-03', shortLabel: 'Congrats', pageNumber: ++p });
+  }
+  if (showFounders) {
     items.push({ anchorId: 'report-page-04', shortLabel: 'Founders', pageNumber: ++p });
   }
   if (layout.includePersonality) {
@@ -95,15 +155,15 @@ export function getEkasaReportOutline(
   if (layout.includeIeacs) {
     items.push({ anchorId: 'report-page-14', shortLabel: 'IEACS', pageNumber: ++p });
   }
-  if (layout.includeHandwriting) {
+  if (showHandwriting) {
     items.push({ anchorId: 'report-page-15', shortLabel: 'Handwriting', pageNumber: ++p });
   }
-  if (layout.includeAstrologyAndNumerology) {
+  if (showAstrology) {
     items.push({ anchorId: 'report-page-16', shortLabel: 'Dasha', pageNumber: ++p });
     items.push({ anchorId: 'report-page-17', shortLabel: 'Current Phase', pageNumber: ++p });
     items.push({ anchorId: 'report-page-18', shortLabel: 'Numerology', pageNumber: ++p });
   }
-  if (layout.includeChakras) {
+  if (showChakras) {
     items.push({ anchorId: 'report-page-19', shortLabel: '7 Chakras', pageNumber: ++p });
   }
   if (layout.includeGrowthAndLifeStory) {
@@ -121,13 +181,43 @@ export function getEkasaReportOutline(
       pageNumber: ++p,
     });
   }
-  if (layout.includeNotes) {
+  if (showNotes) {
     items.push({ anchorId: 'report-page-23', shortLabel: 'Notes', pageNumber: ++p });
   }
-  if (layout.includeBrandPages) {
+  if (showBackCover) {
     items.push({ anchorId: 'report-page-24', shortLabel: 'Back Cover', pageNumber: ++p });
   }
-  return items;
+
+  // Apply custom drag-and-drop page order and hidden page visibility from visual overrides
+  const effectiveVisual = mergeVisualOverrides(
+    tpl.visualOverrides,
+    options?.visualOverrides
+  );
+  let ordered = items;
+  if (effectiveVisual.pageOrder && effectiveVisual.pageOrder.length > 0) {
+    const orderIndex = new Map<string, number>();
+    effectiveVisual.pageOrder.forEach((id, idx) => orderIndex.set(id, idx));
+    ordered = [...items].sort((a, b) => {
+      const ia = orderIndex.has(a.anchorId) ? (orderIndex.get(a.anchorId) as number) : 9999;
+      const ib = orderIndex.has(b.anchorId) ? (orderIndex.get(b.anchorId) as number) : 9999;
+      return ia - ib;
+    });
+  }
+
+  const hiddenSet = new Set(effectiveVisual.hiddenPageIds || []);
+  const finalItems: ReportPageNavItem[] = [];
+  let visiblePageNo = 0;
+  for (const item of ordered) {
+    const isHidden = hiddenSet.has(item.anchorId);
+    if (isHidden) {
+      if (options?.includeHidden) {
+        finalItems.push({ ...item, pageNumber: 0, hidden: true });
+      }
+      continue;
+    }
+    finalItems.push({ ...item, pageNumber: ++visiblePageNo, hidden: false });
+  }
+  return finalItems;
 }
 
 interface EkasaSeedReportBookProps {
@@ -151,6 +241,14 @@ interface EkasaSeedReportBookProps {
   showSkillLedger?: boolean;
   brandConfig?: ReportBrandConfig;
   onQuickUploadMedia?: (mediaId: 'face' | 'handwriting', file: File) => Promise<void>;
+  /** When true, activates click-to-edit text, click/drop image swap, drag-and-drop canvas blocks, and per-page BG tools */
+  visualEditMode?: boolean;
+  /** Optional explicit visual overrides (draft state while editing, or overrides to merge over template defaults) */
+  visualOverrides?: ReportVisualOverrides;
+  /** Callback invoked when the user edits text, replaces an image, uploads a background, or drags blocks in Visual Edit Mode */
+  onChangeVisualOverrides?: (next: ReportVisualOverrides) => void;
+  /** Optional toast/status callback from visual editing actions */
+  onVisualNotify?: (msg: string) => void;
 }
 
 const BIRD_ARCHETYPE_META: Record<
@@ -413,6 +511,65 @@ function GoldFlourishCorner({ className = '' }: { className?: string }) {
   );
 }
 
+const ShowPageNumbersContext = createContext<boolean>(true);
+
+interface VisualBookContextValue {
+  editMode: boolean;
+  overrides: ReportVisualOverrides;
+  onChangeOverrides?: (next: ReportVisualOverrides) => void;
+  selectedElementId: string | null;
+  onSelectElement: (id: string | null) => void;
+  pageLabels: Map<string, string>;
+  onNotify?: (msg: string) => void;
+}
+
+const VisualBookContext = createContext<VisualBookContextValue>({
+  editMode: false,
+  overrides: {},
+  selectedElementId: null,
+  onSelectElement: () => {},
+  pageLabels: new Map(),
+});
+
+/**
+ * Reorders and filters top-level report page elements in normal block flow
+ * so @media print A4 page breaks remain 100% deterministic.
+ */
+function OrderedReportPages({
+  pageOrder,
+  hiddenPageIds,
+  children,
+}: {
+  pageOrder?: string[];
+  hiddenPageIds?: string[];
+  children: ReactNode;
+}) {
+  const flat = Children.toArray(children).filter(Boolean);
+  const hiddenSet = new Set(hiddenPageIds || []);
+  const visible = flat.filter((child) => {
+    if (!isValidElement<{ id?: string }>(child)) return true;
+    const id = child.props?.id;
+    return !id || !hiddenSet.has(id);
+  });
+
+  if (!pageOrder || pageOrder.length === 0) {
+    return <>{visible}</>;
+  }
+
+  const orderMap = new Map<string, number>();
+  pageOrder.forEach((id, idx) => orderMap.set(id, idx));
+
+  const sorted = [...visible].sort((a, b) => {
+    const idA = isValidElement<{ id?: string }>(a) ? a.props?.id : undefined;
+    const idB = isValidElement<{ id?: string }>(b) ? b.props?.id : undefined;
+    const idxA = idA && orderMap.has(idA) ? (orderMap.get(idA) as number) : 9999;
+    const idxB = idB && orderMap.has(idB) ? (orderMap.get(idB) as number) : 9999;
+    return idxA - idxB;
+  });
+
+  return <>{sorted}</>;
+}
+
 function ParchmentPage({
   id,
   pageNumber,
@@ -422,22 +579,57 @@ function ParchmentPage({
   pageNumber: number;
   children: ReactNode;
 }) {
+  const showPageNumbers = useContext(ShowPageNumbersContext);
+  const visual = useContext(VisualBookContext);
+  const customBg =
+    visual.overrides.pageBackgrounds?.[id] ||
+    visual.overrides.pageBackgrounds?.['default_interior'];
+  const showCorners = !visual.overrides.hideDefaultCorners;
+
   return (
     <section
       id={id}
       className="ekasa-page ekasa-book-serif flex flex-col justify-between px-[16mm] pt-[15mm] pb-[11mm]"
       style={{ backgroundColor: '#FDF8EE', color: '#221C1B' }}
     >
-      <GoldFlourishCorner className="absolute top-[5mm] left-[5mm]" />
-      <GoldFlourishCorner className="absolute top-[5mm] right-[5mm] -scale-x-100" />
-      <GoldFlourishCorner className="absolute bottom-[5mm] left-[5mm] -scale-y-100" />
-      <GoldFlourishCorner className="absolute bottom-[5mm] right-[5mm] -scale-x-100 -scale-y-100" />
+      {customBg && (
+        <img
+          src={customBg}
+          alt=""
+          data-ek-page-bg="true"
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none z-0"
+        />
+      )}
+
+      {showCorners && (
+        <>
+          <GoldFlourishCorner className="absolute top-[5mm] left-[5mm] z-[1]" />
+          <GoldFlourishCorner className="absolute top-[5mm] right-[5mm] -scale-x-100 z-[1]" />
+          <GoldFlourishCorner className="absolute bottom-[5mm] left-[5mm] -scale-y-100 z-[1]" />
+          <GoldFlourishCorner className="absolute bottom-[5mm] right-[5mm] -scale-x-100 -scale-y-100 z-[1]" />
+        </>
+      )}
 
       <div className="relative z-10 flex-1 flex flex-col">{children}</div>
 
-      <footer className="relative z-10 pt-2 text-center text-[13px] font-serif text-[#2C2422] tabular-nums">
-        {pageNumber}
-      </footer>
+      {showPageNumbers ? (
+        <footer className="relative z-10 pt-2 text-center text-[13px] font-serif text-[#2C2422] tabular-nums">
+          {pageNumber}
+        </footer>
+      ) : (
+        <div className="h-3" />
+      )}
+
+      <ReportPageCanvasOverlay
+        pageId={id}
+        pageLabel={visual.pageLabels.get(id) || id}
+        editMode={visual.editMode}
+        overrides={visual.overrides}
+        onChangeOverrides={visual.onChangeOverrides}
+        selectedElementId={visual.selectedElementId}
+        onSelectElement={visual.onSelectElement}
+        onNotify={visual.onNotify}
+      />
     </section>
   );
 }
@@ -771,8 +963,19 @@ export function EkasaSeedReportBook({
   showAllTenCareers = true,
   brandConfig = DEFAULT_REPORT_BRAND_CONFIG,
   onQuickUploadMedia,
+  visualEditMode = false,
+  visualOverrides,
+  onChangeVisualOverrides,
+  onVisualNotify,
 }: EkasaSeedReportBookProps) {
   const { coreData, phrasing } = report;
+  const bookRef = useRef<HTMLDivElement | null>(null);
+  const imgSwapInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingImgSlotRef = useRef<{
+    slotKey: string;
+    mediaHint?: 'face' | 'handwriting';
+  } | null>(null);
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const firstName = getFirstName(assessment.clientName);
   const primaryBird = coreData.innerBird;
   const secondaryBird = coreData.outerBird;
@@ -788,7 +991,11 @@ export function EkasaSeedReportBook({
   const handwritingPhotoUrl = mediaMap.handwriting?.dataUrl?.startsWith('data:image/')
     ? mediaMap.handwriting.dataUrl
     : undefined;
+  const geniusInsightsPhotoUrl = mediaMap.genius_insights?.dataUrl?.startsWith('data:image/')
+    ? mediaMap.genius_insights.dataUrl
+    : undefined;
 
+  const tpl = resolveReportTemplateConfig(brandConfig);
   const assessmentDateFormatted = formatReadableDate(
     assessment.reportGeneratedAt || coreData.calculatedAtIso
   );
@@ -806,16 +1013,325 @@ export function EkasaSeedReportBook({
       (paeiWeightPct >= 50 ||
         (paei.primaryBird === primaryBird && paei.secondaryBird === secondaryBird))
   );
+
+  // Chakras availability check (needed before building outline)
+  const chakraProvided = Boolean(
+    coreData.chakraProvided && coreData.chakraCenters && coreData.chakraCenters.length === 7
+  );
+  const effectiveShowCoverAndWelcome = layout.includeBrandPages && tpl.showCoverAndWelcome;
+  const effectiveShowFounders = layout.includeBrandPages && tpl.showFoundersPage;
+  const effectiveShowHandwriting = layout.includeHandwriting && tpl.showHandwritingPage;
+  const effectiveShowAstrology =
+    layout.includeAstrologyAndNumerology && tpl.showAstrologyAndNumerology;
+  const effectiveIncludeChakras = shouldIncludeChakraPage({
+    layout,
+    templateConfig: tpl,
+    chakraProvided,
+    hasChakraScreenshot: Boolean(geniusInsightsPhotoUrl),
+  });
+  const effectiveShowNotes = layout.includeNotes && tpl.showNotesPage;
+  const effectiveShowBackCover = layout.includeBrandPages && tpl.showBackCover;
+
+  const effectiveOverrides = useMemo(
+    () =>
+      mergeVisualOverrides(
+        tpl.visualOverrides,
+        visualOverrides !== undefined ? visualOverrides : coreData.visualOverrides
+      ),
+    [tpl.visualOverrides, visualOverrides, coreData.visualOverrides]
+  );
+
+  // Keep fresh refs for DOM event listeners in Visual Edit Mode
+  const latestOverridesRef = useRef<ReportVisualOverrides>(effectiveOverrides);
+  latestOverridesRef.current = effectiveOverrides;
+  const latestOnChangeRef = useRef(onChangeVisualOverrides);
+  latestOnChangeRef.current = onChangeVisualOverrides;
+  const latestOnQuickUploadRef = useRef(onQuickUploadMedia);
+  latestOnQuickUploadRef.current = onQuickUploadMedia;
+  const latestNotifyRef = useRef(onVisualNotify);
+  latestNotifyRef.current = onVisualNotify;
+
   const dynamicOutline = getEkasaReportOutline(
     layout.includeBrandPages,
     Boolean(paei),
     layout,
-    customSkillOutputs.length > 0
+    customSkillOutputs.length > 0,
+    {
+      templateConfig: tpl,
+      chakraProvided,
+      hasChakraScreenshot: Boolean(geniusInsightsPhotoUrl),
+      visualOverrides: visualOverrides !== undefined ? visualOverrides : coreData.visualOverrides,
+    }
   );
   const pageNoMap = new Map<string, number>(
     dynamicOutline.map((item) => [item.anchorId, item.pageNumber])
   );
+  const pageLabelMap = useMemo(
+    () => new Map<string, string>(dynamicOutline.map((item) => [item.anchorId, item.shortLabel])),
+    [dynamicOutline]
+  );
   const getPageNo = (anchorId: string, fallback: number) => pageNoMap.get(anchorId) ?? fallback;
+
+  // Deterministic DOM tagging & replay for inline text edits and image swaps (works in Read, Edit, Print & HTML Export)
+  useEffect(() => {
+    const root = bookRef.current;
+    if (!root) return;
+
+    const BLOCK_TAGS = new Set([
+      'DIV',
+      'P',
+      'UL',
+      'OL',
+      'LI',
+      'TABLE',
+      'THEAD',
+      'TBODY',
+      'TR',
+      'SECTION',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'SVG',
+      'IMG',
+    ]);
+
+    const pages = root.querySelectorAll<HTMLElement>('section.ekasa-page[id^="report-page-"]');
+    const textEdits = effectiveOverrides.inlineTextEdits || {};
+    const imgEdits = effectiveOverrides.imageOverrides || {};
+
+    pages.forEach((section) => {
+      const pageId = section.id;
+      let textIdx = 0;
+
+      const candidates = section.querySelectorAll<HTMLElement>(
+        'h1, h2, h3, h4, p, li, td, th, div, span'
+      );
+      candidates.forEach((el) => {
+        if (
+          el.closest('[data-ek-canvas-layer]') ||
+          el.closest('.no-print') ||
+          el.closest('svg') ||
+          el.closest('footer') ||
+          el.closest('button') ||
+          el.closest('label')
+        ) {
+          return;
+        }
+        // Skip if a parent element was already tagged as an editable text slot
+        const parentSlot = el.parentElement?.closest('[data-ek-text-slot]');
+        if (parentSlot && parentSlot !== el) return;
+
+        // Check if this element is a clean leaf text block (no block-level children)
+        let hasBlockChild = false;
+        for (let i = 0; i < el.children.length; i++) {
+          const child = el.children[i];
+          if (BLOCK_TAGS.has(child.tagName.toUpperCase())) {
+            hasBlockChild = true;
+            break;
+          }
+        }
+        if (hasBlockChild) return;
+
+        const rawText = (el.textContent || '').trim();
+        if (!rawText) return;
+
+        const slotKey = `${pageId}::t${textIdx++}`;
+        el.dataset.ekTextSlot = slotKey;
+        if (el.dataset.ekOrigText === undefined) {
+          el.dataset.ekOrigText = el.textContent || '';
+        }
+
+        const isFocused = document.activeElement === el;
+        if (!isFocused) {
+          if (Object.prototype.hasOwnProperty.call(textEdits, slotKey)) {
+            const overrideVal = textEdits[slotKey];
+            if (el.textContent !== overrideVal) {
+              el.textContent = overrideVal;
+            }
+            el.dataset.ekEdited = '1';
+          } else if (el.dataset.ekEdited === '1' && el.dataset.ekOrigText !== undefined) {
+            el.textContent = el.dataset.ekOrigText;
+            delete el.dataset.ekEdited;
+          }
+        }
+      });
+
+      // Tag & replay content images on this sheet
+      let imgIdx = 0;
+      const imgs = section.querySelectorAll<HTMLImageElement>('img:not([data-ek-page-bg="true"])');
+      imgs.forEach((img) => {
+        if (img.closest('[data-ek-canvas-layer]') || img.closest('.no-print')) return;
+        const slotKey = `${pageId}::img${imgIdx++}`;
+        img.dataset.ekImgSlot = slotKey;
+        if (img.dataset.ekOrigSrc === undefined) {
+          img.dataset.ekOrigSrc = img.getAttribute('src') || '';
+        }
+        if (visualEditMode) {
+          img.title = 'Click or drop an image file here to replace this picture';
+        } else if (img.title === 'Click or drop an image file here to replace this picture') {
+          img.removeAttribute('title');
+        }
+        if (Object.prototype.hasOwnProperty.call(imgEdits, slotKey)) {
+          const nextSrc = imgEdits[slotKey];
+          if (img.getAttribute('src') !== nextSrc) {
+            img.src = nextSrc;
+          }
+          img.dataset.ekImgEdited = '1';
+        } else if (img.dataset.ekImgEdited === '1' && img.dataset.ekOrigSrc !== undefined) {
+          img.src = img.dataset.ekOrigSrc;
+          delete img.dataset.ekImgEdited;
+        }
+      });
+    });
+  }, [
+    effectiveOverrides,
+    visualEditMode,
+    includeBrandPages,
+    assessment.clientName,
+    report.integrityHash,
+  ]);
+
+  // Interactive Click-to-Edit Text & Click/Drop Image Replacement when Visual Edit Mode is active
+  useEffect(() => {
+    const root = bookRef.current;
+    if (!root || !visualEditMode) return;
+
+    const handleClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('[data-ek-canvas-layer]') || target.closest('.no-print')) return;
+
+      const imgEl = target.closest<HTMLImageElement>('img[data-ek-img-slot]');
+      if (imgEl && imgEl.dataset.ekImgSlot) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSelectedElementId(null);
+        const pageId = imgEl.closest('section')?.id || '';
+        const alt = (imgEl.getAttribute('alt') || '').toLowerCase();
+        let mediaHint: 'face' | 'handwriting' | undefined;
+        if (pageId === 'report-page-05' && !alt.includes('bird')) {
+          mediaHint = 'face';
+        } else if (pageId === 'report-page-15') {
+          mediaHint = 'handwriting';
+        }
+        pendingImgSlotRef.current = { slotKey: imgEl.dataset.ekImgSlot, mediaHint };
+        imgSwapInputRef.current?.click();
+        return;
+      }
+
+      const textEl = target.closest<HTMLElement>('[data-ek-text-slot]');
+      if (textEl && textEl.dataset.ekTextSlot) {
+        setSelectedElementId(null);
+        if (textEl.getAttribute('contenteditable') !== 'true') {
+          textEl.setAttribute('contenteditable', 'true');
+          textEl.setAttribute('spellcheck', 'true');
+          textEl.focus();
+        }
+        return;
+      }
+
+      setSelectedElementId(null);
+    };
+
+    const handleFocusOut = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.dataset.ekTextSlot) return;
+      target.removeAttribute('contenteditable');
+
+      const slotKey = target.dataset.ekTextSlot;
+      const nextVal = target.textContent ?? '';
+      const origVal = target.dataset.ekOrigText ?? '';
+      const onChange = latestOnChangeRef.current;
+      if (!onChange) return;
+
+      const base = latestOverridesRef.current;
+      const nextEdits = { ...(base.inlineTextEdits || {}) };
+      if (nextVal.trim() === origVal.trim()) {
+        delete nextEdits[slotKey];
+      } else {
+        nextEdits[slotKey] = nextVal;
+      }
+      onChange({
+        ...base,
+        inlineTextEdits: nextEdits,
+      });
+    };
+
+    const handleDragOver = (e: DragEvent) => {
+      const target = e.target as HTMLElement | null;
+      const imgEl = target?.closest<HTMLImageElement>('img[data-ek-img-slot]');
+      if (imgEl && e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    };
+
+    const handleDrop = async (e: DragEvent) => {
+      const target = e.target as HTMLElement | null;
+      const imgEl = target?.closest<HTMLImageElement>('img[data-ek-img-slot]');
+      const file = e.dataTransfer?.files?.[0];
+      if (!imgEl || !imgEl.dataset.ekImgSlot || !file || !file.type.startsWith('image/')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const slotKey = imgEl.dataset.ekImgSlot;
+      try {
+        const compressed = await compressImageFile(file, 900, 0.8);
+        const onChange = latestOnChangeRef.current;
+        if (onChange) {
+          const base = latestOverridesRef.current;
+          onChange({
+            ...base,
+            imageOverrides: {
+              ...(base.imageOverrides || {}),
+              [slotKey]: compressed.dataUrl,
+            },
+          });
+          latestNotifyRef.current?.('Replaced image directly on the report sheet.');
+        }
+      } catch {
+        latestNotifyRef.current?.('Could not read dropped image file.');
+      }
+    };
+
+    root.addEventListener('click', handleClick);
+    root.addEventListener('focusout', handleFocusOut);
+    root.addEventListener('dragover', handleDragOver);
+    root.addEventListener('drop', handleDrop);
+    return () => {
+      root.removeEventListener('click', handleClick);
+      root.removeEventListener('focusout', handleFocusOut);
+      root.removeEventListener('dragover', handleDragOver);
+      root.removeEventListener('drop', handleDrop);
+    };
+  }, [visualEditMode]);
+
+  const handleSwapImgFileChange = async (file: File) => {
+    const pending = pendingImgSlotRef.current;
+    pendingImgSlotRef.current = null;
+    if (!pending) return;
+    try {
+      const compressed = await compressImageFile(file, 900, 0.8);
+      if (pending.mediaHint && latestOnQuickUploadRef.current) {
+        void latestOnQuickUploadRef.current(pending.mediaHint, file);
+      }
+      const onChange = latestOnChangeRef.current;
+      if (onChange) {
+        const base = latestOverridesRef.current;
+        onChange({
+          ...base,
+          imageOverrides: {
+            ...(base.imageOverrides || {}),
+            [pending.slotKey]: compressed.dataUrl,
+          },
+        });
+        latestNotifyRef.current?.('Updated image directly on the report.');
+      }
+    } catch {
+      latestNotifyRef.current?.('Could not process that image file.');
+    }
+  };
 
   // Brain Dominance
   const brain = coreData.brainDominance ?? {
@@ -992,7 +1508,6 @@ export function EkasaSeedReportBook({
   void computeDestinyMathBreakdown(assessment.birthDate, num.lifePathNumber);
 
   // Chakras (Page 19)
-  const chakraProvided = Boolean(coreData.chakraProvided && coreData.chakraCenters && coreData.chakraCenters.length === 7);
   const chakraCenters = coreData.chakraCenters || [];
   const totalChakraEnergy = chakraProvided
     ? Math.round(chakraCenters.reduce((a, c) => a + c.balanceScore, 0) / 7)
@@ -1021,23 +1536,68 @@ export function EkasaSeedReportBook({
     ? subjectiveRows
     : subjectiveRows.slice(0, 6);
 
+  const visualContextValue: VisualBookContextValue = useMemo(
+    () => ({
+      editMode: visualEditMode,
+      overrides: effectiveOverrides,
+      onChangeOverrides: onChangeVisualOverrides,
+      selectedElementId,
+      onSelectElement: setSelectedElementId,
+      pageLabels: pageLabelMap,
+      onNotify: onVisualNotify,
+    }),
+    [
+      visualEditMode,
+      effectiveOverrides,
+      onChangeVisualOverrides,
+      selectedElementId,
+      pageLabelMap,
+      onVisualNotify,
+    ]
+  );
+
   return (
-    <div className="ekasa-report-book space-y-6 print:space-y-0">
+    <ShowPageNumbersContext.Provider value={tpl.showPageNumbers}>
+    <VisualBookContext.Provider value={visualContextValue}>
+    <div
+      ref={bookRef}
+      className={`ekasa-report-book space-y-6 print:space-y-0 ${
+        visualEditMode ? 'ek-visual-edit-active' : ''
+      }`}
+    >
+      {/* Hidden input used when clicking any report image in Visual Edit Mode */}
+      <input
+        ref={imgSwapInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden no-print"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void handleSwapImgFileChange(f);
+        }}
+      />
+
+      <OrderedReportPages
+        pageOrder={effectiveOverrides.pageOrder}
+        hiddenPageIds={effectiveOverrides.hiddenPageIds}
+      >
       {/* ==================== PAGE 1: CRIMSON GOLD MEDALLION COVER ==================== */}
-      {layout.includeBrandPages && (
+      {effectiveShowCoverAndWelcome && (
         <section
           id="report-page-01"
           className="ekasa-page relative overflow-hidden"
           style={{ backgroundColor: '#72080E' }}
         >
           <img
-            src="/assets/ekasa-seed/page-01.jpg"
+            src={effectiveOverrides.pageBackgrounds?.['report-page-01'] || '/assets/ekasa-seed/page-01.jpg'}
             alt="EKASA Report Cover"
+            data-ek-page-bg="true"
             className="w-full h-full object-cover absolute inset-0 select-none"
           />
           {/* Clean crimson cover mask over the template bottom caption, displaying bold gold Client Name */}
           <div
-            className="absolute inset-x-[18mm] bottom-[15mm] py-4 flex items-center justify-center text-center"
+            className="absolute inset-x-[18mm] bottom-[15mm] py-4 flex items-center justify-center text-center z-10"
             style={{
               background:
                 'radial-gradient(ellipse at center, #6F070D 58%, rgba(111,7,13,0.95) 85%, rgba(111,7,13,0) 100%)',
@@ -1053,31 +1613,49 @@ export function EkasaSeedReportBook({
               {assessment.clientName}
             </div>
           </div>
+          <ReportPageCanvasOverlay
+            pageId="report-page-01"
+            pageLabel={pageLabelMap.get('report-page-01') || 'Cover'}
+            editMode={visualEditMode}
+            overrides={effectiveOverrides}
+            onChangeOverrides={onChangeVisualOverrides}
+            selectedElementId={selectedElementId}
+            onSelectElement={setSelectedElementId}
+            onNotify={onVisualNotify}
+          />
         </section>
       )}
 
       {/* ==================== PAGE 2: WELCOMES YOU TO EKASA ==================== */}
-      {layout.includeBrandPages && (
+      {effectiveShowCoverAndWelcome && (
         <ParchmentPage id="report-page-02" pageNumber={getPageNo('report-page-02', 2)}>
           <div className="flex flex-col items-center text-center pt-1">
-            {/* Top Arch Point Logo */}
+            {/* Top Arch Point Logo (or custom uploaded studio logo) */}
             <div className="mb-3 flex flex-col items-center">
-              <svg viewBox="0 0 320 74" className="h-[52px] w-auto" role="img" aria-label="Arch Point">
-                <path d="M40 50 C76 14 146 2 206 20 C228 27 244 37 254 46" stroke="#0A4B94" strokeWidth="5.5" fill="none" strokeLinecap="round" />
-                <path d="M52 50 C88 22 150 13 206 29 C226 35 240 42 250 49" stroke="#F8BE00" strokeWidth="8" fill="none" strokeLinecap="round" />
-                <path d="M36 56 L47 56 L43 70 L32 70 Z" fill="#030764" />
-                <path d="M51 56 L70 56 L64 70 L47 70 Z" fill="#EE7812" />
-                <circle cx="261" cy="51" r="4.5" fill="#EE7812" />
-                <text x="80" y="65" fontFamily="Arial, sans-serif" fontWeight="900" fontSize="22" letterSpacing="1" fill="#18181B">
-                  ARCH POINT
-                </text>
-              </svg>
+              {brandConfig.logoDataUrl ? (
+                <img
+                  src={brandConfig.logoDataUrl}
+                  alt={brandConfig.companyName || 'Arch Point'}
+                  className="h-[54px] w-auto object-contain"
+                />
+              ) : (
+                <svg viewBox="0 0 320 74" className="h-[52px] w-auto" role="img" aria-label="Arch Point">
+                  <path d="M40 50 C76 14 146 2 206 20 C228 27 244 37 254 46" stroke="#0A4B94" strokeWidth="5.5" fill="none" strokeLinecap="round" />
+                  <path d="M52 50 C88 22 150 13 206 29 C226 35 240 42 250 49" stroke="#F8BE00" strokeWidth="8" fill="none" strokeLinecap="round" />
+                  <path d="M36 56 L47 56 L43 70 L32 70 Z" fill="#030764" />
+                  <path d="M51 56 L70 56 L64 70 L47 70 Z" fill="#EE7812" />
+                  <circle cx="261" cy="51" r="4.5" fill="#EE7812" />
+                  <text x="80" y="65" fontFamily="Arial, sans-serif" fontWeight="900" fontSize="22" letterSpacing="1" fill="#18181B">
+                    ARCH POINT
+                  </text>
+                </svg>
+              )}
               <div className="text-[11px] italic text-[#3B3330] -mt-1">
                 {brandConfig.tagline || 'Your dream is our mission'}
               </div>
             </div>
 
-            <div className="text-[21px] font-bold text-[#141110] mt-2">Welcomes you to</div>
+            <div className="text-[21px] font-bold text-[#141110] mt-2">{tpl.welcomeHeading}</div>
 
             <h1
               className="ekasa-book-display text-[46px] font-semibold tracking-[0.06em] mt-2 leading-none"
@@ -1087,33 +1665,27 @@ export function EkasaSeedReportBook({
             </h1>
 
             <p className="text-[15.5px] mt-2" style={{ color: '#8A1219' }}>
-              Emotional, Knowledge, Aptitude &amp; Strength Awareness
+              {tpl.welcomeSubtitle}
             </p>
 
             <p className="mt-5 max-w-[565px] text-justify text-[15.5px] leading-[1.62] text-[#1A1615]">
-              EKASA is a comprehensive and transformative self-discovery solution that helps
-              individuals gain a deeper understanding of themselves. EKASA reconnects you with your
-              inner strengths, identifies your unique abilities, and guides you toward a clearer
-              path to fulfillment. Through scientific assessments such as personality, handwriting
-              awareness and much more, it reveals your personality type, key traits, natural
-              learning style, and dominant brain side, enabling you to make better decisions, and
-              work in a way that feels more natural, confident, and effective.
+              {tpl.welcomeIntro}
             </p>
 
             <div className="mt-4 w-full flex justify-center">
-              <EkasaFlowerDiagram includeChakras={layout.includeChakras && chakraProvided} />
+              <EkasaFlowerDiagram includeChakras={effectiveIncludeChakras} />
             </div>
           </div>
         </ParchmentPage>
       )}
 
       {/* ==================== PAGE 3: CONGRATULATIONS ==================== */}
-      {layout.includeBrandPages && (
+      {effectiveShowCoverAndWelcome && (
         <ParchmentPage id="report-page-03" pageNumber={getPageNo('report-page-03', 3)}>
           <div className="flex-1 flex flex-col justify-between py-4">
             <div className="text-center space-y-5">
               <div className="text-[22px] italic font-semibold text-[#231D1C]">
-                Your Dream is our mission...
+                {tpl.congratsSubtitle}
               </div>
               <div className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
                 Dear {firstName}
@@ -1157,18 +1729,9 @@ export function EkasaSeedReportBook({
               </div>
 
               <div className="max-w-[540px] mx-auto space-y-6 text-[16px] leading-[1.68] text-[#1D1816]">
-                <p>
-                  On taking this empowering step with EKASA!
-                  <br />
-                  Your report is more than just insights, it&apos;s a guide to help you discover
-                  your strengths, potential, and the path that truly aligns with your unique
-                  abilities.
-                </p>
+                <p className="whitespace-pre-line">{tpl.congratsLead}</p>
 
-                <p>
-                  &ldquo;The path to self-discovery begins with clarity. Trust your journey, embrace
-                  your strengths, and let your potential shine.&rdquo;
-                </p>
+                <p>{tpl.congratsQuote}</p>
 
                 <p>
                   Wishing you growth, clarity, and endless possibilities as you explore your
@@ -1181,50 +1744,65 @@ export function EkasaSeedReportBook({
 
                 <div className="pt-4">
                   <div>Warm regards,</div>
-                  <div className="font-bold mt-1">Arch Point Wellness</div>
+                  <div className="font-bold mt-1">
+                    {brandConfig.companyName || 'Arch Point Wellness'}
+                  </div>
                 </div>
               </div>
             </div>
 
             <div className="pt-8 pl-2 text-[17px] font-bold text-[#1A1615] leading-snug">
               <div>Founder</div>
-              <div>Arch Point Wellness</div>
+              <div>{brandConfig.companyName || 'Arch Point Wellness'}</div>
             </div>
           </div>
         </ParchmentPage>
       )}
 
       {/* ==================== PAGE 4: FOUNDER'S MESSAGE (AUTHENTIC ARCH POINT PAGE) ==================== */}
-      {layout.includeBrandPages && (
+      {effectiveShowFounders && (
         <section
           id="report-page-04"
           className="ekasa-page relative overflow-hidden"
           style={{ backgroundColor: '#FDF8EE' }}
         >
           <img
-            src="/assets/ekasa-seed/page-04.jpg"
+            src={effectiveOverrides.pageBackgrounds?.['report-page-04'] || '/assets/ekasa-seed/page-04.jpg'}
             alt="Founder's Message — Ar. Amit Khandelwal & Ar. Poonam Jain"
+            data-ek-page-bg="true"
             className="w-full h-full object-cover select-none"
+          />
+          <ReportPageCanvasOverlay
+            pageId="report-page-04"
+            pageLabel={pageLabelMap.get('report-page-04') || 'Founders'}
+            editMode={visualEditMode}
+            overrides={effectiveOverrides}
+            onChangeOverrides={onChangeVisualOverrides}
+            selectedElementId={selectedElementId}
+            onSelectElement={setSelectedElementId}
+            onNotify={onVisualNotify}
           />
         </section>
       )}
 
-      {/* ==================== PAGE 5: DATE & PLACE OF ASSESSMENT + PROFILE ==================== */}
+      {/* ==================== PAGE 5: CLIENT PROFILE, VISION & DISCLAIMER ==================== */}
       {layout.includePersonality && (
       <ParchmentPage id="report-page-05" pageNumber={getPageNo('report-page-05', 5)}>
         <div className="flex-1 flex flex-col justify-between pt-2">
           <div>
-            <div className="text-center">
-              <h2 className="text-[24px] font-semibold" style={{ color: '#8A1219' }}>
-                Date &amp; Place of Assessment
-              </h2>
-              <div className="text-[16px] text-[#221C1B] mt-1">
-                {assessmentDateFormatted} - {assessment.birthPlace || 'Jaipur'}
+            {tpl.showAssessmentDatePlace && (
+              <div className="text-center">
+                <h2 className="text-[24px] font-semibold" style={{ color: '#8A1219' }}>
+                  Date &amp; Place of Assessment
+                </h2>
+                <div className="text-[16px] text-[#221C1B] mt-1">
+                  {assessmentDateFormatted} - {assessment.birthPlace || 'Jaipur'}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Dual Gold Circular Frames + Center Identity */}
-            <div className="grid grid-cols-12 items-center gap-3 mt-7">
+            <div className={`grid grid-cols-12 items-center gap-3 ${tpl.showAssessmentDatePlace ? 'mt-7' : 'mt-10'}`}>
               {/* Left: Primary Bird Emblem */}
               <div className="col-span-4 flex justify-center">
                 <div className="w-[172px] h-[172px] rounded-full p-[4px] border-[2.5px] border-[#C9A24B] bg-[#FDF8EE] flex items-center justify-center">
@@ -1243,10 +1821,12 @@ export function EkasaSeedReportBook({
                 <div className="text-[17px] font-bold uppercase tracking-[0.03em] text-[#141110]">
                   {assessment.clientName}
                 </div>
-                <div className="text-[13.5px] text-[#2B2422] leading-relaxed">
-                  <div>DOB: {dobFormatted}</div>
-                  <div>Birth Place : {assessment.birthPlace || '—'}</div>
-                </div>
+                {tpl.showClientDobAndBirthPlace && (
+                  <div className="text-[13.5px] text-[#2B2422] leading-relaxed">
+                    <div>DOB: {dobFormatted}</div>
+                    <div>Birth Place : {assessment.birthPlace || '—'}</div>
+                  </div>
+                )}
               </div>
 
               {/* Right: Client Face Portrait */}
@@ -1284,41 +1864,41 @@ export function EkasaSeedReportBook({
               </div>
             </div>
 
-            <div className="text-center text-[22px] text-[#1D1816] mt-9">
-              Smile brightly! Something fantastic is on its way
-            </div>
+            {tpl.showProfileTagline && tpl.profileTagline.trim().length > 0 && (
+              <div className="text-center text-[22px] text-[#1D1816] mt-9">
+                {tpl.profileTagline}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2 pb-2">
-            <StarDivider />
+            {(tpl.showVisionBlock || tpl.showDisclaimerBlock) && <StarDivider />}
 
-            <div className="text-center px-6">
-              <h3 className="text-[26px] font-normal" style={{ color: '#8A1219' }}>
-                Vision
-              </h3>
-              <p className="mt-2 text-[14.5px] font-semibold leading-[1.68] text-[#1D1816]">
-                Arch Point Wellness is a structured wellness and life-clarity platform that helps
-                individuals transform confusion into clarity at every stage of life. Through a
-                holistic yet scientific approach, we empower people with self-awareness, balance,
-                and actionable insights, enabling confident decisions, healthier lifestyles, and
-                purposeful growth across education, career, relationships, and life.
-              </p>
-            </div>
+            {tpl.showVisionBlock && (
+              <div className="text-center px-6">
+                <h3 className="text-[26px] font-normal" style={{ color: '#8A1219' }}>
+                  {tpl.visionTitle}
+                </h3>
+                <p className="mt-2 text-[14.5px] font-semibold leading-[1.68] text-[#1D1816]">
+                  {tpl.visionBody}
+                </p>
+              </div>
+            )}
 
-            <StarDivider />
+            {tpl.showVisionBlock && tpl.showDisclaimerBlock && <StarDivider />}
 
-            <div className="text-center px-8">
-              <h3 className="text-[26px] font-normal" style={{ color: '#8A1219' }}>
-                Disclaimer
-              </h3>
-              <p className="mt-2 text-[14px] font-semibold leading-[1.65] text-[#1D1816]">
-                This report is confidential &amp; prepared under the EKASA framework. It provides a
-                comprehensive profile of the individual across the four EKASA axes: Emotion,
-                Knowledge, Aptitude &amp; Strength.
-              </p>
-            </div>
+            {tpl.showDisclaimerBlock && (
+              <div className="text-center px-8">
+                <h3 className="text-[26px] font-normal" style={{ color: '#8A1219' }}>
+                  {tpl.disclaimerTitle}
+                </h3>
+                <p className="mt-2 text-[14px] font-semibold leading-[1.65] text-[#1D1816]">
+                  {tpl.disclaimerBody}
+                </p>
+              </div>
+            )}
 
-            <StarDivider />
+            {(tpl.showVisionBlock || tpl.showDisclaimerBlock) && <StarDivider />}
           </div>
         </div>
       </ParchmentPage>
@@ -2700,7 +3280,7 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 15: HANDWRITING ANALYSIS ==================== */}
-      {layout.includeHandwriting && (
+      {effectiveShowHandwriting && (
       <ParchmentPage id="report-page-15" pageNumber={getPageNo('report-page-15', 15)}>
         <div className="flex-1 flex flex-col justify-between items-center text-center pt-1 pb-4">
           <div className="w-full">
@@ -2764,7 +3344,7 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 16: ASTROLOGICAL AWARENESS (DASHA TABLE) ==================== */}
-      {layout.includeAstrologyAndNumerology && (
+      {effectiveShowAstrology && (
       <ParchmentPage id="report-page-16" pageNumber={getPageNo('report-page-16', 16)}>
         <div className="flex-1 flex flex-col items-center pt-1">
           <div className="text-center">
@@ -2841,7 +3421,7 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 17: CURRENT ASTROLOGICAL PHASE ==================== */}
-      {layout.includeAstrologyAndNumerology && (
+      {effectiveShowAstrology && (
       <ParchmentPage id="report-page-17" pageNumber={getPageNo('report-page-17', 17)}>
         <div className="flex-1 flex flex-col justify-between pt-1 pb-3">
           <div className="text-center">
@@ -2945,7 +3525,7 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== PAGE 18: PSYCHIC NUMBER / DESTINY NUMBER ==================== */}
-      {layout.includeAstrologyAndNumerology && (
+      {effectiveShowAstrology && (
       <ParchmentPage id="report-page-18" pageNumber={getPageNo('report-page-18', 18)}>
         <div className="flex-1 flex flex-col justify-between items-center pt-1 pb-1">
           <div className="text-center">
@@ -3020,114 +3600,197 @@ export function EkasaSeedReportBook({
       </ParchmentPage>
       )}
 
-      {/* ==================== PAGE 19: 7 CHAKRAS ASSESSMENT ==================== */}
-      {layout.includeChakras && (
+      {/* ==================== PAGE 19: 7 CHAKRAS ASSESSMENT (AUTO-INCLUDED WHEN CHAKRA SCREENSHOT OR DETAILS EXIST) ==================== */}
+      {effectiveIncludeChakras && (
       <ParchmentPage id="report-page-19" pageNumber={getPageNo('report-page-19', 19)}>
-        <div className="flex-1 flex flex-col justify-between items-center pt-1 pb-3">
+        <div className="flex-1 flex flex-col justify-between items-center pt-1 pb-2">
           <div className="text-center">
-            <h2 className="text-[26px] font-bold" style={{ color: '#8A1219' }}>
+            <h2 className="text-[25px] font-bold" style={{ color: '#8A1219' }}>
               {firstName}
             </h2>
-            <div className="text-[26px] font-bold mt-1" style={{ color: '#8A1219' }}>
+            <div className="text-[24px] font-bold mt-0.5" style={{ color: '#8A1219' }}>
               Your 7 Chakras Assessment
             </div>
 
-            {/* Saffron Om Emblem */}
-            <div
-              className="text-[76px] leading-none font-serif mt-2 select-none"
-              style={{ color: '#EA722C' }}
-            >
-              ॐ
-            </div>
-
-            <div className="mt-2 text-[20px] font-bold text-[#141110] tabular-nums">
-              Total Energy:
-              <div>{totalChakraEnergy !== null ? `${totalChakraEnergy}%` : '__%'}</div>
-            </div>
+            {geniusInsightsPhotoUrl && chakraProvided ? (
+              <div className="mt-2 flex items-center justify-center gap-4">
+                <div
+                  className="text-[44px] leading-none font-serif select-none"
+                  style={{ color: '#EA722C' }}
+                >
+                  ॐ
+                </div>
+                <div className="text-left">
+                  <div className="text-[12px] font-sans uppercase tracking-wider text-[#6B5A4E]">
+                    Total Chakra Energy
+                  </div>
+                  <div className="text-[22px] font-bold text-[#141110] tabular-nums leading-tight">
+                    {totalChakraEnergy}%
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div
+                  className="text-[64px] leading-none font-serif mt-2 select-none"
+                  style={{ color: '#EA722C' }}
+                >
+                  ॐ
+                </div>
+                {totalChakraEnergy !== null && (
+                  <div className="mt-1.5 text-[20px] font-bold text-[#141110] tabular-nums">
+                    Total Energy: {totalChakraEnergy}%
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
-          {/* Seated Meditating Silhouette + 7 Chakra Medallions */}
-          <div className="relative w-full max-w-[540px] mx-auto my-2 py-2">
-            {/* Subtle gray meditating figure behind central spine */}
-            <svg
-              viewBox="0 0 360 440"
-              className="w-[340px] h-[420px] mx-auto opacity-30 pointer-events-none select-none"
-              aria-hidden="true"
-            >
-              <circle cx="180" cy="68" r="46" fill="#9CA3AF" />
-              <path
-                d="M116 140 C135 124 225 124 244 140 L264 268 C264 290 248 308 228 312 L132 312 C112 308 96 290 96 268 Z"
-                fill="#9CA3AF"
-              />
-              <path
-                d="M96 312 C48 330 34 388 76 410 L284 410 C326 388 312 330 264 312 Z"
-                fill="#9CA3AF"
-              />
-            </svg>
+          {/* Case 1: Uploaded Chakra Screenshot (Genius Insights scan) */}
+          {geniusInsightsPhotoUrl && (
+            <div className={`w-full flex flex-col items-center ${chakraProvided ? 'my-2' : 'my-4 flex-1 justify-center'}`}>
+              <div className="w-full max-w-[560px] rounded-xl border-2 border-[#C9A24B] bg-white/85 p-2.5 shadow-xs">
+                <img
+                  src={geniusInsightsPhotoUrl}
+                  alt={`${firstName} — 7 Chakras Scan`}
+                  className={`w-full object-contain mx-auto rounded-lg ${
+                    chakraProvided ? 'max-h-[215px]' : 'max-h-[470px]'
+                  }`}
+                />
+              </div>
+              <div className="mt-1.5 text-[11px] font-sans uppercase tracking-wider text-[#6B5A4E]">
+                Genius Insights Chakra Scan
+              </div>
+            </div>
+          )}
 
-            {/* 7 Stacked Chakras aligned vertically over silhouette */}
-            <div className="absolute inset-0 flex flex-col justify-between py-2">
+          {/* Case 2: 7 Chakra Numeric Details (Compact when paired with screenshot, Classic Full Diagram when details-only) */}
+          {chakraProvided && geniusInsightsPhotoUrl ? (
+            <div className="w-full max-w-[560px] space-y-1.5 mt-1">
               {chakraLayout.map((c) => {
-                const measured = chakraProvided ? chakraCenters[c.idx] : undefined;
+                const measured = chakraCenters[c.idx];
                 return (
-                  <div key={c.sanskrit} className="grid grid-cols-11 items-center">
-                    {/* Left Callout */}
-                    <div className="col-span-5 pr-2">
-                      {c.side === 'left' && (
-                        <div>
-                          <div className="flex items-baseline justify-between border-b border-[#3B3330] pb-0.5 text-[12px]">
-                            <span className="tracking-wide text-[#4B4440]">{c.sanskrit}</span>
-                            <span className="font-semibold text-[#141110]">{c.eng}</span>
-                          </div>
-                          <div className="text-[11.5px] font-sans mt-0.5">
-                            <span style={{ color: c.color }} className="font-bold">
-                              Balance: {measured ? `${measured.balanceScore}%` : '__%'}
-                            </span>
-                            <div className="text-[#2C2422]">
-                              {measured ? measured.state : 'To be added.'}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Center Colored Chakra Medallion */}
+                  <div
+                    key={c.sanskrit}
+                    className="grid grid-cols-12 items-center gap-2 px-3 py-1.5 rounded-lg bg-white/75 border border-[#E5D5AE]"
+                  >
                     <div className="col-span-1 flex justify-center">
-                      <div
-                        className="w-[46px] h-[46px] rounded-full border-[3px] border-white shadow flex items-center justify-center text-[17px] font-bold text-[#1F2937]"
+                      <span
+                        className="w-7 h-7 rounded-full border-2 border-white flex items-center justify-center text-[12px] font-bold text-[#1F2937]"
                         style={{
                           backgroundColor: `${c.color}33`,
-                          boxShadow: `0 0 0 3px ${c.color}`,
+                          boxShadow: `0 0 0 2px ${c.color}`,
                         }}
                       >
                         {c.glyph}
-                      </div>
+                      </span>
                     </div>
-
-                    {/* Right Callout */}
-                    <div className="col-span-5 pl-2">
-                      {c.side === 'right' && (
-                        <div className="text-right">
-                          <div className="flex items-baseline justify-between border-b border-[#3B3330] pb-0.5 text-[12px]">
-                            <span className="font-semibold text-[#141110]">{c.eng}</span>
-                            <span className="tracking-wide text-[#4B4440]">{c.sanskrit}</span>
-                          </div>
-                          <div className="text-[11.5px] font-sans mt-0.5">
-                            <span style={{ color: c.color }} className="font-bold">
-                              Balance: {measured ? `${measured.balanceScore}%` : '__%'}
-                            </span>
-                            <div className="text-[#2C2422]">
-                              {measured ? measured.state : 'To be added.'}
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                    <div className="col-span-4 leading-tight">
+                      <div className="text-[11.5px] font-bold text-[#141110]">{c.eng.replace(/[()]/g, '')}</div>
+                      <div className="text-[10px] tracking-wide text-[#5C4B42]">{c.sanskrit}</div>
+                    </div>
+                    <div className="col-span-2 text-right font-sans text-[12px] font-bold tabular-nums" style={{ color: c.color }}>
+                      {measured ? `${measured.balanceScore}%` : '—'}
+                    </div>
+                    <div className="col-span-5 text-[11.5px] font-sans text-[#2C2422] leading-snug">
+                      {measured?.state || 'Balanced'}
                     </div>
                   </div>
                 );
               })}
             </div>
-          </div>
+          ) : !geniusInsightsPhotoUrl ? (
+            /* Seated Meditating Silhouette + 7 Chakra Medallions */
+            <div className="relative w-full max-w-[540px] mx-auto my-2 py-2">
+              {/* Subtle gray meditating figure behind central spine */}
+              <svg
+                viewBox="0 0 360 440"
+                className="w-[340px] h-[420px] mx-auto opacity-30 pointer-events-none select-none"
+                aria-hidden="true"
+              >
+                <circle cx="180" cy="68" r="46" fill="#9CA3AF" />
+                <path
+                  d="M116 140 C135 124 225 124 244 140 L264 268 C264 290 248 308 228 312 L132 312 C112 308 96 290 96 268 Z"
+                  fill="#9CA3AF"
+                />
+                <path
+                  d="M96 312 C48 330 34 388 76 410 L284 410 C326 388 312 330 264 312 Z"
+                  fill="#9CA3AF"
+                />
+              </svg>
+
+              {/* 7 Stacked Chakras aligned vertically over silhouette */}
+              <div className="absolute inset-0 flex flex-col justify-between py-2">
+                {chakraLayout.map((c) => {
+                  const measured = chakraProvided ? chakraCenters[c.idx] : undefined;
+                  return (
+                    <div key={c.sanskrit} className="grid grid-cols-11 items-center">
+                      {/* Left Callout */}
+                      <div className="col-span-5 pr-2">
+                        {c.side === 'left' && (
+                          <div>
+                            <div className="flex items-baseline justify-between border-b border-[#3B3330] pb-0.5 text-[12px]">
+                              <span className="tracking-wide text-[#4B4440]">{c.sanskrit}</span>
+                              <span className="font-semibold text-[#141110]">{c.eng}</span>
+                            </div>
+                            <div className="text-[11.5px] font-sans mt-0.5">
+                              <span style={{ color: c.color }} className="font-bold">
+                                Balance: {measured ? `${measured.balanceScore}%` : '__%'}
+                              </span>
+                              <div className="text-[#2C2422]">
+                                {measured ? measured.state : 'To be added.'}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Center Colored Chakra Medallion */}
+                      <div className="col-span-1 flex justify-center">
+                        <div
+                          className="w-[46px] h-[46px] rounded-full border-[3px] border-white shadow flex items-center justify-center text-[17px] font-bold text-[#1F2937]"
+                          style={{
+                            backgroundColor: `${c.color}33`,
+                            boxShadow: `0 0 0 3px ${c.color}`,
+                          }}
+                        >
+                          {c.glyph}
+                        </div>
+                      </div>
+
+                      {/* Right Callout */}
+                      <div className="col-span-5 pl-2">
+                        {c.side === 'right' && (
+                          <div className="text-right">
+                            <div className="flex items-baseline justify-between border-b border-[#3B3330] pb-0.5 text-[12px]">
+                              <span className="font-semibold text-[#141110]">{c.eng}</span>
+                              <span className="tracking-wide text-[#4B4440]">{c.sanskrit}</span>
+                            </div>
+                            <div className="text-[11.5px] font-sans mt-0.5">
+                              <span style={{ color: c.color }} className="font-bold">
+                                Balance: {measured ? `${measured.balanceScore}%` : '__%'}
+                              </span>
+                              <div className="text-[#2C2422]">
+                                {measured ? measured.state : 'To be added.'}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            /* Screenshot-only mode: clean EKASA Chakra summary narrative underneath without empty placeholders */
+            <div className="w-full max-w-[540px] rounded-xl bg-white/75 border border-[#E5D5AE] px-5 py-3.5 text-center">
+              <p className="text-[13.5px] leading-[1.65] text-[#221C1B]">
+                {phrasing.chakraNarrative ||
+                  'Your Chakra energy scan above highlights how your seven subtle energy centres are currently balancing vitality, emotional calm, expression, and clarity.'}
+              </p>
+            </div>
+          )}
         </div>
       </ParchmentPage>
       )}
@@ -3332,16 +3995,16 @@ export function EkasaSeedReportBook({
             style={{ backgroundColor: '#DFDCFA' }}
           >
             <h3 className="text-[20px] font-bold" style={{ color: '#8A1219' }}>
-              Gratitude &amp; Best Wishes
+              {tpl.gratitudeTitle}
             </h3>
             <p className="mt-3 text-[16px] leading-[1.62] text-[#141110]">
-              Thank you for trusting EKASA in your journey of self-discovery. May these insights
-              guide you toward clarity, confident choices, and steady growth as you move forward on
-              your unique path.
+              {tpl.gratitudeBody}
             </p>
-            <div className="mt-5 text-[19px] font-bold text-[#141110]">
-              सबका अपना पथ, सबकी अपनी मंजिल
-            </div>
+            {tpl.closingHindiLine.trim().length > 0 && (
+              <div className="mt-5 text-[19px] font-bold text-[#141110]">
+                {tpl.closingHindiLine}
+              </div>
+            )}
           </div>
         </div>
       </ParchmentPage>
@@ -3417,7 +4080,7 @@ export function EkasaSeedReportBook({
       })}
 
       {/* ==================== PAGE 23: NOTES ==================== */}
-      {layout.includeNotes && (
+      {effectiveShowNotes && (
       <ParchmentPage id="report-page-23" pageNumber={getPageNo('report-page-23', 23)}>
         <div className="flex-1 flex flex-col pt-2 px-3">
           <h2 className="text-center text-[28px] font-bold mb-6" style={{ color: '#8A1219' }}>
@@ -3443,48 +4106,68 @@ export function EkasaSeedReportBook({
       )}
 
       {/* ==================== BACK COVER: CRIMSON ARCH POINT WELLNESS ==================== */}
-      {layout.includeBrandPages && (
+      {effectiveShowBackCover && (
         <section
           id="report-page-24"
           className="ekasa-page relative overflow-hidden"
           style={{ backgroundColor: '#72080E' }}
         >
           <img
-            src="/assets/ekasa-seed/page-24.jpg"
+            src={effectiveOverrides.pageBackgrounds?.['report-page-24'] || '/assets/ekasa-seed/page-24.jpg'}
             alt="EKASA Back Cover — Arch Point Wellness Jaipur"
+            data-ek-page-bg="true"
             className="w-full h-full object-cover select-none"
           />
-          {/* Updated official contact bar matching attached PDF back cover (contact@ekasa.in) */}
+          {/* Editable official contact bar on back cover */}
           <div
-            className="absolute inset-x-[12mm] bottom-[10mm] py-2.5 px-4 flex flex-col items-center justify-center gap-1.5 text-white font-sans text-[13px]"
+            className="absolute inset-x-[12mm] bottom-[10mm] py-2.5 px-4 flex flex-col items-center justify-center gap-1.5 text-white font-sans text-[13px] z-10"
             style={{
               background:
                 'linear-gradient(180deg, rgba(108,10,16,0.92) 0%, #6C0A10 20%, #6C0A10 100%)',
             }}
           >
-            <div className="flex items-center justify-center gap-1.5 text-center leading-tight">
-              <MapPin className="w-3.5 h-3.5 text-white shrink-0" />
-              <span>
-                Plot No. 92/ 64, Patel Marg, Sector 9, Mansarovar Jaipur, Rajasthan, 302020
-              </span>
-            </div>
+            {tpl.backCoverAddress.trim().length > 0 && (
+              <div className="flex items-center justify-center gap-1.5 text-center leading-tight">
+                <MapPin className="w-3.5 h-3.5 text-white shrink-0" />
+                <span>{tpl.backCoverAddress}</span>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-center gap-5 leading-tight">
-              <span className="inline-flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>www.ekasa.life</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>contact@ekasa.in</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>9694300555</span>
-              </span>
+              {tpl.backCoverWebsite.trim().length > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-white shrink-0" />
+                  <span>{tpl.backCoverWebsite}</span>
+                </span>
+              )}
+              {tpl.backCoverEmail.trim().length > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-white shrink-0" />
+                  <span>{tpl.backCoverEmail}</span>
+                </span>
+              )}
+              {tpl.backCoverPhone.trim().length > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-white shrink-0" />
+                  <span>{tpl.backCoverPhone}</span>
+                </span>
+              )}
             </div>
           </div>
+          <ReportPageCanvasOverlay
+            pageId="report-page-24"
+            pageLabel={pageLabelMap.get('report-page-24') || 'Back Cover'}
+            editMode={visualEditMode}
+            overrides={effectiveOverrides}
+            onChangeOverrides={onChangeVisualOverrides}
+            selectedElementId={selectedElementId}
+            onSelectElement={setSelectedElementId}
+            onNotify={onVisualNotify}
+          />
         </section>
       )}
+      </OrderedReportPages>
     </div>
+    </VisualBookContext.Provider>
+    </ShowPageNumbersContext.Provider>
   );
 }

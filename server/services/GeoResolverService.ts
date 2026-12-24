@@ -221,9 +221,13 @@ export class GeoResolverService {
     let quotaExceeded = false;
     let usedGoogleMaps = false;
 
-    const refTimestamp =
+    const parsedRef =
       birthDate && /^\d{4}-\d{2}-\d{2}$/.test(birthDate)
-        ? Math.floor(new Date(`${birthDate}T12:00:00Z`).getTime() / 1000)
+        ? new Date(`${birthDate}T12:00:00Z`)
+        : null;
+    const refTimestamp =
+      parsedRef && Number.isFinite(parsedRef.getTime())
+        ? Math.floor(parsedRef.getTime() / 1000)
         : Math.floor(Date.now() / 1000);
 
     if (apiKey) {

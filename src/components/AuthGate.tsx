@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Clock, LogOut, RefreshCw } from 'lucide-react';
 import type { StaffRole, TeamMember } from '../types/ekasa';
 import { EkasaMainLogo } from './BrandMarks';
+import { loadEkasaTokens, type EkasaThemeTokens } from '../design-system/themeStore';
 
 interface AuthGateProps {
   loading: boolean;
@@ -27,6 +28,20 @@ export function AuthGate({
   onRecheckStatus,
 }: AuthGateProps) {
   const [rechecking, setRechecking] = useState(false);
+  const [isDarkScheme, setIsDarkScheme] = useState(
+    () => loadEkasaTokens().colorScheme === 'dark'
+  );
+
+  useEffect(() => {
+    const onThemeChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<EkasaThemeTokens>).detail;
+      if (detail) {
+        setIsDarkScheme(detail.colorScheme === 'dark');
+      }
+    };
+    window.addEventListener('ekasa-theme-change', onThemeChange);
+    return () => window.removeEventListener('ekasa-theme-change', onThemeChange);
+  }, []);
 
   const handleRecheck = async () => {
     if (!onRecheckStatus) return;
@@ -41,7 +56,7 @@ export function AuthGate({
   if (loading) {
     return (
       <div className="ekasa-app-surface min-h-screen flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 text-center">
+        <div className="w-full max-w-md ek-card-highlight rounded-2xl p-8 text-center">
           <div className="w-8 h-8 border-2 border-[var(--ek-primary)] border-t-transparent rounded-full animate-spin mx-auto" />
         </div>
       </div>
@@ -51,15 +66,20 @@ export function AuthGate({
   if (!isAuthenticated) {
     return (
       <div className="ekasa-app-surface min-h-screen flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl px-8 py-12 flex flex-col items-center text-center">
-          <EkasaMainLogo size="hero" tone="light-bg" showTagline={false} className="items-center" />
+        <div className="w-full max-w-md ek-card-highlight rounded-2xl px-8 py-12 flex flex-col items-center text-center">
+          <EkasaMainLogo
+            size="hero"
+            tone={isDarkScheme ? 'dark-bg' : 'light-bg'}
+            showTagline={false}
+            className="items-center"
+          />
 
-          <h1 className="mt-4 text-xl font-semibold tracking-tight text-[#1E3A5F]">
+          <h1 className="mt-4 text-xl font-semibold tracking-tight text-[var(--ek-charcoal)]">
             EKASA Global Platform
           </h1>
 
           {errorMessage && (
-            <div className="mt-6 w-full p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700 text-left">
+            <div className="mt-6 w-full p-3 rounded-lg bg-[var(--ek-error-bg)] border border-[var(--ek-error)]/25 text-xs text-[var(--ek-error)] text-left">
               {errorMessage}
             </div>
           )}
@@ -67,7 +87,7 @@ export function AuthGate({
           <button
             type="button"
             onClick={() => onSignIn('staff', 'counsellor')}
-            className="mt-8 w-full flex items-center justify-center gap-3 px-5 py-3 text-sm font-medium text-[#1F1F1F] bg-white border border-[#DADCE0] rounded-lg hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F] transition-colors whitespace-nowrap"
+            className="mt-8 w-full flex items-center justify-center gap-3 px-5 py-3 text-sm font-semibold text-[var(--ek-charcoal)] bg-[var(--ek-glass-bg-strong)] border border-[var(--ek-glass-border-strong)] rounded-xl hover:bg-[var(--ek-cream)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ek-primary)] transition-colors whitespace-nowrap"
           >
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" className="shrink-0">
               <path
@@ -97,24 +117,24 @@ export function AuthGate({
   if (member && member.status !== 'active') {
     return (
       <div className="ekasa-app-surface min-h-screen flex items-center justify-center p-6">
-        <div className="w-full max-w-lg ek-card-highlight p-8">
+        <div className="w-full max-w-lg ek-card-highlight rounded-2xl p-8">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-[var(--ek-warning-bg)] border border-[var(--ek-border-strong)] text-[var(--ek-warning)] flex items-center justify-center shrink-0">
               <Clock className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold text-[#1F1F1F]">
+              <h1 className="text-lg font-semibold text-[var(--ek-charcoal)]">
                 {member.status === 'suspended'
                   ? 'Team Access Suspended'
                   : 'Super Admin Approval Pending'}
               </h1>
-              <p className="text-xs text-[#5F6368] font-mono mt-0.5">
+              <p className="text-xs text-[var(--ek-muted)] font-mono mt-0.5">
                 {member.email} · Seat: {member.role.replace('_', ' ')}
               </p>
             </div>
           </div>
 
-          <p className="mt-5 text-sm text-[#444746] leading-relaxed">
+          <p className="mt-5 text-sm text-[var(--ek-ink-secondary)] leading-relaxed">
             {member.status === 'suspended'
               ? 'Your Arch Point Wellness account is currently suspended. Only the Super Admin can reactivate your seat or modify permissions.'
               : 'Your verified Google account is registered in the Arch Point Wellness directory. Only the Super Admin can decide your role, allocate feature permissions, and activate your seat.'}
@@ -126,7 +146,7 @@ export function AuthGate({
                 type="button"
                 disabled={rechecking}
                 onClick={() => void handleRecheck()}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] disabled:opacity-60 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[var(--ek-primary-ink)] bg-[var(--ek-primary)] rounded-md hover:bg-[var(--ek-primary-dark)] disabled:opacity-60 transition-colors whitespace-nowrap"
               >
                 <RefreshCw className={`w-4 h-4 ${rechecking ? 'animate-spin' : ''}`} />
                 <span>{rechecking ? 'Checking...' : 'Check Approval Status'}</span>
@@ -135,7 +155,7 @@ export function AuthGate({
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#1F1F1F] bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[var(--ek-charcoal)] bg-[var(--ek-glass-bg-strong)] border border-[var(--ek-glass-border-strong)] rounded-md hover:bg-[var(--ek-cream)] transition-colors whitespace-nowrap"
             >
               <LogOut className="w-4 h-4" />
               <span>Sign Out</span>

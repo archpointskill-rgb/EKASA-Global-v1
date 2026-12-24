@@ -810,8 +810,12 @@ function SkillWorkbenchInner({
       }
 
       const targets: SkillId[] = ['face', 'palm', 'handwriting', 'astrology'];
+      const runningConfirmed = new Set<SkillId>(
+        targets.filter((id) => skills[id]?.status === 'confirmed')
+      );
       for (let i = 0; i < targets.length; i++) {
         const id = targets[i];
+        runningConfirmed.add(id);
         const structuredData =
           id === 'astrology'
             ? (computedAstro as unknown as Record<string, unknown>)
@@ -825,7 +829,7 @@ function SkillWorkbenchInner({
             confirmedByUid: currentUser.uid,
             confirmedByName: currentUser.displayName,
           },
-          i + 1
+          runningConfirmed.size
         );
       }
       setStatusMessage(
@@ -1075,7 +1079,12 @@ function SkillWorkbenchInner({
         weights: skillWeights,
       });
 
-      const placeholderPhrasing: LockedReportDocument['phrasing'] = lockedReport?.phrasing ?? {
+      const canReusePhrasing = Boolean(
+        lockedReport?.phrasing && lockedReport.integrityHash === integrityHash
+      );
+      const placeholderPhrasing: LockedReportDocument['phrasing'] = canReusePhrasing
+        ? lockedReport!.phrasing
+        : {
         leadershipSummary: `Leadership orientation is anchored at ${coreData.leadership.relationshipOriented}% Relationship-Oriented and ${coreData.leadership.conceptDriven}% Concept-Driven, supported by ${coreData.leadership.taskOriented}% Task-Oriented and ${coreData.leadership.objectDriven}% Object-Driven focus.`,
         iaceqExplanations: {
           iq: `${assessment.clientName} demonstrates an analytical IQ index of ${coreData.iaceq.iq}/100 aligned with a ${coreData.birdCombinationLabel} profile, structuring complex information clearly when given calm reflective time and supportive frameworks.`,
@@ -1099,6 +1108,9 @@ function SkillWorkbenchInner({
       const coreDataWithLayout: LockedCoreData = {
         ...coreData,
         reportLayout,
+        ...(lockedReport?.coreData.visualOverrides
+          ? { visualOverrides: lockedReport.coreData.visualOverrides }
+          : {}),
       };
 
       await onLockCoreAndSave(
@@ -1190,6 +1202,9 @@ function SkillWorkbenchInner({
       const coreDataWithLayout: LockedCoreData = {
         ...coreData,
         reportLayout,
+        ...(lockedReport?.coreData.visualOverrides
+          ? { visualOverrides: lockedReport.coreData.visualOverrides }
+          : {}),
       };
 
       setEditablePhrasing(phrasing);
@@ -1247,6 +1262,9 @@ function SkillWorkbenchInner({
       const coreDataWithLayout: LockedCoreData = {
         ...coreData,
         reportLayout,
+        ...(lockedReport?.coreData.visualOverrides
+          ? { visualOverrides: lockedReport.coreData.visualOverrides }
+          : {}),
       };
 
       const { versionRecord, allVersions } =
@@ -2506,23 +2524,30 @@ function SkillWorkbenchInner({
                 </label>
               </div>
 
-              <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  disabled={isLockedFinal}
-                  checked={chakraForm.provided}
-                  onChange={(e) => setChakraForm({ ...chakraForm, provided: e.target.checked })}
-                  className="rounded border-slate-300 text-[#1E3A5F]"
-                />
-                <span>Chakra energetic scan measurements are available for this client</span>
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    disabled={isLockedFinal}
+                    checked={chakraForm.provided}
+                    onChange={(e) => setChakraForm({ ...chakraForm, provided: e.target.checked })}
+                    className="rounded border-slate-300 text-[#1E3A5F]"
+                  />
+                  <span>Include 7-Chakra numeric balance scores</span>
+                </label>
+                <span className="text-xs font-medium text-slate-600">
+                  {chakraForm.provided || crmMedia.genius_insights?.dataUrl?.startsWith('data:image/')
+                    ? 'Chakra input present — 7 Chakras page will be added automatically to the final report.'
+                    : 'No Chakra screenshot or scores added — 7 Chakras page will be omitted.'}
+                </span>
+              </div>
 
-              {chakraForm.provided && chakraForm.centers && (
+              {(chakraForm.provided || crmMedia.genius_insights?.dataUrl?.startsWith('data:image/')) && (
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start pt-2">
                   {crmMedia.genius_insights?.dataUrl?.startsWith('data:image/') && (
-                    <div className="xl:col-span-5">
+                    <div className={chakraForm.provided ? 'xl:col-span-5' : 'xl:col-span-7'}>
                       {renderSideMediaPane({
-                        title: 'Genius Insights Scan',
+                        title: 'Genius Insights Chakra Screenshot',
                         mediaId: 'genius_insights',
                         url: crmMedia.genius_insights.dataUrl,
                         fileName: crmMedia.genius_insights.fileName || 'genius-insights.png',
@@ -2530,37 +2555,39 @@ function SkillWorkbenchInner({
                       })}
                     </div>
                   )}
-                  <div
-                    className={`${
-                      crmMedia.genius_insights?.dataUrl?.startsWith('data:image/')
-                        ? 'xl:col-span-7'
-                        : 'xl:col-span-12'
-                    } grid grid-cols-1 sm:grid-cols-2 gap-3`}
-                  >
-                    {chakraForm.centers.map((center, idx) => (
-                      <div key={center.name} className="p-3 border border-slate-200 rounded-md flex items-center justify-between gap-3">
-                        <span className="text-xs font-medium text-slate-700">{center.name}</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          disabled={isLockedFinal}
-                          value={center.balanceScore}
-                          onChange={(e) => {
-                            const score = Math.max(0, Math.min(100, Number(e.target.value)));
-                            const next = [...(chakraForm.centers || [])];
-                            next[idx] = {
-                              ...center,
-                              balanceScore: score,
-                              state: score >= 65 ? 'Balanced' : score >= 45 ? 'Underactive' : 'Overactive',
-                            };
-                            setChakraForm({ ...chakraForm, centers: next });
-                          }}
-                          className="w-20 px-2 py-1 text-xs font-mono border border-slate-300 rounded text-right"
-                        />
-                      </div>
-                    ))}
-                  </div>
+                  {chakraForm.provided && chakraForm.centers && (
+                    <div
+                      className={`${
+                        crmMedia.genius_insights?.dataUrl?.startsWith('data:image/')
+                          ? 'xl:col-span-7'
+                          : 'xl:col-span-12'
+                      } grid grid-cols-1 sm:grid-cols-2 gap-3`}
+                    >
+                      {chakraForm.centers.map((center, idx) => (
+                        <div key={center.name} className="p-3 border border-slate-200 rounded-md flex items-center justify-between gap-3">
+                          <span className="text-xs font-medium text-slate-700">{center.name}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            disabled={isLockedFinal}
+                            value={center.balanceScore}
+                            onChange={(e) => {
+                              const score = Math.max(0, Math.min(100, Number(e.target.value)));
+                              const next = [...(chakraForm.centers || [])];
+                              next[idx] = {
+                                ...center,
+                                balanceScore: score,
+                                state: score >= 65 ? 'Balanced' : score >= 45 ? 'Underactive' : 'Overactive',
+                              };
+                              setChakraForm({ ...chakraForm, centers: next });
+                            }}
+                            className="w-20 px-2 py-1 text-xs font-mono border border-slate-300 rounded text-right"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

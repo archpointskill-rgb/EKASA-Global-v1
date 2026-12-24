@@ -295,6 +295,7 @@
         "counsellorTitle": { "type": "string", "maxLength": 160 },
         "counsellorSignatureDataUrl": { "type": "string", "maxLength": 200000 },
         "footerContact": { "type": "string", "maxLength": 240 },
+        "templateConfig": { "type": "object" },
         "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "updatedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -312,6 +313,7 @@
         "report": { "type": "object" },
         "facePhotoDataUrl": { "type": "string", "maxLength": 350000 },
         "handwritingPhotoDataUrl": { "type": "string", "maxLength": 350000 },
+        "geniusInsightsPhotoDataUrl": { "type": "string", "maxLength": 350000 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["docId", "token", "clientSummary", "report", "updatedAt"]

@@ -214,12 +214,48 @@ export function BatchIntakeView({
       return;
     }
 
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate.trim());
+    if (
+      !dateMatch ||
+      (() => {
+        const yr = Number(dateMatch[1]);
+        const mo = Number(dateMatch[2]);
+        const dy = Number(dateMatch[3]);
+        const dt = new Date(Date.UTC(yr, mo - 1, dy));
+        return (
+          yr < 1800 ||
+          yr > 2100 ||
+          dt.getUTCFullYear() !== yr ||
+          dt.getUTCMonth() !== mo - 1 ||
+          dt.getUTCDate() !== dy
+        );
+      })()
+    ) {
+      setErrorBanner('Please enter a valid calendar Date of Birth (DD/MM/YYYY).');
+      return;
+    }
+
+    const timeMatch = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(birthTime.trim());
+    if (
+      !timeMatch ||
+      Number(timeMatch[1]) > 23 ||
+      Number(timeMatch[2]) > 59 ||
+      (timeMatch[3] !== undefined && Number(timeMatch[3]) > 59)
+    ) {
+      setErrorBanner('Please enter a valid Time of Birth.');
+      return;
+    }
+
     try {
-      // Preserve Google Maps resolved coordinates/altitude; only run fallback lookup if coordinates are missing or altitude is not yet populated
+      // Preserve Google Maps resolved coordinates/altitude; resolve manually typed cities when not picked from suggestions
       let resolvedLoc = location;
       setProcessingStep('Verifying Place of Birth, altitude & regional timezone...');
       try {
-        if (!Number.isFinite(resolvedLoc.latitude) || !Number.isFinite(resolvedLoc.longitude)) {
+        if (
+          !resolvedLoc.resolvedLabel ||
+          !Number.isFinite(resolvedLoc.latitude) ||
+          !Number.isFinite(resolvedLoc.longitude)
+        ) {
           const lookup = await ApiClient.resolveBirthPlace(location.birthPlace, birthDate);
           if (lookup.primary) {
             resolvedLoc = {
@@ -228,9 +264,15 @@ export function BatchIntakeView({
               longitude: lookup.primary.longitude,
               altitude: lookup.primary.altitude ?? resolvedLoc.altitude,
               timezoneOffset: lookup.primary.timezoneOffset,
+              resolvedLabel: lookup.primary.placeLabel,
             };
           }
-        } else if (typeof resolvedLoc.altitude !== 'number') {
+        }
+        if (
+          Number.isFinite(resolvedLoc.latitude) &&
+          Number.isFinite(resolvedLoc.longitude) &&
+          typeof resolvedLoc.altitude !== 'number'
+        ) {
           const enriched = await ApiClient.enrichBirthCoordinates(
             resolvedLoc.latitude,
             resolvedLoc.longitude,

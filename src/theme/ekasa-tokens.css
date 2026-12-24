@@ -1,75 +1,93 @@
 /* ============================================================================
-   EKASA GLOBAL — CENTRALIZED DESIGN SYSTEM TOKENS & PRESENTATION BRIDGE
-   Default UI Palette: Classic Navy (#1E3A5F) & Teal (#0F766E) with crisp
-   cool slate surfaces and light sidebar. Optional Royal Burgundy & Gold
-   preset remains selectable in Design Studio without altering the default UI.
+   EKASA GLOBAL — BLACK & WHITE GLASSMORPHISM + DUAL-THEME DESIGN SYSTEM
+   Default UI Palette: Editorial Black & White Glassmorphism (frosted translucent
+   blocks, crisp specular 1px borders, pure monochrome hierarchy).
+   Supports seamless switching between:
+     - B&W Glassmorphism (Light Glass)
+     - Noir Dark Glass (Dark Glass)
+     - Pure Black & White (Solid Monochrome)
+     - Classic Navy & Teal (Original)
+   IMPORTANT: .ekasa-report-book (the A4 client PDF book) is strictly isolated
+   from UI theme overrides so every exported report stays true to brand print.
    ============================================================================ */
 
 :root {
-  /* Default SaaS UI Palette — Classic Navy & Teal */
-  --ek-primary: #1E3A5F;
-  --ek-primary-dark: #162C49;
-  --ek-primary-soft: #EEF3F8;
-  --ek-primary-ring: rgba(30, 58, 95, 0.16);
-  --ek-ivory: #F8FAFC;
-  --ek-gold: #0F766E;
-  --ek-gold-ink: #0F766E;
+  /* Default SaaS UI Palette — Black & White Glassmorphism */
+  --ek-primary: #111113;
+  --ek-primary-dark: #000000;
+  --ek-primary-ink: #FFFFFF;
+  --ek-primary-soft: rgba(17, 17, 19, 0.06);
+  --ek-primary-ring: rgba(17, 17, 19, 0.16);
+  --ek-ivory: #EFEFF2;
+  --ek-gold: #27272A;
+  --ek-gold-ink: #18181B;
   --ek-accent-ink: #FFFFFF;
-  --ek-gold-soft: #F0FDFA;
-  --ek-gold-border: rgba(15, 118, 110, 0.30);
-  --ek-cream: #F1F5F9;
+  --ek-gold-soft: rgba(17, 17, 19, 0.055);
+  --ek-gold-border: rgba(17, 17, 19, 0.16);
+  --ek-cream: #E4E4E9;
   --ek-surface: #FFFFFF;
-  --ek-charcoal: #1F1F1F;
-  --ek-ink-secondary: #444746;
-  --ek-muted: #5F6368;
-  --ek-border: #E2E8F0;
-  --ek-border-strong: #CBD5E1;
+  --ek-charcoal: #111113;
+  --ek-ink-secondary: #3F3F46;
+  --ek-muted: #52525B;
+  --ek-border: #D6D6DD;
+  --ek-border-strong: #B4B4BF;
+
+  /* Glassmorphism Surface Tokens */
+  --ek-glass-blur: 18px;
+  --ek-glass-bg: rgba(255, 255, 255, 0.72);
+  --ek-glass-bg-strong: rgba(255, 255, 255, 0.86);
+  --ek-glass-bg-subtle: rgba(255, 255, 255, 0.50);
+  --ek-glass-border: rgba(17, 17, 19, 0.10);
+  --ek-glass-border-strong: rgba(17, 17, 19, 0.20);
+  --ek-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --ek-glass-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  --ek-canvas-bg: radial-gradient(circle at 14% 12%, rgba(255,255,255,0.95) 0%, transparent 44%), radial-gradient(circle at 88% 16%, rgba(17,17,19,0.075) 0%, transparent 40%), radial-gradient(circle at 50% 90%, rgba(17,17,19,0.065) 0%, transparent 48%), linear-gradient(135deg, #F6F6F8 0%, #E7E7EC 52%, #F1F1F4 100%);
 
   /* Semantic Statuses (Always paired with explicit text labels) */
-  --ek-success: #047857;
-  --ek-success-bg: #ECFDF5;
-  --ek-warning: #B45309;
-  --ek-warning-bg: #FFFBEB;
-  --ek-error: #B91C1C;
-  --ek-error-bg: #FEF2F2;
-  --ek-info: #1E3A5F;
-  --ek-info-bg: #EEF3F8;
+  --ek-success: #18181B;
+  --ek-success-bg: rgba(17, 17, 19, 0.06);
+  --ek-warning: #27272A;
+  --ek-warning-bg: rgba(17, 17, 19, 0.05);
+  --ek-error: #991B1B;
+  --ek-error-bg: rgba(153, 27, 27, 0.07);
+  --ek-info: #111113;
+  --ek-info-bg: rgba(17, 17, 19, 0.06);
 
-  /* Typography — Google Studio Clean Sans & Mono */
-  --ek-font-display: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --ek-font-body: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --ek-font-mono: 'Roboto Mono', 'JetBrains Mono', ui-monospace, monospace;
+  /* Typography — Plus Jakarta Sans & JetBrains Mono */
+  --ek-font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ek-font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ek-font-mono: 'JetBrains Mono', 'Roboto Mono', ui-monospace, monospace;
 
   /* Spatial & Radius Scale */
-  --ek-radius-sm: 6px;
-  --ek-radius-md: 10px;
-  --ek-radius-lg: 14px;
+  --ek-radius-sm: 10px;
+  --ek-radius-md: 14px;
+  --ek-radius-lg: 18px;
   --ek-space-card: 20px;
 
   /* Elevation & Motion */
-  --ek-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --ek-shadow-md: 0 10px 24px -12px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --ek-shadow-sm: var(--ek-glass-shadow);
+  --ek-shadow-md: var(--ek-glass-shadow);
   --ek-transition: 160ms cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Sidebar Chrome Tokens (Classic Clean White Sidebar + Google Studio Ink) */
-  --ek-nav-bg: #FFFFFF;
-  --ek-nav-bg-deep: #F8FAFC;
-  --ek-nav-text: #1F1F1F;
-  --ek-nav-muted: #444746;
-  --ek-nav-heading: #5F6368;
-  --ek-nav-brand: #1E3A5F;
-  --ek-nav-active-bg: #1E3A5F;
+  /* Sidebar Chrome Tokens (Frosted Light Glass Sidebar) */
+  --ek-nav-bg: rgba(255, 255, 255, 0.68);
+  --ek-nav-bg-deep: rgba(246, 246, 248, 0.62);
+  --ek-nav-text: #111113;
+  --ek-nav-muted: #3F3F46;
+  --ek-nav-heading: #52525B;
+  --ek-nav-brand: #111113;
+  --ek-nav-active-bg: #111113;
   --ek-nav-active-text: #FFFFFF;
-  --ek-nav-active-border: #1E3A5F;
-  --ek-nav-border: #E2E8F0;
-  --ek-nav-hover: #F1F5F9;
-  --ek-nav-signout-bg: #FFFFFF;
-  --ek-nav-signout-text: #1F1F1F;
-  --ek-nav-signout-border: #CBD5E1;
+  --ek-nav-active-border: #111113;
+  --ek-nav-border: rgba(17, 17, 19, 0.09);
+  --ek-nav-hover: rgba(17, 17, 19, 0.055);
+  --ek-nav-signout-bg: rgba(255, 255, 255, 0.60);
+  --ek-nav-signout-text: #111113;
+  --ek-nav-signout-border: rgba(17, 17, 19, 0.16);
 }
 
 /* ============================================================================
-   REUSABLE EKASA DESIGN PRIMITIVES
+   REUSABLE EKASA DESIGN PRIMITIVES (GLASSMORPHIC + SOLID READY)
    ============================================================================ */
 
 .ek-sidebar {
@@ -77,6 +95,12 @@
   color: var(--ek-nav-text);
   border-right: 1px solid var(--ek-nav-border);
   position: relative;
+}
+
+html[data-ek-surface="glass"] .ek-sidebar {
+  backdrop-filter: blur(var(--ek-glass-blur)) saturate(115%);
+  -webkit-backdrop-filter: blur(var(--ek-glass-blur)) saturate(115%);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.22);
 }
 
 .ek-sidebar-content {
@@ -108,17 +132,23 @@
 }
 
 .ek-card {
-  background-color: var(--ek-surface);
-  border: 1px solid var(--ek-border);
+  background-color: var(--ek-glass-bg);
+  border: 1px solid var(--ek-glass-border);
   border-radius: var(--ek-radius-md);
   box-shadow: var(--ek-shadow-sm);
 }
 
 .ek-card-highlight {
-  background-color: var(--ek-surface);
-  border: 1px solid var(--ek-border-strong);
+  background-color: var(--ek-glass-bg-strong);
+  border: 1px solid var(--ek-glass-border-strong);
   border-radius: var(--ek-radius-md);
   box-shadow: var(--ek-shadow-md);
+}
+
+html[data-ek-surface="glass"] .ek-card,
+html[data-ek-surface="glass"] .ek-card-highlight {
+  backdrop-filter: blur(var(--ek-glass-blur)) saturate(115%);
+  -webkit-backdrop-filter: blur(var(--ek-glass-blur)) saturate(115%);
 }
 
 .ek-ornament-line {
@@ -141,14 +171,31 @@
 
 /* ============================================================================
    SCOPED GLOBAL PRESENTATION CASCADE
-   Connects every existing view inside .ekasa-app-surface (excluding the A4
-   .ekasa-report-book) to centralized theme tokens.
+   Applies Glassmorphism & Black-and-White tokens across every UI/UX block
+   inside .ekasa-app-surface while strictly protecting .ekasa-report-book.
    ============================================================================ */
 
 .ekasa-app-surface {
-  background-color: var(--ek-ivory);
+  background: var(--ek-canvas-bg);
+  background-attachment: fixed;
   color: var(--ek-charcoal);
   font-family: var(--ek-font-body);
+}
+
+/* Sticky Top Header & Mobile Bottom Nav Glassmorphism */
+.ekasa-app-surface > .ekasa-shell-body > header,
+.ekasa-app-surface header.sticky {
+  background-color: var(--ek-glass-bg);
+  border-color: var(--ek-glass-border);
+}
+
+html[data-ek-surface="glass"] .ekasa-app-surface > .ekasa-shell-body > header,
+html[data-ek-surface="glass"] .ekasa-app-surface header.sticky,
+html[data-ek-surface="glass"] .ekasa-app-surface nav.fixed {
+  background-color: var(--ek-glass-bg);
+  backdrop-filter: blur(var(--ek-glass-blur)) saturate(115%);
+  -webkit-backdrop-filter: blur(var(--ek-glass-blur)) saturate(115%);
+  border-color: var(--ek-glass-border);
 }
 
 .ekasa-app-surface h1:not(.ekasa-report-book *),
@@ -158,9 +205,10 @@
   letter-spacing: -0.015em;
 }
 
-/* Token-bound Brand Primary (#1E3A5F / #162C49 -> --ek-primary / --ek-primary-dark) */
+/* Token-bound Brand Primary (#1E3A5F / #162C49 -> --ek-primary / --ek-primary-dark + auto contrast ink) */
 .ekasa-app-surface .bg-\[\#1E3A5F\]:not(.ekasa-report-book *) {
   background-color: var(--ek-primary);
+  color: var(--ek-primary-ink);
 }
 .ekasa-app-surface .hover\:bg-\[\#162C49\]:hover:not(.ekasa-report-book *) {
   background-color: var(--ek-primary-dark);
@@ -181,7 +229,7 @@
   border-color: var(--ek-primary);
 }
 
-/* Token-bound Accent Highlights (Teal / Gold accents follow --ek-gold & --ek-gold-soft) */
+/* Token-bound Accent Highlights (Teal / Gold / Crimson UI labels follow theme) */
 .ekasa-app-surface .bg-teal-50:not(.ekasa-report-book *) {
   background-color: var(--ek-gold-soft);
 }
@@ -194,57 +242,145 @@
 }
 .ekasa-app-surface .bg-teal-700:not(.ekasa-report-book *) {
   background-color: var(--ek-gold);
+  color: var(--ek-accent-ink);
 }
 .ekasa-app-surface .hover\:bg-teal-800:hover:not(.ekasa-report-book *) {
   background-color: var(--ek-primary-dark);
 }
 
+/* Monochrome Mode harmonizes portal accent colors cleanly (never affects .ekasa-report-book) */
+html[data-ek-mono="true"] .ekasa-app-surface .text-\[\#8A1219\]:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .text-\[\#801218\]:not(.ekasa-report-book *) {
+  color: var(--ek-primary);
+}
+html[data-ek-mono="true"] .ekasa-app-surface .border-\[\#8A1219\]:not(.ekasa-report-book *) {
+  border-color: var(--ek-primary);
+}
+html[data-ek-mono="true"] .ekasa-app-surface .bg-emerald-50:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .bg-amber-50:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .bg-amber-100:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .bg-blue-50:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .bg-indigo-50:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .bg-purple-50:not(.ekasa-report-book *) {
+  background-color: var(--ek-primary-soft);
+}
+html[data-ek-mono="true"] .ekasa-app-surface .border-emerald-200:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .border-emerald-300:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .border-amber-200:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .border-amber-300:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .border-blue-200:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .border-indigo-200:not(.ekasa-report-book *) {
+  border-color: var(--ek-glass-border-strong);
+}
+html[data-ek-mono="true"] .ekasa-app-surface .text-emerald-800:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .text-emerald-700:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .text-emerald-900:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .text-amber-800:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .text-amber-700:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .text-blue-700:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .text-blue-800:not(.ekasa-report-book *),
+html[data-ek-mono="true"] .ekasa-app-surface .text-indigo-700:not(.ekasa-report-book *) {
+  color: var(--ek-charcoal);
+}
+
 /* Token-bound Neutrals */
 .ekasa-app-surface .bg-slate-50:not(.ekasa-report-book *) {
-  background-color: var(--ek-ivory);
+  background-color: var(--ek-glass-bg-subtle);
 }
 .ekasa-app-surface .bg-slate-50\/70:not(.ekasa-report-book *),
 .ekasa-app-surface .bg-slate-50\/50:not(.ekasa-report-book *),
 .ekasa-app-surface .bg-slate-100:not(.ekasa-report-book *),
-.ekasa-app-surface .bg-slate-200\/70:not(.ekasa-report-book *) {
-  background-color: var(--ek-cream);
+.ekasa-app-surface .bg-slate-200\/70:not(.ekasa-report-book *),
+.ekasa-app-surface .bg-slate-200\/60:not(.ekasa-report-book *) {
+  background-color: var(--ek-glass-bg-subtle);
 }
 .ekasa-app-surface .hover\:bg-slate-50:hover:not(.ekasa-report-book *),
-.ekasa-app-surface .hover\:bg-slate-100:hover:not(.ekasa-report-book *) {
-  background-color: var(--ek-cream);
+.ekasa-app-surface .hover\:bg-slate-100:hover:not(.ekasa-report-book *),
+.ekasa-app-surface .hover\:bg-slate-200\/70:hover:not(.ekasa-report-book *) {
+  background-color: var(--ek-nav-hover);
 }
 .ekasa-app-surface .border-slate-200:not(.ekasa-report-book *),
 .ekasa-app-surface .border-slate-100:not(.ekasa-report-book *),
 .ekasa-app-surface .divide-slate-200:not(.ekasa-report-book *) > :not(:last-child),
 .ekasa-app-surface .divide-slate-100:not(.ekasa-report-book *) > :not(:last-child) {
-  border-color: var(--ek-border);
+  border-color: var(--ek-glass-border);
 }
 .ekasa-app-surface .border-slate-300:not(.ekasa-report-book *) {
-  border-color: var(--ek-border-strong);
+  border-color: var(--ek-glass-border-strong);
 }
 
 .ekasa-app-surface .text-slate-900:not(.ekasa-report-book *),
-.ekasa-app-surface .text-slate-800:not(.ekasa-report-book *) {
+.ekasa-app-surface .text-slate-800:not(.ekasa-report-book *),
+.ekasa-app-surface .text-\[\#1F1F1F\]:not(.ekasa-report-book *) {
   color: var(--ek-charcoal);
 }
-.ekasa-app-surface .text-slate-700:not(.ekasa-report-book *) {
+.ekasa-app-surface .text-slate-700:not(.ekasa-report-book *),
+.ekasa-app-surface .text-\[\#444746\]:not(.ekasa-report-book *) {
   color: var(--ek-ink-secondary);
 }
 .ekasa-app-surface .text-slate-600:not(.ekasa-report-book *),
 .ekasa-app-surface .text-slate-500:not(.ekasa-report-book *),
-.ekasa-app-surface .text-slate-400:not(.ekasa-report-book *) {
+.ekasa-app-surface .text-slate-400:not(.ekasa-report-book *),
+.ekasa-app-surface .text-\[\#5F6368\]:not(.ekasa-report-book *) {
   color: var(--ek-muted);
 }
 
-/* Cards & Tables Inherit Global Radius & Clean Borders */
-.ekasa-app-surface .bg-white.border.rounded-lg:not(.ekasa-report-book *) {
-  background-color: var(--ek-surface);
+/* ALL UI/UX Cards, Modals, Panels & Drawers inherit Glassmorphism or Solid B&W cleanly */
+.ekasa-app-surface .bg-white:not(.ekasa-report-book *) {
+  background-color: var(--ek-glass-bg);
+}
+
+.ekasa-app-surface .bg-white.border.rounded-lg:not(.ekasa-report-book *),
+.ekasa-app-surface .bg-white.border.rounded-xl:not(.ekasa-report-book *),
+.ekasa-app-surface .bg-white.border.rounded-2xl:not(.ekasa-report-book *) {
+  background-color: var(--ek-glass-bg);
+  border-color: var(--ek-glass-border);
   border-radius: var(--ek-radius-md);
   box-shadow: var(--ek-shadow-sm);
 }
 
+html[data-ek-surface="glass"] .ekasa-app-surface .bg-white.border.rounded-lg:not(.ekasa-report-book *),
+html[data-ek-surface="glass"] .ekasa-app-surface .bg-white.border.rounded-xl:not(.ekasa-report-book *),
+html[data-ek-surface="glass"] .ekasa-app-surface .bg-white.border.rounded-2xl:not(.ekasa-report-book *) {
+  backdrop-filter: blur(var(--ek-glass-blur)) saturate(115%);
+  -webkit-backdrop-filter: blur(var(--ek-glass-blur)) saturate(115%);
+}
+
+/* Modals & Slide-over Drawers get stronger frost so underlying content stays calm */
+html[data-ek-surface="glass"] .ekasa-app-surface .fixed .bg-white:not(.ekasa-report-book *) {
+  background-color: var(--ek-glass-bg-strong);
+  backdrop-filter: blur(calc(var(--ek-glass-blur) + 4px)) saturate(120%);
+  -webkit-backdrop-filter: blur(calc(var(--ek-glass-blur) + 4px)) saturate(120%);
+}
+
+/* Dark Noir optical compensation & input contrast */
+html[data-ek-scheme="dark"] .ekasa-app-surface input:not(.ekasa-report-book *):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html[data-ek-scheme="dark"] .ekasa-app-surface select:not(.ekasa-report-book *),
+html[data-ek-scheme="dark"] .ekasa-app-surface textarea:not(.ekasa-report-book *) {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--ek-charcoal);
+  border-color: var(--ek-glass-border-strong);
+}
+
+html[data-ek-scheme="dark"] .ekasa-app-surface option {
+  background-color: #141417;
+  color: #FAFAFA;
+}
+
+html[data-ek-scheme="dark"] .ekasa-app-surface ::placeholder {
+  color: #71717A;
+}
+
+/* Glass Light Inputs */
+html[data-ek-surface="glass"][data-ek-scheme="light"] .ekasa-app-surface input:not(.ekasa-report-book *):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html[data-ek-surface="glass"][data-ek-scheme="light"] .ekasa-app-surface select:not(.ekasa-report-book *),
+html[data-ek-surface="glass"][data-ek-scheme="light"] .ekasa-app-surface textarea:not(.ekasa-report-book *) {
+  background-color: rgba(255, 255, 255, 0.78);
+  border-color: var(--ek-glass-border-strong);
+}
+
 .ekasa-app-surface thead tr:not(.ekasa-report-book *) {
-  background-color: var(--ek-ivory);
+  background-color: var(--ek-glass-bg-subtle);
 }
 
 .ekasa-app-surface thead th:not(.ekasa-report-book *) {
@@ -259,4 +395,13 @@
   outline: none;
   border-color: var(--ek-primary);
   box-shadow: 0 0 0 3px var(--ek-primary-ring);
+}
+
+/* Respect Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .ek-nav-item,
+  .ek-card,
+  .ek-card-highlight {
+    transition: none;
+  }
 }

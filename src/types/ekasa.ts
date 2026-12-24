@@ -990,6 +990,8 @@ export interface LockedCoreData {
   chakraProvided: boolean;
   chakraCenters?: ChakraData['centers'];
   skillModelOutputs?: SkillModelOutputSummary[];
+  /** Optional per-report visual edits (inline text changes, image swaps, backgrounds, drag-and-drop blocks & page order) */
+  visualOverrides?: ReportVisualOverrides;
 }
 
 export interface PhrasedReportSections {
@@ -1051,6 +1053,206 @@ export interface ReportBrandTestimonial {
   role: string;
 }
 
+export type ChakraPageMode = 'auto_when_provided' | 'always_off' | 'always_on';
+
+export type ReportCanvasElementType = 'text' | 'heading' | 'image' | 'badge';
+
+export interface ReportCanvasElement {
+  id: string;
+  pageId: string;
+  type: ReportCanvasElementType;
+  /** Coordinates and width stored as percentage (0–100) of the A4 sheet so screen & A4 PDF print match 1:1 */
+  xPct: number;
+  yPct: number;
+  widthPct: number;
+  text?: string;
+  imageDataUrl?: string;
+  fontSize?: number;
+  fontWeight?: 'normal' | 'semibold' | 'bold';
+  textAlign?: 'left' | 'center' | 'right';
+  color?: string;
+  backgroundColor?: string;
+  borderColor?: string;
+  borderRadius?: number;
+  opacity?: number;
+  zIndex?: number;
+}
+
+export interface ReportVisualOverrides {
+  /** Full-page template background images keyed by pageId (e.g. 'report-page-01') or 'default_interior' */
+  pageBackgrounds?: Record<string, string>;
+  /** Hide default gold corner flourishes on parchment pages when custom full-page template background is used */
+  hideDefaultCorners?: boolean;
+  /** Drag-and-drop custom page sequence (array of page anchorIds) */
+  pageOrder?: string[];
+  /** Hidden page anchorIds toggled off in the visual editor */
+  hiddenPageIds?: string[];
+  /** Direct inline text edits keyed by `${pageId}::${slotIndex}` */
+  inlineTextEdits?: Record<string, string>;
+  /** Direct image replacements keyed by `${pageId}::${imgIndex}` */
+  imageOverrides?: Record<string, string>;
+  /** Freeform drag-and-drop elements placed on top of any A4 report page */
+  canvasElements?: ReportCanvasElement[];
+}
+
+export function mergeVisualOverrides(
+  templateOverrides?: ReportVisualOverrides | null,
+  reportOverrides?: ReportVisualOverrides | null
+): ReportVisualOverrides {
+  const t = templateOverrides || {};
+  const r = reportOverrides || {};
+  const tElements = Array.isArray(t.canvasElements) ? t.canvasElements : [];
+  const rElements = Array.isArray(r.canvasElements) ? r.canvasElements : [];
+  // Deduplicate by id (per-report element overrides template element with same id)
+  const elemMap = new Map<string, ReportCanvasElement>();
+  for (const el of tElements) {
+    if (el && el.id) elemMap.set(el.id, el);
+  }
+  for (const el of rElements) {
+    if (el && el.id) elemMap.set(el.id, el);
+  }
+
+  return {
+    pageBackgrounds: {
+      ...(t.pageBackgrounds || {}),
+      ...(r.pageBackgrounds || {}),
+    },
+    hideDefaultCorners:
+      typeof r.hideDefaultCorners === 'boolean'
+        ? r.hideDefaultCorners
+        : Boolean(t.hideDefaultCorners),
+    pageOrder:
+      Array.isArray(r.pageOrder) && r.pageOrder.length > 0
+        ? r.pageOrder
+        : Array.isArray(t.pageOrder) && t.pageOrder.length > 0
+          ? t.pageOrder
+          : undefined,
+    hiddenPageIds: Array.from(
+      new Set([...(t.hiddenPageIds || []), ...(r.hiddenPageIds || [])])
+    ),
+    inlineTextEdits: {
+      ...(t.inlineTextEdits || {}),
+      ...(r.inlineTextEdits || {}),
+    },
+    imageOverrides: {
+      ...(t.imageOverrides || {}),
+      ...(r.imageOverrides || {}),
+    },
+    canvasElements: Array.from(elemMap.values()),
+  };
+}
+
+export interface ReportTemplateConfig {
+  /** Whether to show the "Date & Place of Assessment" title and date/city line on Page 5 (default: false) */
+  showAssessmentDatePlace: boolean;
+  /** Controls the 7 Chakras page: auto-include when screenshot or 7-chakra details exist, always off, or always on */
+  chakraPageMode: ChakraPageMode;
+  /** Show Cover & Welcome pages (Pages 1-3) */
+  showCoverAndWelcome: boolean;
+  /** Show Founder's Message page (Page 4) */
+  showFoundersPage: boolean;
+  /** Show Client DOB & Birth Place lines on Page 5 */
+  showClientDobAndBirthPlace: boolean;
+  /** Show the warm profile tagline on Page 5 ("Smile brightly! ...") */
+  showProfileTagline: boolean;
+  /** Show Vision block on Page 5 */
+  showVisionBlock: boolean;
+  /** Show Disclaimer block on Page 5 */
+  showDisclaimerBlock: boolean;
+  /** Show Handwriting Analysis page */
+  showHandwritingPage: boolean;
+  /** Show Vedic Astrology & Numerology pages */
+  showAstrologyAndNumerology: boolean;
+  /** Show lined Notes page near the end */
+  showNotesPage: boolean;
+  /** Show maroon Back Cover page */
+  showBackCover: boolean;
+  /** Show footer page numbers */
+  showPageNumbers: boolean;
+  /** Editable copy blocks (defaults match the official EKASA Global 23-page PDF) */
+  welcomeHeading: string;
+  welcomeSubtitle: string;
+  welcomeIntro: string;
+  congratsSubtitle: string;
+  congratsLead: string;
+  congratsQuote: string;
+  profileTagline: string;
+  visionTitle: string;
+  visionBody: string;
+  disclaimerTitle: string;
+  disclaimerBody: string;
+  gratitudeTitle: string;
+  gratitudeBody: string;
+  closingHindiLine: string;
+  backCoverQuote: string;
+  backCoverAddress: string;
+  backCoverWebsite: string;
+  backCoverEmail: string;
+  backCoverPhone: string;
+  /** Global full-page backgrounds, page ordering, inline copy overrides, and drag-and-drop template blocks */
+  visualOverrides?: ReportVisualOverrides;
+}
+
+export const DEFAULT_REPORT_TEMPLATE_CONFIG: ReportTemplateConfig = {
+  showAssessmentDatePlace: false,
+  chakraPageMode: 'auto_when_provided',
+  showCoverAndWelcome: true,
+  showFoundersPage: true,
+  showClientDobAndBirthPlace: true,
+  showProfileTagline: true,
+  showVisionBlock: true,
+  showDisclaimerBlock: true,
+  showHandwritingPage: true,
+  showAstrologyAndNumerology: true,
+  showNotesPage: true,
+  showBackCover: true,
+  showPageNumbers: true,
+  welcomeHeading: 'Welcomes you to',
+  welcomeSubtitle: 'Emotional, Knowledge, Aptitude & Strength Awareness',
+  welcomeIntro:
+    'EKASA is a comprehensive and transformative self-discovery solution that helps individuals gain a deeper understanding of themselves. EKASA reconnects you with your inner strengths, identifies your unique abilities, and guides you toward a clearer path to fulfillment. Through scientific assessments such as personality, handwriting awareness and much more, it reveals your personality type, key traits, natural learning style, and dominant brain side, enabling you to make better decisions, and work in a way that feels more natural, confident, and effective.',
+  congratsSubtitle: 'Your Dream is our mission...',
+  congratsLead:
+    "On taking this empowering step with EKASA! Your report is more than just insights, it's a guide to help you discover your strengths, potential, and the path that truly aligns with your unique abilities.",
+  congratsQuote:
+    '"The path to self-discovery begins with clarity. Trust your journey, embrace your strengths, and let your potential shine."',
+  profileTagline: 'Smile brightly! Something fantastic is on its way',
+  visionTitle: 'Vision',
+  visionBody:
+    'Arch Point Wellness is a structured wellness and life-clarity platform that helps individuals transform confusion into clarity at every stage of life. Through a holistic yet scientific approach, we empower people with self-awareness, balance, and actionable insights, enabling confident decisions, healthier lifestyles, and purposeful growth across education, career, relationships, and life.',
+  disclaimerTitle: 'Disclaimer',
+  disclaimerBody:
+    'This report is confidential & prepared under the EKASA framework. It provides a comprehensive profile of the individual across the four EKASA axes: Emotion, Knowledge, Aptitude & Strength.',
+  gratitudeTitle: 'Gratitude & Best Wishes',
+  gratitudeBody:
+    'Thank you for trusting EKASA in your journey of self-discovery. May these insights guide you toward clarity, confident choices, and steady growth as you move forward on your unique path.',
+  closingHindiLine: 'सबका अपना पथ, सबकी अपनी मंजिल',
+  backCoverQuote: '"Unlocking your path isn’t magic- it’s EKASA: Science, Soul & Self in Harmony"',
+  backCoverAddress: 'Plot No. 92/ 64, Patel Marg, Sector 9, Mansarovar Jaipur, Rajasthan, 302020',
+  backCoverWebsite: 'www.ekasa.life',
+  backCoverEmail: 'contact@ekasa.in',
+  backCoverPhone: '9694300555',
+  visualOverrides: {},
+};
+
+export function resolveReportTemplateConfig(
+  brandConfig?: ReportBrandConfig | null
+): ReportTemplateConfig {
+  const raw = brandConfig?.templateConfig;
+  if (!raw) return DEFAULT_REPORT_TEMPLATE_CONFIG;
+  return {
+    ...DEFAULT_REPORT_TEMPLATE_CONFIG,
+    ...raw,
+    chakraPageMode:
+      raw.chakraPageMode === 'always_off' ||
+      raw.chakraPageMode === 'always_on' ||
+      raw.chakraPageMode === 'auto_when_provided'
+        ? raw.chakraPageMode
+        : DEFAULT_REPORT_TEMPLATE_CONFIG.chakraPageMode,
+    visualOverrides: raw.visualOverrides || {},
+  };
+}
+
 export interface ReportBrandConfig {
   settingId: 'reportBrand';
   companyName: string;
@@ -1066,6 +1268,7 @@ export interface ReportBrandConfig {
   counsellorTitle: string;
   counsellorSignatureDataUrl?: string;
   footerContact: string;
+  templateConfig?: ReportTemplateConfig;
   updatedByUid?: string;
   updatedByName?: string;
   updatedAt?: unknown;
@@ -1081,7 +1284,7 @@ export const DEFAULT_REPORT_BRAND_CONFIG: ReportBrandConfig = {
   founderMessage:
     'Every individual carries a distinct blueprint of innate potential, temperament, and timing. At Arch Point Wellness Pvt. Ltd., EKASA Global synthesizes time-tested observational sciences into clear, practical guidance so you can make confident decisions across education, career, leadership, and personal well-being.',
   aboutParagraph:
-    'EKASA Global combines Face Physiognomy, Palm Chiromancy, Handwriting Graphology, Vedic Astrology & Numerology, Voice Acoustics, and Chakra insights through structured specialist verification to deliver an actionable lifelong companion report.',
+    'EKASA Global combines Face Physiognomy, Palm Chiromancy, Handwriting Graphology, Vedic Astrology & Numerology, and optional Chakra insights through structured specialist verification to deliver an actionable lifelong companion report.',
   testimonials: [
     {
       quote:
@@ -1105,6 +1308,7 @@ export const DEFAULT_REPORT_BRAND_CONFIG: ReportBrandConfig = {
   counsellorName: 'Senior EKASA Counsellor',
   counsellorTitle: 'Certified EKASA Global Practitioner · Arch Point Wellness Pvt. Ltd.',
   footerContact: 'Arch Point Wellness Pvt. Ltd. · EKASA Global · Confidential Client Report',
+  templateConfig: DEFAULT_REPORT_TEMPLATE_CONFIG,
 };
 
 export interface ClientFinalReportSnapshot {
@@ -1123,6 +1327,7 @@ export interface ClientFinalReportSnapshot {
   report: LockedReportDocument;
   facePhotoDataUrl?: string;
   handwritingPhotoDataUrl?: string;
+  geniusInsightsPhotoDataUrl?: string;
   updatedAt?: unknown;
 }
 

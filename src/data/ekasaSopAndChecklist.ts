@@ -255,9 +255,9 @@ export const EKASA_REPORT_CHECKLIST_ITEMS: ChecklistItemDefinition[] = [
     id: 'addons_chakra_voice_policy',
     gateId: 'media_skills',
     code: '2.5',
-    title: 'Add-on policy verified (Voice excluded · Chakra OFF unless requested · PAEI optional)',
+    title: 'Add-on policy verified (Voice excluded · Chakra auto-added only if entered · PAEI optional)',
     description:
-      'Confirm Voice Vibration is not used, 7 Chakras remains OFF in Dynamic Report Builder unless client specifically opted in, and Ichak Adizes PAEI questionnaire is scored if administered.',
+      'Confirm Voice Vibration is not used, 7 Chakras auto-appears ONLY if a Chakra screenshot or 7-Chakra details were entered (otherwise omitted), and Ichak Adizes PAEI questionnaire is scored if administered.',
     ownerRole: 'IT Processor',
     requiredForRelease: true,
     autoCheck: ({ lockedReport }) => {

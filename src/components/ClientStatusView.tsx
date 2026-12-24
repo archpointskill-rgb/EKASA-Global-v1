@@ -122,6 +122,14 @@ export function ClientStatusView({ token }: ClientStatusViewProps) {
         dataUrl: finalSnapshot.handwritingPhotoDataUrl,
       };
     }
+    if (finalSnapshot.geniusInsightsPhotoDataUrl) {
+      clientMedia.genius_insights = {
+        mediaId: 'genius_insights',
+        fileName: 'chakra-scan.jpg',
+        mimeType: 'image/jpeg',
+        dataUrl: finalSnapshot.geniusInsightsPhotoDataUrl,
+      };
+    }
 
     return (
       <div className="min-h-screen bg-slate-100 py-6 px-4">

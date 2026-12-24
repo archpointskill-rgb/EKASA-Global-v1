@@ -215,20 +215,32 @@ export class AstrologyEngine {
     );
   }
 
+  private static parseSafeDateParts(birthDate: string): { year: number; month: number; day: number } {
+    const [yearStr, monthStr, dayStr] = String(birthDate || '').trim().split('-');
+    const rawYear = Number(yearStr);
+    const rawMonth = Number(monthStr);
+    const rawDay = Number(dayStr);
+    const year = Number.isInteger(rawYear) && rawYear >= 1800 && rawYear <= 2100 ? rawYear : 1995;
+    const month = Number.isInteger(rawMonth) && rawMonth >= 1 && rawMonth <= 12 ? rawMonth : 1;
+    const maxDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const day = Number.isInteger(rawDay) && rawDay >= 1 ? Math.min(rawDay, maxDay) : 1;
+    return { year, month, day };
+  }
+
   public static computeNumerology(birthDate: string): NumerologyProfile {
-    const [yearStr, monthStr, dayStr] = birthDate.split('-');
-    const year = Number(yearStr);
-    const month = Number(monthStr);
-    const day = Number(dayStr);
+    const { year, month, day } = this.parseSafeDateParts(birthDate);
+    const yearStr = String(year).padStart(4, '0');
+    const monthStr = String(month).padStart(2, '0');
+    const dayStr = String(day).padStart(2, '0');
 
     const birthNumber = this.reduceDigit(day);
     const allDigitsSum = `${yearStr}${monthStr}${dayStr}`
       .split('')
-      .reduce((acc, c) => acc + Number(c), 0);
+      .reduce((acc, c) => acc + (Number.isNaN(Number(c)) ? 0 : Number(c)), 0);
     const lifePathNumber = this.reduceDigit(allDigitsSum);
 
-    const birthEntry = NUMEROLOGY_TABLE[birthNumber];
-    const lifeEntry = NUMEROLOGY_TABLE[lifePathNumber];
+    const birthEntry = NUMEROLOGY_TABLE[birthNumber] || NUMEROLOGY_TABLE[1];
+    const lifeEntry = NUMEROLOGY_TABLE[lifePathNumber] || NUMEROLOGY_TABLE[1];
 
     const luckyNumbers = Array.from(
       new Set([...birthEntry.luckyNumbers, ...lifeEntry.luckyNumbers])
@@ -268,16 +280,21 @@ export class AstrologyEngine {
   }
 
   public static calculateChart(input: BirthInput): AstrologyData {
-    const [yearStr, monthStr, dayStr] = (input.birthDate || '1995-01-01').split('-');
-    const [hourStr, minStr] = (input.birthTime || '12:00').split(':');
-    const year = Number.isFinite(Number(yearStr)) && Number(yearStr) > 1900 ? Number(yearStr) : 1995;
-    const month = Number.isFinite(Number(monthStr)) && Number(monthStr) >= 1 && Number(monthStr) <= 12 ? Number(monthStr) : 1;
-    const day = Number.isFinite(Number(dayStr)) && Number(dayStr) >= 1 && Number(dayStr) <= 31 ? Number(dayStr) : 1;
-    const parsedHour = Number.isFinite(Number(hourStr)) ? Number(hourStr) : 12;
-    const parsedMin = Number.isFinite(Number(minStr)) ? Number(minStr) : 0;
-    const tzOffset = Number.isFinite(Number(input.timezoneOffset)) ? Number(input.timezoneOffset) : 5.5;
-    const lat = Number.isFinite(Number(input.latitude)) ? Number(input.latitude) : 18.5204;
-    const lng = Number.isFinite(Number(input.longitude)) ? Number(input.longitude) : 73.8567;
+    const { year, month, day } = this.parseSafeDateParts(input.birthDate || '1995-01-01');
+    const [hourStr, minStr] = String(input.birthTime || '12:00').split(':');
+    const rawHour = Number(hourStr);
+    const rawMin = Number(minStr);
+    const parsedHour = Number.isFinite(rawHour) ? Math.max(0, Math.min(23, Math.floor(rawHour))) : 12;
+    const parsedMin = Number.isFinite(rawMin) ? Math.max(0, Math.min(59, Math.floor(rawMin))) : 0;
+    const tzOffset = Number.isFinite(Number(input.timezoneOffset))
+      ? Math.max(-12, Math.min(14, Number(input.timezoneOffset)))
+      : 5.5;
+    const lat = Number.isFinite(Number(input.latitude))
+      ? Math.max(-90, Math.min(90, Number(input.latitude)))
+      : 18.5204;
+    const lng = Number.isFinite(Number(input.longitude))
+      ? Math.max(-180, Math.min(180, Number(input.longitude)))
+      : 73.8567;
     const localHour = parsedHour + parsedMin / 60;
     const utcHour = localHour - tzOffset;
 

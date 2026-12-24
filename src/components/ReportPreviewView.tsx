@@ -21,16 +21,23 @@ import {
   Globe,
   SlidersHorizontal,
   ClipboardCheck,
+  LayoutTemplate,
+  Pencil,
+  Layers,
 } from 'lucide-react';
 import {
   DEFAULT_REPORT_BRAND_CONFIG,
+  mergeVisualOverrides,
+  resolveReportTemplateConfig,
   type AssessmentMediaId,
   type AssessmentMediaRecord,
   type ClientAssessment,
   type DeliveryStatus,
   type LockedReportDocument,
   type ReportBrandConfig,
+  type ReportCanvasElementType,
   type ReportVersionRecord,
+  type ReportVisualOverrides,
   type TeamMember,
 } from '../types/ekasa';
 import { ReportExporter } from '../services/ReportExporter';
@@ -46,6 +53,10 @@ import {
 import { EkasaSeedReportBook, getEkasaReportOutline } from './EkasaSeedReportBook';
 import { ReportChecklistPanel } from './ReportChecklistPanel';
 import { computeChecklistProgress } from '../data/ekasaSopAndChecklist';
+import {
+  createDefaultCanvasElement,
+  ReportVisualEditorSidebar,
+} from './ReportVisualEditorLayer';
 
 interface ReportPreviewViewProps {
   assessment: ClientAssessment;
@@ -54,6 +65,7 @@ interface ReportPreviewViewProps {
   onBackToWorkbench: () => void;
   onUpdateDeliveryStatus: (status: DeliveryStatus, clientEmail: string) => Promise<void>;
   onReportRestored?: () => Promise<void>;
+  onOpenTemplateEditor?: () => void;
 }
 
 export function ReportPreviewView({
@@ -63,6 +75,7 @@ export function ReportPreviewView({
   onBackToWorkbench,
   onUpdateDeliveryStatus,
   onReportRestored,
+  onOpenTemplateEditor,
 }: ReportPreviewViewProps) {
   const [copied, setCopied] = useState(false);
   const [copiedTracker, setCopiedTracker] = useState(false);
@@ -102,7 +115,20 @@ export function ReportPreviewView({
   const [togglingClientPdf, setTogglingClientPdf] = useState(false);
   const [activePageId, setActivePageId] = useState<string>('');
 
+  // Optional Full-Report Visual Edit Mode (OFF by default — activated only if edits are required)
+  const [visualEditMode, setVisualEditMode] = useState(false);
+  const [visualDraft, setVisualDraft] = useState<ReportVisualOverrides>(
+    () => report?.coreData.visualOverrides || {}
+  );
+  const [visualDirty, setVisualDirty] = useState(false);
+  const [savingVisual, setSavingVisual] = useState(false);
+
   const bookContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setVisualDraft(report?.coreData.visualOverrides || {});
+    setVisualDirty(false);
+  }, [assessment.id, report?.integrityHash, report?.coreData.visualOverrides]);
 
   useEffect(() => {
     setLocalChecklist(assessment.reportChecklist);
@@ -279,13 +305,110 @@ export function ReportPreviewView({
     }
   };
 
+  const handleQuickUploadMedia = async (mediaId: 'face' | 'handwriting', file: File) => {
+    setDeliveryError(null);
+    try {
+      const compressed = await compressImageFile(file, 900, 0.82);
+      await AssessmentRepository.saveAssessmentMediaItem(assessment.id, {
+        mediaId,
+        fileName: file.name,
+        mimeType: compressed.mimeType,
+        dataUrl: compressed.dataUrl,
+      });
+      setMediaMap((prev) => ({
+        ...prev,
+        [mediaId]: {
+          mediaId,
+          fileName: file.name,
+          mimeType: compressed.mimeType,
+          dataUrl: compressed.dataUrl,
+        },
+      }));
+      setDeliveryFeedback(
+        mediaId === 'face'
+          ? 'Updated client portrait photo directly on the report.'
+          : 'Updated handwriting sample image directly on the report.'
+      );
+    } catch (err) {
+      setDeliveryError(err instanceof Error ? err.message : 'Unable to save uploaded image.');
+    }
+  };
+
+  const handleVisualDraftChange = (next: ReportVisualOverrides) => {
+    setVisualDraft(next);
+    setVisualDirty(true);
+  };
+
+  const handleSaveVisualEdits = async () => {
+    if (!report) return;
+    setSavingVisual(true);
+    setDeliveryError(null);
+    setDeliveryFeedback(null);
+    try {
+      await AssessmentRepository.saveReportVisualEdits(
+        assessment.id,
+        report,
+        visualDraft,
+        currentUser
+      );
+      setVisualDirty(false);
+      if (onReportRestored) await onReportRestored();
+      setDeliveryFeedback(
+        'Saved all inline content, image swaps, backgrounds, and drag-and-drop edits to this final report.'
+      );
+    } catch (err) {
+      setDeliveryError(
+        err instanceof Error ? err.message : 'Unable to save visual report edits.'
+      );
+    } finally {
+      setSavingVisual(false);
+    }
+  };
+
+  const handleApplyVisualToGlobalTemplate = async () => {
+    setSavingVisual(true);
+    setDeliveryError(null);
+    setDeliveryFeedback(null);
+    try {
+      const currentTpl = resolveReportTemplateConfig(brandConfig);
+      const nextGlobalVisual: ReportVisualOverrides = {
+        pageBackgrounds: visualDraft.pageBackgrounds ?? currentTpl.visualOverrides?.pageBackgrounds,
+        hideDefaultCorners:
+          visualDraft.hideDefaultCorners ?? currentTpl.visualOverrides?.hideDefaultCorners,
+        pageOrder: visualDraft.pageOrder ?? currentTpl.visualOverrides?.pageOrder,
+        hiddenPageIds: visualDraft.hiddenPageIds ?? currentTpl.visualOverrides?.hiddenPageIds,
+        canvasElements: visualDraft.canvasElements ?? currentTpl.visualOverrides?.canvasElements,
+      };
+      const payload: ReportBrandConfig = {
+        ...brandConfig,
+        templateConfig: {
+          ...currentTpl,
+          visualOverrides: nextGlobalVisual,
+        },
+      };
+      const saved = await AssessmentRepository.saveReportBrandConfig(payload, currentUser);
+      setBrandConfig(saved);
+      cacheReportBrand(saved);
+      setDeliveryFeedback(
+        'Applied custom template backgrounds, drag-and-drop blocks, and page order globally for all reports.'
+      );
+    } catch (err) {
+      setDeliveryError(
+        err instanceof Error ? err.message : 'Unable to update global report template.'
+      );
+    } finally {
+      setSavingVisual(false);
+    }
+  };
+
   if (!report) {
     return (
       <div className="bg-white border border-slate-200 rounded-lg p-10 text-center">
         <h2 className="text-lg font-semibold text-slate-900">Final Report Not Built Yet</h2>
         <p className="mt-2 text-sm text-slate-600 max-w-md mx-auto">
-          Confirm all five core skill models in the Assessment Workbench and click &quot;Build Final
-          Report&quot; to generate the complete EKASA SEED report.
+          Confirm all four core skill models (Face, Palm, Handwriting, Horoscope) in the Assessment
+          Workbench and click &quot;Build Final Report&quot; to generate the complete EKASA SEED
+          report.
         </p>
         <button
           type="button"
@@ -320,12 +443,58 @@ export function ReportPreviewView({
   };
 
   const hasCustomSkills = (report?.coreData.skillModelOutputs || []).some((m) => m.isCustom);
+  const hasChakraDetails = Boolean(
+    report?.coreData.chakraProvided &&
+      report?.coreData.chakraCenters &&
+      report.coreData.chakraCenters.length === 7
+  );
+  const hasChakraScreenshot = Boolean(
+    mediaMap.genius_insights?.dataUrl?.startsWith('data:image/')
+  );
+  const resolvedTpl = resolveReportTemplateConfig(brandConfig);
+  const mergedVisualOverrides = mergeVisualOverrides(
+    resolvedTpl.visualOverrides,
+    visualEditMode ? visualDraft : report?.coreData.visualOverrides
+  );
   const reportOutline = getEkasaReportOutline(
     includeBrandPages,
     Boolean(report?.coreData.paeiProfile),
     report?.coreData.reportLayout,
-    hasCustomSkills
+    hasCustomSkills,
+    {
+      templateConfig: resolvedTpl,
+      chakraProvided: hasChakraDetails,
+      hasChakraScreenshot,
+      visualOverrides: mergedVisualOverrides,
+    }
   );
+  const sidebarOutline = getEkasaReportOutline(
+    includeBrandPages,
+    Boolean(report?.coreData.paeiProfile),
+    report?.coreData.reportLayout,
+    hasCustomSkills,
+    {
+      templateConfig: resolvedTpl,
+      chakraProvided: hasChakraDetails,
+      hasChakraScreenshot,
+      visualOverrides: mergedVisualOverrides,
+      includeHidden: true,
+    }
+  );
+
+  const handleAddCanvasElementToActivePage = (
+    type: ReportCanvasElementType,
+    imageDataUrl?: string
+  ) => {
+    const targetPage =
+      activePageId || reportOutline[0]?.anchorId || 'report-page-05';
+    const newEl = createDefaultCanvasElement(targetPage, type, 18, 22, imageDataUrl);
+    handleVisualDraftChange({
+      ...mergedVisualOverrides,
+      canvasElements: [...(mergedVisualOverrides.canvasElements || []), newEl],
+    });
+    handleJumpToPage(targetPage);
+  };
 
   const handleJumpToPage = (anchorId: string) => {
     setActivePageId(anchorId);
@@ -435,6 +604,36 @@ export function ReportPreviewView({
             <button
               type="button"
               onClick={() => {
+                setVisualEditMode((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setVisualDraft(
+                      mergeVisualOverrides(
+                        resolvedTpl.visualOverrides,
+                        report?.coreData.visualOverrides
+                      )
+                    );
+                    setComposerOpen(false);
+                    setVersionsOpen(false);
+                    setChecklistOpen(false);
+                  }
+                  return next;
+                });
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors ${
+                visualEditMode
+                  ? 'bg-[#111113] text-white border-[#111113] shadow-sm'
+                  : 'bg-white text-[#111113] border-slate-300 hover:bg-slate-50'
+              }`}
+              title="Optional: Edit any text, swap any image, upload full-page template backgrounds, or drag-and-drop elements"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>{visualEditMode ? 'Exit Visual Edit' : 'Visual Edit Mode'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setComposerOpen((v) => !v);
                 setVersionsOpen(false);
               }}
@@ -448,14 +647,25 @@ export function ReportPreviewView({
               <span>Refine Report</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setBrandStudioOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#1E3A5F] bg-[#EEF3F8] border border-slate-200 rounded-md hover:bg-slate-200/70"
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>Brand Studio</span>
-            </button>
+            {onOpenTemplateEditor ? (
+              <button
+                type="button"
+                onClick={onOpenTemplateEditor}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#1E3A5F] bg-[#EEF3F8] border border-slate-200 rounded-md hover:bg-slate-200/70"
+              >
+                <LayoutTemplate className="w-3.5 h-3.5" />
+                <span>Edit Report Template</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setBrandStudioOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#1E3A5F] bg-[#EEF3F8] border border-slate-200 rounded-md hover:bg-slate-200/70"
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>Brand Studio</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -830,26 +1040,88 @@ export function ReportPreviewView({
             );
           })}
         </div>
+        {/* Visual Edit Mode Live Save Bar (Shown ONLY when Visual Edit Mode is active) */}
+        {visualEditMode && (
+          <div className="pt-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-xs text-slate-700">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#111113] text-white font-semibold text-[11px]">
+                Visual Edit ON
+              </span>
+              <span>
+                Click any text to edit inline, click or drop onto any image to swap, or drag blocks &amp; pages on the left.
+              </span>
+              {visualDirty && (
+                <span className="text-[11px] font-semibold text-amber-700">
+                  (Unsaved changes)
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={savingVisual}
+                onClick={() => void handleApplyVisualToGlobalTemplate()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50"
+                title="Apply current template backgrounds, drag-and-drop blocks, and page order globally to all client reports"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Save BG &amp; Order as Global Template</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingVisual}
+                onClick={() => void handleSaveVisualEdits()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#111113] rounded-md hover:opacity-90 disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{savingVisual ? 'Saving...' : 'Save Edits to Report'}</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Independently Scrollable A4 Report Document Canvas (Only Report Scrolls) */}
-      <div
-        ref={bookContainerRef}
-        onScroll={handleReportScroll}
-        className="ekasa-report-book flex-1 min-h-0 overflow-y-auto overflow-x-auto ek-scroll rounded-lg border border-slate-200 bg-slate-200/60 p-4 sm:p-6"
-      >
-        <EkasaSeedReportBook
-          assessment={{
-            ...assessment,
-            counsellingNotes: guidanceDraft || assessment.counsellingNotes,
-          }}
-          report={report}
-          mediaMap={mediaMap}
-          includeBrandPages={includeBrandPages}
-          showAllTenCareers={showAllTenCareers}
-          showSkillLedger={showSkillLedger}
-          brandConfig={brandConfig}
-        />
+      {/* Independently Scrollable A4 Report Document Canvas (+ Optional Left Drag-and-Drop Sidebar) */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 overflow-hidden">
+        {visualEditMode && (
+          <ReportVisualEditorSidebar
+            pages={sidebarOutline}
+            activePageId={activePageId || reportOutline[0]?.anchorId || 'report-page-01'}
+            overrides={mergedVisualOverrides}
+            onChangeOverrides={handleVisualDraftChange}
+            onJumpToPage={handleJumpToPage}
+            onAddElementToActivePage={handleAddCanvasElementToActivePage}
+            onResetAllEdits={() => {
+              handleVisualDraftChange({});
+              setDeliveryFeedback('Cleared per-report visual overrides (click Save Edits to persist).');
+            }}
+            onNotify={(msg) => setDeliveryFeedback(msg)}
+          />
+        )}
+
+        <div
+          ref={bookContainerRef}
+          onScroll={handleReportScroll}
+          className="ekasa-report-book flex-1 min-h-0 overflow-y-auto overflow-x-auto ek-scroll rounded-lg border border-slate-200 bg-slate-200/60 p-4 sm:p-6"
+        >
+          <EkasaSeedReportBook
+            assessment={{
+              ...assessment,
+              counsellingNotes: guidanceDraft || assessment.counsellingNotes,
+            }}
+            report={report}
+            mediaMap={mediaMap}
+            includeBrandPages={includeBrandPages}
+            showAllTenCareers={showAllTenCareers}
+            showSkillLedger={showSkillLedger}
+            brandConfig={brandConfig}
+            onQuickUploadMedia={handleQuickUploadMedia}
+            visualEditMode={visualEditMode}
+            visualOverrides={visualEditMode ? visualDraft : report.coreData.visualOverrides}
+            onChangeVisualOverrides={handleVisualDraftChange}
+            onVisualNotify={(msg) => setDeliveryFeedback(msg)}
+          />
+        </div>
       </div>
 
       {/* Editable Report Brand & Sign-Off Studio Modal */}

@@ -220,7 +220,7 @@ service cloud.firestore {
           'settingId', 'companyName', 'reportSubtitle', 'tagline', 'logoDataUrl',
           'founderName', 'founderTitle', 'founderMessage', 'aboutParagraph',
           'testimonials', 'counsellorName', 'counsellorTitle', 'counsellorSignatureDataUrl',
-          'footerContact', 'updatedByUid', 'updatedByName', 'updatedAt'
+          'footerContact', 'templateConfig', 'updatedByUid', 'updatedByName', 'updatedAt'
         ]) &&
         data.settingId is string && data.settingId == settingId && data.settingId == 'reportBrand' &&
         data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
@@ -240,6 +240,7 @@ service cloud.firestore {
         (!('counsellorTitle' in data) || (data.counsellorTitle is string && data.counsellorTitle.size() <= 160)) &&
         (!('counsellorSignatureDataUrl' in data) || (data.counsellorSignatureDataUrl is string && data.counsellorSignatureDataUrl.size() <= 200000)) &&
         (!('footerContact' in data) || (data.footerContact is string && data.footerContact.size() <= 240)) &&
+        (!('templateConfig' in data) || data.templateConfig is map) &&
         data.updatedByUid is string && data.updatedByUid == request.auth.uid && isValidId(data.updatedByUid) &&
         data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100 &&
         data.updatedAt is timestamp;
@@ -270,8 +271,8 @@ service cloud.firestore {
         (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 30)) &&
         data.gender in ['female', 'male', 'other'] &&
         data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
-        (!('anniversaryDate' in data) || (data.anniversaryDate is string && data.anniversaryDate.size() <= 10)) &&
-        data.birthTime is string && data.birthTime.size() >= 5 && data.birthTime.size() <= 8 &&
+        (!('anniversaryDate' in data) || (data.anniversaryDate is string && (data.anniversaryDate == '' || data.anniversaryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
+        data.birthTime is string && data.birthTime.size() >= 5 && data.birthTime.size() <= 8 && data.birthTime.matches('^\\d{2}:\\d{2}(:\\d{2})?$') &&
         data.birthPlace is string && data.birthPlace.size() >= 1 && data.birthPlace.size() <= 120 &&
         data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
         data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
@@ -360,7 +361,7 @@ service cloud.firestore {
       return data.keys().hasAll(['docId', 'token', 'clientSummary', 'report', 'updatedAt']) &&
         data.keys().hasOnly([
           'docId', 'token', 'clientSummary', 'report',
-          'facePhotoDataUrl', 'handwritingPhotoDataUrl', 'updatedAt'
+          'facePhotoDataUrl', 'handwritingPhotoDataUrl', 'geniusInsightsPhotoDataUrl', 'updatedAt'
         ]) &&
         data.docId is string && data.docId == docId && data.docId == 'current' &&
         data.token is string && data.token == statusToken && isValidId(data.token) &&
@@ -368,6 +369,7 @@ service cloud.firestore {
         data.report is map &&
         (!('facePhotoDataUrl' in data) || (data.facePhotoDataUrl is string && data.facePhotoDataUrl.size() <= 350000)) &&
         (!('handwritingPhotoDataUrl' in data) || (data.handwritingPhotoDataUrl is string && data.handwritingPhotoDataUrl.size() <= 350000)) &&
+        (!('geniusInsightsPhotoDataUrl' in data) || (data.geniusInsightsPhotoDataUrl is string && data.geniusInsightsPhotoDataUrl.size() <= 350000)) &&
         data.updatedAt is timestamp;
     }
 
@@ -647,7 +649,12 @@ service cloud.firestore {
     match /appSettings/{settingId} {
       allow get: if isValidId(settingId) && settingId == 'reportBrand';
       allow list: if isActiveStaff();
-      allow create, update: if isActiveStaff() && isValidId(settingId) &&
+      allow create, update: if (
+          hasStaffRole(['it_processor', 'admin', 'super_admin']) ||
+          hasFeaturePermission('team_admin_panel') ||
+          hasFeaturePermission('it_workbench') ||
+          hasFeaturePermission('report_export_delivery')
+        ) && isValidId(settingId) &&
         isValidReportBrandConfig(incoming(), settingId) &&
         incoming().updatedAt == request.time;
       allow delete: if isSuperAdmin() && isValidId(settingId);
@@ -661,7 +668,7 @@ service cloud.firestore {
         isValidSkillDefinition(incoming(), skillId) &&
         incoming().updatedByUid == request.auth.uid &&
         incoming().updatedAt == request.time;
-      allow delete: if isSuperAdmin() || (isAdmin() && isValidId(skillId));
+      allow delete: if (isSuperAdmin() || isAdmin()) && isValidId(skillId);
     }
 
     // 10-Minute Expiring Single-Use Client Intake Invite Links
@@ -699,7 +706,7 @@ service cloud.firestore {
             getAfter(/databases/$(database)/documents/assessments/$(incoming().submittedAssessmentId)).data.stage == 'client_submitted'
           )
         );
-      allow delete: if isSuperAdmin() || isAdmin();
+      allow delete: if (isSuperAdmin() || isAdmin()) && isValidId(inviteId);
     }
 
     // Assessments (Client Intake -> Employee Payment/ID -> IT Processing -> Counselling Meet & Delivery)
@@ -855,7 +862,7 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/assessments/$(assessmentId)) &&
-          get(/databases/$(database)/documents/assessments/$(assessmentId)).data.skillsConfirmedCount >= 5;
+          get(/databases/$(database)/documents/assessments/$(assessmentId)).data.skillsConfirmedCount >= 4;
         allow update: if (hasStaffRole(['it_processor', 'admin', 'super_admin']) || hasFeaturePermission('it_workbench')) &&
           isValidId(assessmentId) && isValidId(reportId) &&
           isValidLockedReport(incoming(), reportId) &&
