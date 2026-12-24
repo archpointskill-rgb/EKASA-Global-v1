@@ -259,7 +259,7 @@ service cloud.firestore {
           'onboardingVerified', 'deliveryStatus', 'ownerUid', 'ownerName',
           'assignedCounsellorUid', 'skillsConfirmedCount', 'coreHash',
           'reportNotes', 'counsellingNotes', 'counsellingSession',
-          'counsellingCompletedAt', 'reportGeneratedAt', 'inviteToken', 'statusToken',
+          'counsellingCompletedAt', 'reportGeneratedAt', 'reportChecklist', 'inviteToken', 'statusToken',
           'leadSource', 'prStatus', 'nurtureStep', 'nextFollowUpDate', 'lastTouchpointAt',
           'testimonialReceived', 'referralCount', 'prNotes', 'createdAt', 'updatedAt'
         ]) &&
@@ -292,6 +292,7 @@ service cloud.firestore {
         (!('counsellingSession' in data) || data.counsellingSession is map) &&
         (!('counsellingCompletedAt' in data) || (data.counsellingCompletedAt is string && data.counsellingCompletedAt.size() <= 64)) &&
         (!('reportGeneratedAt' in data) || (data.reportGeneratedAt is string && data.reportGeneratedAt.size() <= 64)) &&
+        (!('reportChecklist' in data) || data.reportChecklist is map) &&
         (!('inviteToken' in data) || (data.inviteToken is string && data.inviteToken.size() <= 128)) &&
         (!('statusToken' in data) || (data.statusToken is string && data.statusToken.size() <= 64 && data.statusToken.matches('^[a-zA-Z0-9_\\-]+$'))) &&
         (!('leadSource' in data) || data.leadSource in ['referral', 'whatsapp', 'instagram', 'website', 'workshop', 'walk_in', 'corporate', 'other']) &&
@@ -737,7 +738,7 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'clientCode', 'clientName', 'clientEmail', 'clientPhone', 'anniversaryDate',
                 'paymentStatus', 'paymentRef', 'onboardingVerified', 'assignedCounsellorUid',
-                'statusToken', 'stage', 'updatedAt'
+                'statusToken', 'stage', 'reportChecklist', 'updatedAt'
               ]) &&
               incoming().stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification']
             ) ||
@@ -747,7 +748,7 @@ service cloud.firestore {
                   'clientName', 'clientEmail', 'clientPhone', 'gender', 'birthDate', 'anniversaryDate',
                   'birthTime', 'birthPlace', 'latitude', 'longitude', 'altitude', 'timezoneOffset',
                   'paymentStatus', 'paymentRef', 'onboardingVerified', 'assignedCounsellorUid',
-                  'deliveryStatus', 'counsellingNotes', 'reportNotes', 'stage', 'updatedAt'
+                  'deliveryStatus', 'counsellingNotes', 'reportNotes', 'reportChecklist', 'stage', 'updatedAt'
                 ]) && incoming().stage in ['client_submitted', 'onboarding_verified', 'intake', 'skill_verification', 'core_locked', 'finalized']) ||
                 (incoming().diff(existing()).affectedKeys().hasOnly([
                   'skillsConfirmedCount', 'stage', 'updatedAt'
@@ -757,17 +758,17 @@ service cloud.firestore {
                 ])) ||
                 (incoming().diff(existing()).affectedKeys().hasOnly([
                   'coreHash', 'stage', 'reportGeneratedAt', 'updatedAt'
-                ]) && existing().skillsConfirmedCount >= 5 && incoming().stage in ['core_locked', 'finalized'] && incoming().coreHash.size() >= 16) ||
+                ]) && existing().skillsConfirmedCount >= 4 && incoming().stage in ['core_locked', 'finalized'] && incoming().coreHash.size() >= 16) ||
                 (existing().stage == 'core_locked' && incoming().diff(existing()).affectedKeys().hasOnly([
                   'stage', 'reportGeneratedAt', 'updatedAt'
                 ]) && incoming().stage == 'finalized') ||
-                (incoming().diff(existing()).affectedKeys().hasOnly(['reportNotes', 'counsellingNotes', 'updatedAt']))
+                (incoming().diff(existing()).affectedKeys().hasOnly(['reportNotes', 'counsellingNotes', 'reportChecklist', 'updatedAt']))
               )
             ) ||
             (
               (hasStaffRole(['counsellor']) || hasFeaturePermission('counselling_portal') || hasFeaturePermission('report_export_delivery')) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'counsellingSession', 'counsellingNotes', 'reportNotes',
+                'counsellingSession', 'counsellingNotes', 'reportNotes', 'reportChecklist',
                 'counsellingCompletedAt', 'deliveryStatus', 'clientEmail', 'statusToken', 'updatedAt'
               ])
             ) ||
@@ -775,7 +776,7 @@ service cloud.firestore {
               (hasStaffRole(['employee', 'counsellor']) || hasFeaturePermission('onboarding_desk') || hasFeaturePermission('counselling_portal') || hasFeaturePermission('notifications_birthdays')) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'leadSource', 'prStatus', 'nurtureStep', 'nextFollowUpDate',
-                'lastTouchpointAt', 'testimonialReceived', 'referralCount', 'prNotes', 'updatedAt'
+                'lastTouchpointAt', 'testimonialReceived', 'referralCount', 'prNotes', 'reportChecklist', 'updatedAt'
               ])
             )
           )

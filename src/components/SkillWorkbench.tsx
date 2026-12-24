@@ -61,6 +61,7 @@ import { ApiClient, type SkillDefinitionSummary } from '../services/ApiClient';
 import { AudioAnalyzer } from '../services/AudioAnalyzer';
 import { AssessmentRepository } from '../services/AssessmentRepository';
 import { compressImageFile } from '../utils/imageCompression';
+import { ReportChecklistPanel } from './ReportChecklistPanel';
 import {
   auditImageQuality,
   getDefaultRoiForSlot,
@@ -3435,6 +3436,20 @@ function SkillWorkbenchInner({
           onDeleteVersion={handleDeleteVersion}
           canBuild={allCoreConfirmed && Boolean(astroForm)}
           busyAction={busyAction}
+        />
+
+        {/* Per-Report 5-Gate QA Checklist (Persisted to Firestore per client) */}
+        <ReportChecklistPanel
+          assessment={assessment}
+          skills={skills}
+          mediaMap={crmMedia}
+          lockedReport={lockedReport}
+          currentUser={currentUser}
+          defaultExpanded={false}
+          onChecklistSaved={() => {
+            void onRefreshAssessments();
+          }}
+          onOpenSopGuide={onOpenSkillModels}
         />
 
         {lockedReport && (

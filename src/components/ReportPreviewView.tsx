@@ -20,6 +20,7 @@ import {
   Upload,
   Globe,
   SlidersHorizontal,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   DEFAULT_REPORT_BRAND_CONFIG,
@@ -43,6 +44,8 @@ import {
   buildWhatsAppUrl,
 } from '../utils/clientMessaging';
 import { EkasaSeedReportBook, getEkasaReportOutline } from './EkasaSeedReportBook';
+import { ReportChecklistPanel } from './ReportChecklistPanel';
+import { computeChecklistProgress } from '../data/ekasaSopAndChecklist';
 
 interface ReportPreviewViewProps {
   assessment: ClientAssessment;
@@ -87,8 +90,10 @@ export function ReportPreviewView({
   const [brandStudioOpen, setBrandStudioOpen] = useState(false);
   const [savingBrand, setSavingBrand] = useState(false);
 
-  // Report Version History state
+  // Report Version History & QA Checklist state
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const [localChecklist, setLocalChecklist] = useState(assessment.reportChecklist);
   const [versions, setVersions] = useState<ReportVersionRecord[]>([]);
   const [busyVersion, setBusyVersion] = useState<string | null>(null);
 
@@ -98,6 +103,16 @@ export function ReportPreviewView({
   const [activePageId, setActivePageId] = useState<string>('');
 
   const bookContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setLocalChecklist(assessment.reportChecklist);
+  }, [assessment.id, assessment.reportChecklist]);
+
+  const checklistProgress = computeChecklistProgress(localChecklist, {
+    assessment,
+    mediaMap,
+    lockedReport: report,
+  });
 
   useEffect(() => {
     setEmailInput(assessment.clientEmail || '');
@@ -445,8 +460,30 @@ export function ReportPreviewView({
             <button
               type="button"
               onClick={() => {
+                setChecklistOpen((v) => !v);
+                setComposerOpen(false);
+                setVersionsOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border tabular-nums ${
+                checklistOpen
+                  ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+                  : checklistProgress.readyForRelease
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100/70'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              <span>
+                QA Checklist ({checklistProgress.checkedCount}/{checklistProgress.total})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setVersionsOpen((v) => !v);
                 setComposerOpen(false);
+                setChecklistOpen(false);
               }}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border ${
                 versionsOpen
@@ -586,6 +623,26 @@ export function ReportPreviewView({
             </span>
           </div>
         </div>
+
+        {/* Collapsible Per-Report QA Checklist Drawer */}
+        {checklistOpen && (
+          <div className="pt-3 border-t border-slate-200 max-h-[48vh] overflow-y-auto ek-scroll">
+            <ReportChecklistPanel
+              assessment={{ ...assessment, reportChecklist: localChecklist }}
+              mediaMap={mediaMap}
+              lockedReport={report}
+              currentUser={currentUser}
+              defaultExpanded={true}
+              compactHeader={true}
+              onChecklistSaved={(updated) => {
+                setLocalChecklist(updated);
+                if (onReportRestored) {
+                  void onReportRestored();
+                }
+              }}
+            />
+          </div>
+        )}
 
         {/* Collapsible Final Report Refinement & Composer Panel */}
         {composerOpen && (

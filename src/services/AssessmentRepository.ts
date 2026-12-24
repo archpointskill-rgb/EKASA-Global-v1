@@ -39,6 +39,7 @@ import {
   type PaymentStatus,
   type PrRelationshipStatus,
   type ReportBrandConfig,
+  type ReportChecklistState,
   type ReportVersionRecord,
   type SkillId,
   type SkillVerificationRecord,
@@ -2119,6 +2120,58 @@ export class AssessmentRepository {
       await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Per-Report QA Checklist Sign-Off Persistence
+  // ---------------------------------------------------------------------------
+  public static async saveReportChecklist(
+    assessmentId: string,
+    checklist: ReportChecklistState,
+    actor: TeamMember,
+    auditDetail?: string
+  ): Promise<ReportChecklistState> {
+    const path = `assessments/${assessmentId}`;
+    const safeItems: ReportChecklistState['items'] = {};
+    for (const [key, entry] of Object.entries(checklist.items || {})) {
+      if (!/^[a-z0-9_]{2,64}$/.test(key)) continue;
+      safeItems[key] = {
+        checked: Boolean(entry.checked),
+        ...(entry.checkedByUid ? { checkedByUid: sanitizeString(entry.checkedByUid, 128) } : {}),
+        ...(entry.checkedByName ? { checkedByName: sanitizeString(entry.checkedByName, 100) } : {}),
+        ...(entry.checkedAtIso ? { checkedAtIso: sanitizeString(entry.checkedAtIso, 40) } : {}),
+      };
+    }
+
+    const sanitized: ReportChecklistState = {
+      items: safeItems,
+      qaNotes: sanitizeString(checklist.qaNotes || '', 1500),
+      updatedByUid: actor.uid,
+      updatedByName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+      updatedAtIso: new Date().toISOString(),
+    };
+
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'assessments', assessmentId), {
+        reportChecklist: sanitized,
+        updatedAt: serverTimestamp(),
+      });
+      if (auditDetail) {
+        batch.set(doc(db, 'assessments', assessmentId, 'auditLogs', createSafeId('log')), {
+          action: 'REPORT_CHECKLIST_UPDATED',
+          detail: sanitizeString(auditDetail, VOLUMETRIC_LIMITS.AUDIT_DETAIL_MAX),
+          actorUid: actor.uid,
+          actorName: sanitizeString(actor.displayName, VOLUMETRIC_LIMITS.DISPLAY_NAME_MAX),
+          createdAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      return sanitized;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+      throw error;
     }
   }
 }

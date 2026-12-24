@@ -16,7 +16,16 @@ import {
   Plus,
   Trash2,
   Sliders,
+  Printer,
 } from 'lucide-react';
+import {
+  EKASA_23_PAGE_QA_MAP,
+  EKASA_CHECKLIST_GATES,
+  EKASA_GLOBAL_SOP_SECTIONS,
+  EKASA_REPORT_CHECKLIST_ITEMS,
+  buildFullSopAndBlankChecklistPrintHtml,
+  printHtmlDocument,
+} from '../data/ekasaSopAndChecklist';
 import { ApiClient, type SkillDefinitionSummary } from '../services/ApiClient';
 import { AssessmentRepository } from '../services/AssessmentRepository';
 import { GoogleWorkspaceService } from '../services/GoogleWorkspaceService';
@@ -680,7 +689,7 @@ export function SkillsReferenceView({
                 activeTab === 'sop' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Workflow Guide
+              SOP &amp; QA Checklist
             </button>
           </div>
         </div>
@@ -1421,52 +1430,173 @@ export function SkillsReferenceView({
       )}
 
       {activeTab === 'sop' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-200">
-              <ClipboardCheck className="w-4 h-4 text-[#1E3A5F]" />
-              <h2 className="text-base font-semibold text-slate-900">
-                Daily Workflow Guide (5-Stage Pipeline)
+        <div className="space-y-6">
+          {/* SOP Header Banner */}
+          <div className="bg-white border border-slate-200 rounded-lg p-6 flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1.5 max-w-3xl">
+              <div className="text-xs font-semibold text-[#801218]">
+                Arch Point Wellness Pvt. Ltd. · Operational Standard v2.0
+              </div>
+              <h2 className="text-lg font-bold text-[#1E3A5F]">
+                EKASA Global Standard Operating Procedure (SOP) &amp; Per-Report QA Checklist
               </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Governing workflow for the 4-Core-Skill EKASA Global Edition (Face Reading, Palm Reading,
+                Handwriting Graphology, and Horoscope/Numerology). Voice Vibration is excluded; 7 Chakras
+                remains optional and OFF by default; Kingfisher is the official analytical archetype name;
+                every client report carries its own saved 18-point QA checklist inside the Assessment Portal
+                and Report Preview.
+              </p>
             </div>
-            <ol className="list-decimal pl-5 space-y-2.5 text-sm text-slate-700">
-              <li>
-                <strong>1. New Intake</strong>: Client submits birth details, photos, handwriting, and voice via the Intake Form or Google Sheet sync.
-              </li>
-              <li>
-                <strong>2. Verified</strong>: Operations confirms payment, assigns a Client ID and Counsellor, and sends the record to Skill Analysis.
-              </li>
-              <li>
-                <strong>3. Skill Analysis</strong>: Analysts score Face, Palm, Handwriting, Astrology &amp; Numerology, Voice, Chakra, and any active Add-On Skill Models.
-              </li>
-              <li>
-                <strong>4. Report Ready</strong>: All skill models compute Four-Bird percentages, Brain Dominance, Learning Type, VAK, Leadership Style, Hobby &amp; Subjective Skills, and lock the Final Report.
-              </li>
-              <li>
-                <strong>5. Delivered</strong>: Counsellor schedules the Google Meet session, saves session notes, marks Counselling Done, and delivers the A4 PDF report.
-              </li>
-            </ol>
+            <button
+              type="button"
+              onClick={() => printHtmlDocument(buildFullSopAndBlankChecklistPrintHtml())}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A5F] rounded-md hover:bg-[#162C49] whitespace-nowrap shrink-0"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print / Save Full SOP &amp; Blank Checklist</span>
+            </button>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
-            <div className="pb-3 border-b border-slate-200">
-              <h2 className="text-base font-semibold text-slate-900">
-                How Each Skill Model Feeds the Final Report
-              </h2>
+          {/* 5 Operational SOP Sections */}
+          <div className="space-y-4">
+            {EKASA_GLOBAL_SOP_SECTIONS.map((section) => (
+              <section
+                key={section.id}
+                className="bg-white border border-slate-200 rounded-lg p-6 space-y-3"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-200">
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-xs font-mono font-semibold text-[#801218]">
+                      {section.number}
+                    </span>
+                    <h3 className="text-base font-semibold text-slate-900">{section.title}</h3>
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Owner: <strong className="text-slate-700">{section.owner}</strong>
+                    <span aria-hidden="true"> · </span>
+                    SLA: <strong className="text-slate-700">{section.sla}</strong>
+                  </div>
+                </div>
+
+                <p className="text-xs sm:text-sm text-slate-700">
+                  <strong className="text-slate-900">Objective:</strong> {section.objective}
+                </p>
+
+                <ol className="list-decimal pl-5 space-y-1.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                  {section.steps.map((step, idx) => (
+                    <li key={idx}>{step}</li>
+                  ))}
+                </ol>
+
+                <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-md text-xs text-amber-900 space-y-1">
+                  <div className="font-semibold">Mandatory Controls</div>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {section.criticalControls.map((ctrl, idx) => (
+                      <li key={idx}>{ctrl}</li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            ))}
+          </div>
+
+          {/* 23-Page EKASA Global Report Page-by-Page QA Map */}
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  23-Page EKASA Global Report — Page-by-Page Visual QA Reference
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Standard edition (7 Chakras excluded by default; enable Chakra or PAEI add-on pages only when requested).
+                </p>
+              </div>
+              <span className="text-xs font-mono text-slate-500">23 Standard A4 Pages</span>
             </div>
-            <div className="space-y-3 text-xs text-slate-700">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="font-semibold text-slate-900">100% Rule-Based Scoring Engine</div>
-                <p className="mt-1">Every skill model contributes weighted votes to Four-Bird Personality (Eagle / Peacock / Dove / Kingfisher — led by Face Photo, Handwriting &amp; Horoscope), Brain Dominance (Left vs Right = 100% — led by Palmistry), Learning Type (4 styles = 100%), Knowledge Acquiring (Visual / Auditory / Kinesthetic = 100%), and Leadership Style (Relationship vs Task = 100% and Object vs Concept = 100%).</p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="text-left px-4 py-2.5 font-semibold whitespace-nowrap">Page(s)</th>
+                    <th className="text-left px-4 py-2.5 font-semibold whitespace-nowrap">Section</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">Required Visual &amp; Data Verification</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {EKASA_23_PAGE_QA_MAP.map((row) => (
+                    <tr key={row.pages} className="hover:bg-slate-50/60">
+                      <td className="px-4 py-2.5 font-mono font-semibold text-[#801218] whitespace-nowrap">
+                        {row.pages}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-900 whitespace-nowrap">
+                        {row.section}
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-700">{row.mustVerify}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Master 18-Point Per-Report QA Checklist Reference */}
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Master Per-Report Quality Assurance Checklist (5 Gates · 18 Checkpoints)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Sign off each item interactively per client inside the Assessment Portal or Report Preview toolbar.
+                </p>
               </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="font-semibold text-slate-900">Dynamic Add-On Skill Models</div>
-                <p className="mt-1">Create any new skill model under "Add / Edit Models". Once confirmed for a client in the Assessment Workbench, its weighted scores adjust the synthesis AND print a dedicated section in the Final Report.</p>
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <ClipboardCheck className="w-4 h-4 text-[#1E3A5F]" />
+                <span>Saved per client in Firestore</span>
               </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                <div className="font-semibold text-slate-900">Audit-Locked Integrity</div>
-                <p className="mt-1">Every compiled Final Report generates a SHA-256 hash so numerical percentages stay identical across web preview, A4 PDF print, and Markdown/Canva exports.</p>
-              </div>
+            </div>
+            <div className="divide-y divide-slate-200">
+              {EKASA_CHECKLIST_GATES.map((gate) => {
+                const items = EKASA_REPORT_CHECKLIST_ITEMS.filter((i) => i.gateId === gate.id);
+                return (
+                  <div key={gate.id} className="p-5 space-y-2.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-[#1E3A5F]">
+                        {gate.stepNumber}. {gate.title}
+                      </h4>
+                      <span className="text-xs text-slate-500">{gate.ownerRole}</span>
+                    </div>
+                    <div className="overflow-x-auto border border-slate-200 rounded-md">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                          <tr>
+                            <th className="text-left px-3 py-2 font-semibold w-14">Ref</th>
+                            <th className="text-left px-3 py-2 font-semibold">Checkpoint</th>
+                            <th className="text-left px-3 py-2 font-semibold w-28">Owner</th>
+                            <th className="text-left px-3 py-2 font-semibold w-28">Gate Type</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {items.map((item) => (
+                            <tr key={item.id}>
+                              <td className="px-3 py-2 font-mono text-slate-500">{item.code}</td>
+                              <td className="px-3 py-2">
+                                <div className="font-medium text-slate-900">{item.title}</div>
+                                <div className="text-[11px] text-slate-500 mt-0.5">{item.description}</div>
+                              </td>
+                              <td className="px-3 py-2 text-slate-700 whitespace-nowrap">{item.ownerRole}</td>
+                              <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
+                                {item.requiredForRelease ? 'Pre-Release' : 'Post-Release'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

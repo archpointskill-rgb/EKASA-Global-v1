@@ -483,6 +483,21 @@ export interface ClientLead {
   updatedAt?: unknown;
 }
 
+export interface ReportChecklistItemState {
+  checked: boolean;
+  checkedByUid?: string;
+  checkedByName?: string;
+  checkedAtIso?: string;
+}
+
+export interface ReportChecklistState {
+  items: Record<string, ReportChecklistItemState>;
+  qaNotes?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
+}
+
 export interface ClientAssessment {
   id: string;
   clientCode: string;
@@ -513,6 +528,7 @@ export interface ClientAssessment {
   counsellingSession?: CounsellingSessionInfo;
   counsellingCompletedAt?: string;
   reportGeneratedAt?: string;
+  reportChecklist?: ReportChecklistState;
   inviteToken?: string;
   statusToken?: string;
   leadSource?: ClientLeadSource;
